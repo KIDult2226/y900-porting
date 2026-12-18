@@ -45,11 +45,11 @@
 - **mark-shot**：Dux 触摸版 fork，Wayland 全触摸、快速拖拽、matugen 调色、Y900 NPU OCR；已有 `dux-v0.2.9-*` arm64/x86_64 release。
 - **PiliPlus / media-kit**：ARM64 Linux 构建与硬件视频（VA-API/EGL），触摸亮度/音量手势、XWayland/原生 Wayland 兼容；PiliPlus 已有 arm64 `.deb`/`.tar.gz` release。
 - **mpv-dux-y900**：Y900 Dux/Material 3 mpv 配置、触屏 OSD/手势、HDR/逐机面板 LUT。
-- **Chromium**：Y900 arm64 分支的 Chromium 159 交叉构建脚本/补丁（VA-API + V4L2 + AV1、PGO/ThinLTO、Oryon `-mcpu`）；长构建由独立 CI/本机运行时执行。
+- **浏览器**：直接使用 Thorium。
 - **Network-Indicator**：DMS 进程网速卡片、排序、汉化、固定宽度槽位。
 
 ## 5. 发布与后续要求
 
 - 内核与 NPU **必须成对更新**：`y900/build-kernel.sh` 产出模块和 bundle 文件；`prepare-boot-loom10.sh` 写 boot 前调用 `install-npu-bundle.sh`，安装 `/var/lib/tb522fu/npu-<tag>` 与 `activate.<tag>`。
 - 桌面栈通过 `desktop-env-forks` 的 manifest/stack 管理，arm64 包由 arm64 runner 构建；每个子 repo release 保留当前可用包。
-- 仍需验收/后续项：Chromium 二进制长构建、双击触控唤醒（尚未实现）、NPU 激活模块随未来内核自动重建的持续检查、TPM（阻塞）、长时热/功耗循环。
+- 仍需验收/后续项：双击触控唤醒（尚未实现）、NPU 激活模块随未来内核自动重建的持续检查、TPM（阻塞）、长时热/功耗循环。浏览器使用 Thorium。

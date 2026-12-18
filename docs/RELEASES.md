@@ -19,7 +19,6 @@
 | [mark-shot](https://github.com/KIDult2226/mark-shot/releases/tag/dux-v0.2.9-3) | `dux-v0.2.9-3` | `mark-shot-dux-0.2.9-linux-aarch64.tar.gz`, `mark-shot-dux-0.2.9-linux-x86_64.tar.gz`, `SHA256SUMS` | 既有最新 Dux fork 包，含 Y900 NPU OCR 与触摸优化 |
 | [PiliPlus](https://github.com/KIDult2226/PiliPlus/releases/tag/y900-20261218) | `y900-20261218` | `PiliPlus_linux_2.2.1+5695-y900-arm64.tar.gz`, `SHA256SUMS` | 基于 v2.2.1+5695 的当前 arm64 运行时：默认纯 Wayland（`GDK_BACKEND=wayland`），Wayland EGL/direct-context 硬件视频，XWayland 仅 `PILIPLUS_GDK_BACKEND=x11` 可选回退，GTK header bar 修复；旧版 `.deb`/tar.gz 仍在 `v2.2.1+5695-arm64` |
 | [media-kit](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) | `y900-20261218` | `media-kit-linux-egl-fix-20261218.tar.gz`, `SHA256SUMS` | PiliPlus 使用的库源码快照 |
-| [chromium](https://github.com/KIDult2226/chromium/releases/tag/y900-20261218) | `y900-20261218` | `chromium-y900-build-kit-20261218.tar.gz`, `SHA256SUMS` | Chromium 159 ARM64 构建脚本/补丁/配置；完整二进制由独立长构建 workflow 生成，当前未附预编译二进制 |
 
 ## 校验与安装
 

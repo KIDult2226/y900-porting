@@ -16,8 +16,8 @@
 | 内存/调度 | ZRAM 4G LZ4（`zram-swap.service`）、MGLRU `0x0003`、UCLAMP、`vm.swappiness=120`、`vm.page-cluster=0`、`vm.min_free_kbytes=65536`；DroidLoom 不设 MemoryMax（按需运行大型游戏） |
 | 电源/显示 | s2idle / RTC 唤醒、面板 `keep_panel_on=1`、120 Hz 双 DSI；THP `madvise` 为运行时切换（重启回 `always`） |
 | 桌面 | niri + Dux Shell 2.0 + Dux Files + Dux Zones + 虚拟键盘 + Quickshell 栈 |
-| 应用 | mark-shot（Dux fork）、PiliPlus ARM64、mpv-dux-y900、Chromium ARM64 构建脚本 |
-| 待办/边界 | Chromium 二进制需独立长构建；NPU 激活仍需每次内核更新同步新模块；双击唤醒尚未实现；TPM 仍阻塞 |
+| 应用 | mark-shot（Dux fork）、PiliPlus ARM64、mpv-dux-y900；浏览器直接使用 Thorium |
+| 待办/边界 | NPU 激活仍需每次内核更新同步新模块；双击唤醒尚未实现；TPM 仍阻塞 |
 
 > 最新内核 `y900/loom10` 已包含 Linux master `93204efc`（17 个 LoongArch 修复；上游 Makefile 仍为 `7.4.0-rc7`）。详细证据见 [docs/archive/CHECKPOINT.md](docs/archive/CHECKPOINT.md)。
 
@@ -56,7 +56,6 @@
 | [mark-shot](https://github.com/KIDult2226/mark-shot) | fork `jswysnemc/mark-shot` | Wayland 触摸、快速拖拽、matugen、Y900 NPU OCR | [dux-v0.2.9-3](https://github.com/KIDult2226/mark-shot/releases/tag/dux-v0.2.9-3) |
 | [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | ARM64 Linux 构建、默认纯 Wayland、Wayland EGL 硬件视频、触摸 UI | [y900-20261218](https://github.com/KIDult2226/PiliPlus/releases/tag/y900-20261218) |
 | [media-kit](https://github.com/KIDult2226/media-kit) | fork `media-kit/media-kit` | Linux GdkGLContext/EGL 硬件渲染修复 | [y900-20261218](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) |
-| [chromium](https://github.com/KIDult2226/chromium) | fork `chromium/chromium` | Chromium 159 ARM64 构建：VA-API/V4L2/AV1、PGO/ThinLTO、Oryon | [y900-20261218](https://github.com/KIDult2226/chromium/releases/tag/y900-20261218) |
 
 > 每个子仓库 README 顶部均以 **通用（Universal）** / **Y900 / 8E 专用** 两栏汇总该 fork 的修改，并链接到本页与对应 release。发布资产可能是 Arch ARM64 包、二进制归档、插件包或源码构建包（库/配置仓库没有独立可执行文件时）。
 
@@ -65,7 +64,7 @@
 - 内核：`torvalds/linux`（base `93204efc930bd7e1d6c4ac323e77b7d1bd856023`）
 - 同板参考：`yeyebbc/tb522fu-debian`、`oxygen-pure/TB522FU-UEFI`、`arkylin/y900-linux`
 - 桌面上游：`niri-wm/niri`、`duxlabs-dev/dux-shell`、`duxlabs-dev/dux-files`、`duxlabs-dev/dux-qml-common`、`quickshell-mirror/quickshell`、`Smithay/smithay`、`gemb0-0/Network-Indicator`
-- 应用上游：`mpv` / `mpv_thumbnail_script` 等、`bggRGjQaUbCoE/PiliPlus`、`media-kit/media-kit`、`jswysnemc/mark-shot`、`chromium/chromium`
+- 应用上游：`mpv` / `mpv_thumbnail_script` 等、`bggRGjQaUbCoE/PiliPlus`、`media-kit/media-kit`、`jswysnemc/mark-shot`；浏览器直接使用 Thorium
 
 ## 发布与回退约定
 

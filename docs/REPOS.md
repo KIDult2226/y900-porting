@@ -22,7 +22,6 @@
 | [mark-shot](https://github.com/KIDult2226/mark-shot) | fork `jswysnemc/mark-shot` | `dux-local` / `main` | Wayland 全触摸、快速拖拽、原生窗口/钉图、matugen/自定义主题 | Y900 3×/分数缩放拖拽性能、QNN HTP NPU OCR（多宽度 PP-OCRv5）、Dux/matugen 集成 | [dux-v0.2.9-3](https://github.com/KIDult2226/mark-shot/releases/tag/dux-v0.2.9-3) |
 | [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | `linux-arm64` (`ff5cf96`) | Linux arm64 构建、媒体硬件解码、触摸亮度/音量、UI/CSD 修复 | Y900 ARM64/Arch、默认纯 Wayland（XWayland 仅 `PILIPLUS_GDK_BACKEND=x11` opt-in）、Wayland EGL 硬解与 qcom-iris、3× 触摸 | [y900-20261218](https://github.com/KIDult2226/PiliPlus/releases/tag/y900-20261218) |
 | [media-kit](https://github.com/KIDult2226/media-kit) | fork `media-kit/media-kit` | `linux-egl-fix` (`147414c`) | Linux GdkGLContext 硬件渲染恢复、EGL direct context/render 路径、VideoOutput 重构 | Y900 ARM64 上 PiliPlus 硬件视频验证（库，无独立可执行包） | [y900-20261218](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) |
-| [chromium](https://github.com/KIDult2226/chromium) | fork `chromium/chromium` | `y900-arm64` | Chromium 159 交叉构建脚本/补丁、打包脚本 | Y900 Arm64 VA-API+V4L2+AV1、PGO/ThinLTO、`-mcpu=oryon-1`、V8 pointer compression | [y900-20261218](https://github.com/KIDult2226/chromium/releases/tag/y900-20261218) |
 
 ## 分类口径
 
