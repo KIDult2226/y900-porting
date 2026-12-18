@@ -21,13 +21,13 @@
 | D7 | 逐机出厂色彩 | 在机 | 🟡 | P2 | 三份逐机表已解出；mpv LUT 数字输出验证，不是全桌面色准。 | 区分 SDR 逐机表与 HDR QDCM，查系统应用点和仪器对照，避免叠加。 | R/factory-color/REPORT.md |
 | I1 | 磁吸键盘 UART | 在机 | ✅ | — | 有键码、触摸及持续心跳，不能用外壳磁吸或 input 节点存在代替。 | 自动弹屏与插拔见 UX3。 | E/cover-installed.log |
 | I2 | 实体键盘白色背光 | 在机 | ✅ | — | 白灯开关、跟屏、重复切换与输入功耗变化有记录。 | 仅 0/1；不作分级或 RGB 宣称。 | R/features/README.md |
-| I3 | 键盘彩灯和效果 | 原厂 | ✅ | — | 用户确认原装键盘及其灯效正常，不再作为阻塞项。 | 更换键盘或驱动后复核。 | 用户确认（2026-12-18） |
+| I3 | 键盘彩灯和效果 | 原厂 | ⛔ | 等待 | 用户确认只有白色背灯(0/1)可用。Android 原厂 `lenovo_keyboard.ko` 有 `keyboard_status`(%d-%d-%d)、`rgb_mode`=NO/ALWAYS_LIGHT/BREATHE/PULSE/FLASH/BLINK 及 `keyboard_hal_service`；Linux 当前驱动仅写死白色 steady-RGB 100/100/100 与 0/228。 | 参考原厂 `lenovo_keyboard.ko`/HAL 补 RGB 颜色与效果控制并实测；见 [ANDROID-HARDWARE-EVIDENCE.md](ANDROID-HARDWARE-EVIDENCE.md)。 | 用户确认（2026-12-18）；Android vendor_boot_a:`lenovo_keyboard.ko` |
 | I4 | 键盘触控板 | 在机 | ✅ | — | 用户确认原装键盘触控板正常，多指、滚动、触控帧及实体点击均无问题。 | 更换键盘或驱动后复核。 | 用户确认（2026-12-18） |
 | I5 | 合盖与底座开关事件 | 在机 | ✅ | — | SW_LID 与 SW_TABLET_MODE 有独立来源；后者仅处理键盘重扫。 | 策略与实物整体验收见 PM2。 | E/guest-disp.log |
 | I6 | 独立霍尔检测 | 原厂 | ⛔ | 等待 | OCH1909/hall_detect 未见实载绑定；event5 合盖信号来自键盘驱动 GPIO11，GPIO43 仅表示底座。 | 独立器件需可验证的原厂绑定和应答，不用键盘开关替代。 | R/cp85/cover-ambient86.log |
 | I7 | 侧边电源键事件与锁定 | 在机 | ✅ | — | 已有电源键触发锁屏、背光关及恢复的记录；未触发系统挂起。 | 重复物理回显另见 PM1。 | R/HARDWARE-CHECKLIST.md |
-| L1 | 背部 AW22127 灯环和灯带 | 原厂 | ⛔ | 冻结 | 本次实载 DT 保留 GPIO28–29；SE8 的 I²C、SPI 均禁用，未见 VM 仲裁驱动。旧 NACK 不证明无芯片。 | 先取得 GPIO29 合法交接及 L2B 实际供电证据；不释放保留脚。 | R/cp85/ring-live.log |
-| L2 | 后置补光灯 | 原厂 | ⛔ | P2 | PM8550 实读模块关闭，四通道定时器位为 1、目标码 0；ADC 已通。原厂 1+4 与 1+2 共用 switch2，并未点灯。 | 仍缺路由、最小电流、超时、故障关断与热降额证据，不按步长试点。 | R/cp91/daily/display95/flash-targeted.log |
+| L1 | 背部 AW22xxx 灯环和灯带 | 原厂 | ⛔ | 冻结 | Android 原厂 `leds-aw22xxx.ko` + `aw22xxx_fw.bin` + 18 个灯效 bin；DT i2c8/0x6a reset GPIO29、irq GPIO176；probe 要求 reset 低/高各 1–1.5ms、写 0xff=0、0x01=0x55、读 0x01=0x76。当前主线 DTS `gpio-reserved-ranges=<28 2>` 阻塞 GPIO29，之前探测 -ENXIO。 | 核对 TLMM/VM ownership 后合法释放/申请 GPIO29，按原厂时序补 reset/pinctrl 与 fw/effect 初始化再复测；不盲写灯效。 | [ANDROID-HARDWARE-EVIDENCE.md](ANDROID-HARDWARE-EVIDENCE.md)；R/cp85/ring-live.log |
+| L2 | 后置补光灯 | 原厂 | ⛔ | P2 | Android 原厂 `leds-qti-flash.ko` 匹配 PM8550 `qcom,qti-pm8350c-flash-led`：4 通道、switch mask 0x09/0x06/0x0f、fault/ramp IRQ、开关/对称/热限制；主线 `leds-qcom-flash` 缺 switch/master/IRQ/超时语义且 DT 候选未启用。 | 以原厂 `leds-qti-flash.ko` 为参考补齐 switch/fault/thermal/timeout 后启用并实机验证；不盲写。 | [ANDROID-HARDWARE-EVIDENCE.md](ANDROID-HARDWARE-EVIDENCE.md)；R/cp91/daily/display95/flash-targeted.log |
 | L3 | 另设通知 LED | 未见 | ➖ | — | LPG 无独立消费者，背部通知效果归 L1。 | 有独立装配证据再拆项。 | R/factory-gap-audit/inventory.tsv |
 | H1 | 线性马达/触觉 | 待定 | ⛔ | 冻结 | 只有 HV haptics DT，未见 EV_FF；曾发生硬复位，不能断言因果或有马达。 | 缺实际装配及安全证据，禁止重载、校准或波形试验。 | R/factory-gap-audit/CP36-CLOSEOUT.md |
 

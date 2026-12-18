@@ -24,6 +24,7 @@
 ## 文档
 
 - [硬件能力矩阵](docs/HARDWARE-MATRIX.md) — 各硬件模块的实测状态、边界与重开条件
+- [Android 原厂硬件证据](docs/ANDROID-HARDWARE-EVIDENCE.md) — 原厂 vendor_boot/DTB 中的键盘 RGB、后置闪光灯、AW22xxx 灯环驱动与固件证据
 - [移植过程与阶段总结](docs/PORTING.md) — 从引导、显示/触控、电源、音频、相机、NPU 到桌面的移植脉络
 - [子仓库与修改索引](docs/REPOS.md) — 所有 Y900 相关 fork/自建仓库、通用与 Y900/8E 专用修改、发布链接
 - [构建、内核更新与发布流程](docs/BUILD.md) — loom 内核、NPU bundle、desktop stack、release 规范
