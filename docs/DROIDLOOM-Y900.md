@@ -14,7 +14,20 @@ Fork: [`KIDult2226/droidloom`](https://github.com/KIDult2226/droidloom)(fork 自
 | `0073d39` | `graphics/droidloom-wayland/src/colour.rs` | 增加 SDR dataspace 不得带 HDR transfer、仅 PQ/HLG 属于 HDR 的回归测试。 |
 | `ee5bcc5` | `contrib/y900/` | 运行时配套:校验哈希 wrapper(`tb522fu-droidloomd`/`tb522fu-droidloom-window`)、Monet bridge、idle-stop、systemd drop-in、font config、网络 route/tun、audit/acceptance 工具及说明。 |
 
-主目录文档见 fork 的 `contrib/y900/README.md`。
+主目录文档见 fork 的 `contrib/y900/README.md`；平行视界/分栏触摸补丁细节见 `contrib/y900/wechat-split/README.md`。
+
+## 平行视界 / QQ·微信平板登录 / 截图
+
+实机截图已随 fork 提交到 `contrib/y900/screenshots/`（取自平板 `Pictures/screenshots/2026-12`）：
+
+- **总览**：`overview.png` — DroidLoom Android Settings 与 PiliPlus 作为两个独立 Wayland 窗口并排（个人头像已模糊）。
+- **平行视界**：`parallel-settings.png` — AOSP Settings 双栏（`SettingsHomepageActivity` + `Settings$NetworkDashboardActivity` 均 `isEmbedded=true`）；`parallel-wechat.png` — 微信平板界面 + 可拖动分栏。
+  - supervisor `identity.rs` 已提交 `persist.wm.extensions.activity_embedding_guard_with_android_15=false`、`persist.settings.large_screen_opt.enabled=true`、`persist.sys.app.layout=tablet`。
+  - 微信分栏左栏触摸修复：`/usr/lib/droidloom/runtime/lib64/libinputflinger.so` 文件偏移 `0x3cd670` 的 4 字节补丁 `c4 fa 04 94`(`bl injectInputEventToApplication@plt`) → `11 af 01 94`(`bl injectInputEvent`)，改走 display hit-testing；原/补丁 sha256 `c01c0ad9…`/`3b51b58b…`。
+  - 可拖动 divider：`/etc/droidloom/cell.json` override `/system_ext/framework/androidx.window.extensions.jar` 到 `/usr/lib/droidloom/current/framework-ext/androidx.window.extensions.jar`；smali 补丁 jar v4 sha256 `312db5ea…`（draggable 默认、interactive divider flag 强制开、4dp 线内 handle、24dp 触控条、decor surface owner 改 secondary container）。
+  - 边界：只对自带 ActivityEmbedding 规则的应用（Settings、微信等）生效；QQ 9.3.95 无规则，系统级 ZUI 式平行视窗未实现（需改 `services.jar`/oat）。
+- **QQ / 微信平板登录**：`qq-tablet-login.png` — QQ 登录设备管理显示 `TB522FU` 本机、手机 `PLG110` 与 Linux `CachyOS-GPD` 当前在线（标识已打码）；微信平板界面见上方平行视界截图。Y900 tablet 身份属性见 `identity.rs` 提交 `626df09`；不保存二维码/账号/聊天内容。
+- **Monet 取色**：root `cmd overlay fabricate` 覆盖 98 个 `system_<role>_light/dark`（49 角色×light/dark）与 `colors_dynamic.xml`；Android 17 镜像无 ThemeManagerService，故 overlay 路线为现用；15s timer 在 cell 重启后 15s 内重放。验证值：`system_primary_light` 由 `#ff4c5e8b` → Dux `#ff91453b`（dark `#fffd9c8e`，surface `#fffff4f2`/`#ff130d0b`）。
 
 ## 运行时配套(板端已装 / fork `contrib/y900/` 收录)
 
