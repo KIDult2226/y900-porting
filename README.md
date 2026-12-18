@@ -54,7 +54,7 @@
 | [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | 桌面栈 manifest、PKGBUILD、arm64/x86 构建流程 | [y900-20261218](https://github.com/KIDult2226/desktop-env-forks/releases/tag/y900-20261218) |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900) | 自建 | Y900 mpv Dux/Material 3 触屏 OSD、手势、面板 LUT/HDR | [y900-20261218](https://github.com/KIDult2226/mpv-dux-y900/releases/tag/y900-20261218) |
 | [mark-shot](https://github.com/KIDult2226/mark-shot) | fork `jswysnemc/mark-shot` | Wayland 触摸、快速拖拽、matugen、Y900 NPU OCR | [dux-v0.2.9-3](https://github.com/KIDult2226/mark-shot/releases/tag/dux-v0.2.9-3) |
-| [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | ARM64 Linux 构建、硬件视频、触摸 UI、XWayland/EGL | [y900-20261218](https://github.com/KIDult2226/PiliPlus/releases/tag/y900-20261218) |
+| [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | ARM64 Linux 构建、默认纯 Wayland、Wayland EGL 硬件视频、触摸 UI | [y900-20261218](https://github.com/KIDult2226/PiliPlus/releases/tag/y900-20261218) |
 | [media-kit](https://github.com/KIDult2226/media-kit) | fork `media-kit/media-kit` | Linux GdkGLContext/EGL 硬件渲染修复 | [y900-20261218](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) |
 | [chromium](https://github.com/KIDult2226/chromium) | fork `chromium/chromium` | Chromium 159 ARM64 构建：VA-API/V4L2/AV1、PGO/ThinLTO、Oryon | [y900-20261218](https://github.com/KIDult2226/chromium/releases/tag/y900-20261218) |
 
