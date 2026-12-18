@@ -22,7 +22,7 @@
 | NPU / CDSP | 内核原生产物 `tb522fu-cdsp-enable.ko` 随每次内核构建；`tb522fu-npu-ready@kidult226` active，`y900-npu run` 两轮 PASS |
 | App Freezer / 墓碑 | Rust binder PID namespace 修复生效：Android `use_freezer=true`，`cached_apps_freezer=enabled` |
 | 内存/调度 | ZRAM 4G LZ4（`zram-swap.service`）、MGLRU `0x0003`、UCLAMP、`vm.swappiness=120`、`vm.page-cluster=0`、`vm.min_free_kbytes=65536`；DroidLoom 不设 MemoryMax（按需运行大型游戏） |
-| 电源/显示 | s2idle / RTC 唤醒、面板 `keep_panel_on=1`、120 Hz 双 DSI；THP `madvise` 为运行时切换（重启回 `always`） |
+| 电源/显示 | s2idle / RTC 唤醒、面板 `keep_panel_on=1`、120 Hz 双 DSI；THP `madvise` 由 `tb522fu-thp-madvise.service` 持久化 |
 | 桌面 | niri + Dux Shell 2.0 + Dux Files + Dux Zones + 虚拟键盘 + Quickshell 栈 |
 | 应用 | mark-shot（Dux fork）、PiliPlus ARM64、mpv-dux-y900；浏览器直接使用 Thorium |
 | 待办/边界 | NPU 激活仍需每次内核更新同步新模块；双击唤醒尚未实现；TPM 仍阻塞 |

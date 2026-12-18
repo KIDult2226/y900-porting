@@ -37,7 +37,7 @@
 - 真实 s2idle / RTC 唤醒、电源键唤醒、长时绑定验收（见 [archive/POWER-SUSPEND.md](archive/POWER-SUSPEND.md)）；面板保电是当前 s2idle 余留功耗的主要来源。
 - 熄屏耗电：亮屏约 561.6 mA / 2.53 W，DPMS Off/背光 0 约 287.8 mA / 1.30 W，停 DroidLoom 的 s2idle 约 230–250 mA（CP245/CP247，硬件/系统条件见档案）。
 - PPD 0.30-8 Performance 90°C 热阶梯（Balanced 70°C），DMS 插电 Performance / 电池 Balanced；热区读取与长负载边界见矩阵。
-- loom10 附加优化：ZRAM 4G LZ4（prio 100）、`vm.swappiness=120`、`vm.page-cluster=0`、`vm.min_free_kbytes=65536`、MGLRU `0x0003`、UCLAMP、THP 运行时 `madvise`（可回退，重启回 `always`）；DroidLoom 不设 `MemoryMax`，保留运行大型游戏的能力。
+- loom10 附加优化：ZRAM 4G LZ4（prio 100）、`vm.swappiness=120`、`vm.page-cluster=0`、`vm.min_free_kbytes=65536`、MGLRU `0x0003`、UCLAMP、THP `madvise`（`tb522fu-thp-madvise.service` 持久化，可回退）；DroidLoom 不设 `MemoryMax`，保留运行大型游戏的能力；另有 `droidloom-memory-pressure.service` 在宿主 PSI 压力下调用 Android `am kill-all` 回收安全后台（不设 cgroup 硬限，详见 [DROIDLOOM-Y900.md](DROIDLOOM-Y900.md)）。
 - App Freezer：Android `use_freezer=true`；重启/suspend 回归通过；NPU 服务重启后自动激活。
 
 ## 4. 桌面应用与非通用组件

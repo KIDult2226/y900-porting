@@ -1,6 +1,6 @@
 # DroidLoom Y900 / TB522FU 修改汇总
 
-Fork: [`KIDult2226/droidloom`](https://github.com/KIDult2226/droidloom)(fork 自 `denialwm/droidloom`,当前 `main` `ee5bcc5`,基于上游 release 67 `7fc42b5`;板端安装包仍是 0.1.0-66,运行时 helper 按 66/67 ABI 以 wrapper 校验哈希)。
+Fork: [`KIDult2226/droidloom`](https://github.com/KIDult2226/droidloom)(fork 自 `denialwm/droidloom`,当前 `main` `9678fad`,基于上游 release 67 `7fc42b5`;板端安装包仍是 0.1.0-66,运行时 helper 按 66/67 ABI 以 wrapper 校验哈希)。
 
 ## 源码修改(已提交到 fork)
 
@@ -47,6 +47,17 @@ Fork: [`KIDult2226/droidloom`](https://github.com/KIDult2226/droidloom)(fork 自
   `FORTIFY: pthread_mutex_lock called on a destroyed mutex` → `vulkan.freedreno.so` → `GrAHardwareBufferUtils::delete_vk_image` → `GaneshBackendTexture::~GaneshBackendTexture` → `SkiaRenderEngine::~SkiaRenderEngine` → `GaneshVkRenderEngine::~GaneshVkRenderEngine` → `RenderEngineThreaded::threadMain`(SIGABRT)。
 - crash buffer 累计 **38 次** SurfaceFlinger `RenderEngine` 崩溃(约每 2 分钟一次),导致 framework 反复重启、App 被冻结/退出,以及合成颜色异常。
 - 修复:从 `runtime/overrides/vendor/build.prop` 删除该行(备份 `build.prop.bak-skiavk-20261218`),并从源码 `.mk` 恢复无该行的 upstream 版本(备份 `droidloom_arm64.mk.bak-current-skiavk-20261218`)。重启 cell 后确认 `debug.renderengine.backend` 为空、RenderEngine 为 `Threaded RenderEngine with SkiaGL Backend (Ganesh)`;重启后 6 分钟新 `RenderEngine` crash 计数为 **0**,无 framework restart;Settings 截图中文字、图标与 Monet 配色正常。fork 不包含 `skiavkthreaded` 并在 `contrib/y900/README.md` 写明此回归。
+
+## 2026-12-18 THP 持久化 + DroidLoom host 侧内存压力策略
+
+- **THP**:板端新增 `tb522fu-thp-madvise.service`(fork `contrib/y900/systemd/`),开机将 `/sys/kernel/mm/transparent_hugepage/enabled` 写为 `madvise`;已 enable/start,实测 `always [madvise] never`。回退:`echo always > .../enabled` 并 disable 服务。
+- **App Freezer 现状**:`use_freezer=true`、`cached_apps_freezer=enabled`、`Apps frozen≈33`,kernel cgroup `cgroup.freeze=1` 实有 27+ 个;ZRAM 4G LZ4(Swap used≈2.1–2.3 GiB)、MGLRU `0x0003` 生效;`droidloomd.service` 的 `memory.high/max=max`(按需求不设限)。
+- **缺口**:DroidLoom 的 `droidloom-lmkd-compat` 是 non-killing LMKD protocol stub(只回复 `LMK_GETKILLCNT/UPDATE_PROPS/BOOT_COMPLETED`,不发信号、不查杀),Android LMKD 低内存杀不生效。
+- **host 侧策略**:`droidloom-memory-pressure.service`(root systemd,脚本 `/usr/local/libexec/droidloom-memory-pressure`,fork `contrib/y900/memory-pressure/`):
+  - 每 5s 读 `/proc/pressure/memory`(some/full avg10)、`MemAvailable`、DroidLoom cgroup `memory.current`;
+  - 持续 2 个样本满足 `MemAvailable < 1536 MiB` 且 PSI `some>=10`/`full>=3`,或 severe `<512 MiB`,且 DroidLoom >=1024 MiB 时,通过 `nsenter --target <host system_server pid> ... /system/bin/am kill-all` 让 Android ActivityManager 只杀 safe cached/background 进程(前台游戏/可见应用保留),30s cooldown;
+  - 不写 DroidLoom `memory.max/memory.high`,不限制大型游戏;
+  - 板端已 enable/active;强制 dry-run 已验证可定位 host `system_server` 并输出 `would run am kill-all via nsenter target=...`;正常实时采样 idle,未触发任何查杀。
 
 ## 验证摘要
 
