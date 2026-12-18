@@ -1,0 +1,7 @@
+stockdax/build/
+stockdax/pack/landscape/
+stockdax/pack/portrait/
+stockdax/pack/game/
+stockdax/private/
+__pycache__/
+*.pyc

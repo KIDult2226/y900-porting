@@ -1,0 +1,17 @@
+[Unit]
+Description=Y900 Stock DAX3 internal speakers
+PartOf=graphical-session.target pipewire.service
+Wants=pipewire.service wireplumber.service
+After=pipewire.service wireplumber.service
+ConditionPathExists=%h/.local/lib/y900-stockdax/current/stockdax.conf
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/lib/y900-stockdax/current
+Environment=LADSPA_PATH=%h/.local/lib/y900-stockdax/current
+ExecStartPre=/usr/bin/sha256sum --strict -c SHA256SUMS
+ExecStart=/usr/bin/pipewire -c %h/.local/lib/y900-stockdax/current/stockdax.conf
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target
