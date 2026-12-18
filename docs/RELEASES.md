@@ -1,28 +1,37 @@
 # 当前发布清单
 
-所有 release 都链接回本 hub。新 tag 采用 `y900-20261218`（已有历史 tag 的 mark-shot/PiliPlus 链接其最新可用 release）；内核为 `y900-loom10-20261218`。
+所有 release 都链接回本 hub。2026-12-18 上游 rebase 后新增 release 使用 `y900-20261218-r2` / `desktop-2026.12.18.1` / `y900-loom10-20261218-hw`；历史 release 全部保留未覆盖。
 
 | 仓库 | Release | 资产 | 说明 |
 |---|---|---|---|
-| [linux](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261218) | `y900-loom10-20261218` | `Image`, `Image.gz`, `modules.tar.gz`, `initramfs.cpio.gz`, `sm8750-lenovo-y900-acm.dtb`, `Module.symvers`, `System.map`, `tb522fu-cdsp-enable.ko`, `.note`, `cdsp-session.sh`, `fw.sha256`, `activate`, `activate.template`, `install-npu-bundle.sh`, `SHA256SUMS` | `7.4.0-rc7-tb522fu-loom10`，Linux master `93204efc`，NPU 模块与 bundle |
-| [niri](https://github.com/KIDult2226/niri/releases/tag/y900-20261218) | `y900-20261218` | `niri-dux-touch-26.04.r3226.g7cc02b16-11-aarch64.pkg.tar.xz`, `SHA256SUMS` | Y900 arm64 桌面合成器包 |
-| [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell/releases/tag/y900-20261218) | `y900-20261218` | `dux-shell-touch-2.1.0.r6171.g9f7d6510-7.17-aarch64.pkg.tar.xz`, `SHA256SUMS` | Dux Shell 2.0 / Y900 arm64 包 |
-| [dux-files](https://github.com/KIDult2226/dux-files/releases/tag/y900-20261218) | `y900-20261218` | `dux-files-touch-2.1.0.r272.g0df148cf-1-aarch64.pkg.tar.zst`, `SHA256SUMS` | Dux Files 触摸版 arm64 包 |
-| [dux-qml-common](https://github.com/KIDult2226/dux-qml-common/releases/tag/y900-20261218) | `y900-20261218` | `dux-qml-common-integration-desktop-20261218.tar.gz`, `SHA256SUMS` | QML 共享库源码快照（由 Dux Shell/Files 使用） |
-| [dux-zones](https://github.com/KIDult2226/dux-zones/releases/tag/y900-20261218) | `y900-20261218` | `dux-plugin-zones-0.0.0.r14.gef1a594a-1-aarch64.pkg.tar.zst`, `SHA256SUMS` | niri 窗口分区插件 |
-| [dux-virtualkeyboard](https://github.com/KIDult2226/dux-virtualkeyboard/releases/tag/y900-20261218) | `y900-20261218` | `dux-plugin-virtualkeyboard-0.0.0.r41.g5674f038-9-aarch64.pkg.tar.xz`, `SHA256SUMS` | 虚拟键盘插件 |
-| [quickshell](https://github.com/KIDult2226/quickshell/releases/tag/y900-20261218) | `y900-20261218` | `quickshell-git-0.3.2.r11.g9b0f339b-1-aarch64.pkg.tar.zst`, `SHA256SUMS` | 当前桌面栈 quickshell arm64 包；fork 分支为 legacy ClavisShell |
-| [smithay](https://github.com/KIDult2226/smithay/releases/tag/y900-20261218) | `y900-20261218` | `smithay-integration-desktop-20261218.tar.gz`, `SHA256SUMS` | niri 使用的库源码快照 |
-| [Network-Indicator](https://github.com/KIDult2226/Network-Indicator/releases/tag/y900-20261218) | `y900-20261218` | `Network-Indicator-y900-20261218.tar.gz`, `SHA256SUMS` | DMS 插件归档（含进程网速/汉化） |
-| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks/releases/tag/y900-20261218) | `y900-20261218` | `desktop-env-stack-aarch64-20261218.tar.gz`, `SHA256SUMS` | 当前 Y900 aarch64 桌面栈总包（含 niri/dux-shell/dux-files/zones/vk/quickshell/dux-qt-base/xwayland + stack.json） |
-| [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900/releases/tag/y900-20261218) | `y900-20261218` | `mpv-dux-y900-20261218.tar.gz`, `SHA256SUMS` | 配置/脚本/LUT 归档（无编译二进制） |
-| [mark-shot](https://github.com/KIDult2226/mark-shot/releases/tag/dux-v0.2.9-3) | `dux-v0.2.9-3` | `mark-shot-dux-0.2.9-linux-aarch64.tar.gz`, `mark-shot-dux-0.2.9-linux-x86_64.tar.gz`, `SHA256SUMS` | 既有最新 Dux fork 包，含 Y900 NPU OCR 与触摸优化 |
-| [PiliPlus](https://github.com/KIDult2226/PiliPlus/releases/tag/y900-20261218) | `y900-20261218` | `PiliPlus_linux_2.2.1+5695-y900-arm64.tar.gz`, `SHA256SUMS` | 基于 v2.2.1+5695 的当前 arm64 运行时：默认纯 Wayland（`GDK_BACKEND=wayland`），Wayland EGL/direct-context 硬件视频，XWayland 仅 `PILIPLUS_GDK_BACKEND=x11` 可选回退，GTK header bar 修复；旧版 `.deb`/tar.gz 仍在 `v2.2.1+5695-arm64` |
-| [media-kit](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) | `y900-20261218` | `media-kit-linux-egl-fix-20261218.tar.gz`, `SHA256SUMS` | PiliPlus 使用的库源码快照 |
+| [linux](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261218-hw) | `y900-loom10-20261218-hw` | `Image`, `Image.gz`, `modules.tar.gz`, `initramfs.cpio.gz`, `sm8750-lenovo-y900-acm.dtb`, `Module.symvers`, `System.map`, `SHA256SUMS`, `tb522fu-cdsp-enable.ko`, `.note`, `cdsp-session.sh`, `fw.sha256`, `activate`, `activate.template`, `install-npu-bundle.sh` | 最新重编内核（`2e91635b`）：含键盘完整 RGB/灯效、AW22127 灯环、PM8550 torch、SD overlay 修复；旧 `y900-loom10-20261218` 保留 |
+| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.18.1) | `desktop-2026.12.18.1` | 14 个 `.pkg.tar.zst`：`niri-dux-touch`, `dux-shell-touch`, `dux-files-touch`, `dux-qt-base-git`, `quickshell-git`, `dux-plugin-zones`, `dux-plugin-virtualkeyboard` × x86_64/aarch64 + `stack.json` + `SHA256SUMS` | Actions `50277996139` 全绿；rebase 后新桌面栈；AUR 配方 `aur/niri-dux-desktop-bin` 直接引用 |
+| [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell/releases/tag/y900-20261218-r2) | `y900-20261218-r2` | `dux-shell-touch-2.2.0-y900-20261218-r2-src.tar.gz`, `SHA256SUMS` | 源码快照；CI Pre-commit/QML/Go 全绿；arm64 包在 `desktop-2026.12.18.1` |
+| [dux-files](https://github.com/KIDult2226/dux-files/releases/tag/y900-20261218-r2) | `y900-20261218-r2` | `dux-files-touch-2.2.0-y900-20261218-r2-src.tar.gz`, `SHA256SUMS` | 源码快照；CI 全绿；arm64 包在 `desktop-2026.12.18.1` |
+| [dux-qml-common](https://github.com/KIDult2226/dux-qml-common/releases/tag/y900-20261218-r2) | `y900-20261218-r2` | `dux-qml-common-integration-desktop-20261218-r2.tar.gz`, `SHA256SUMS` | 共享 QML 源码快照（新子模块 tip `088cdf85`） |
+| [Network-Indicator](https://github.com/KIDult2226/Network-Indicator/releases/tag/y900-20261218-r2) | `y900-20261218-r2` | `Network-Indicator-y900-20261218-r2.tar.gz`, `SHA256SUMS` | 插件源码快照 |
+| [PiliPlus](https://github.com/KIDult2226/PiliPlus/releases/tag/v2.2.1%2B5705-arm64) | `v2.2.1+5705-arm64` | `PiliPlus_linux_2.2.1+5705_arm64.deb`, `PiliPlus_linux_2.2.1+5705_arm64.tar.gz` | 基于 rebase 后 `linux-arm64` `80b0cd2e` 的 arm64 构建；tag 指向 main tip 是仓库 release action 既有行为 |
+| [niri](https://github.com/KIDult2226/niri/releases/tag/y900-20261218) | `y900-20261218` | 旧 arm64 包保留 | 新 rebase 分支 `integration/desktop` `06e3a5b6` 因 fork Actions 被禁用未单独再发；新 arm64 包见 `desktop-2026.12.18.1` |
+| [smithay](https://github.com/KIDult2226/smithay/releases/tag/y900-20261218) | `y900-20261218` | 旧源码快照保留 | `integration/desktop` 已 rebase 至 `0e3caa63`；作为 niri 依赖 pin 进 desktop 栈 |
+| [dux-zones](https://github.com/KIDult2226/dux-zones/releases/tag/y900-20261218) | `y900-20261218` | 旧包保留 | 自建插件未改；新包见 `desktop-2026.12.18.1` |
+| [dux-virtualkeyboard](https://github.com/KIDult2226/dux-virtualkeyboard/releases/tag/y900-20261218) | `y900-20261218` | 旧包保留 | 自建插件未改；新包见 `desktop-2026.12.18.1` |
+| [quickshell](https://github.com/KIDult2226/quickshell/releases/tag/y900-20261218) | `y900-20261218` | 旧包保留 | 上游最新已包含；新包见 `desktop-2026.12.18.1` |
+| [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900/releases/tag/y900-20261218) | `y900-20261218` | `mpv-dux-y900-20261218.tar.gz`, `SHA256SUMS` | 自建，无新改动 |
+| [mark-shot](https://github.com/KIDult2226/mark-shot/releases/tag/dux-v0.2.9-3) | `dux-v0.2.9-3` | `mark-shot-dux-0.2.9-linux-{aarch64,x86_64}.tar.gz`, `SHA256SUMS` | 已基于最新上游，无新 release |
+| [media-kit](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) | `y900-20261218` | `media-kit-linux-egl-fix-20261218.tar.gz`, `SHA256SUMS` | 已在最新 `native` 基线，无新 release |
+| [droidloom](https://github.com/KIDult2226/droidloom) | — | 无 fork release | `main` `9678fad` 保留全部 Y900 修改；CI `Shared Wayland protocols` 通过；上游 `ship.yml` 只在 `denialwm/droidloom` 生效 |
+| [y900-porting](https://github.com/KIDult2226/y900-porting) | — | 文档 hub | 本页与 [REBASE-20261218.md](REBASE-20261218.md) |
+
+## AUR 状态
+
+- AUR-ready 配方在 [`desktop-env-forks/aur/`](https://github.com/KIDult2226/desktop-env-forks/tree/main/aur)；已生成 `.SRCINFO`，component recipes `namcap` clean。
+- 免费可提交名：`niri-dux-touch`、`dux-shell-touch`、`dux-files-touch`、`dux-qml-common-touch`、`dux-plugin-zones`、`dux-plugin-virtualkeyboard`、`mark-shot-dux`、`niri-dux-desktop-bin`、`droidloom-runtime`；已被占用：`dux-qt-base-git`、`dux-qt-base`、`mark-shot`、`quickshell-git`。
+- 当前**未能推送到 AUR**：本机无 AUR 账号/SSH key，且 AUR SSH 连接在 banner 前被关闭；HTTPS RPC 正常但 AUR git push 无法完成。详见 [REBASE-20261218.md](REBASE-20261218.md)。
+- 在 AUR 发布前，Y900 可直接使用 `desktop-2026.12.18.1` release 的 `.pkg.tar.zst`（`pacman -U`）或本地 `yay -Bi aur/niri-dux-desktop-bin`；发布到 AUR 后改为 `yay -S niri-dux-desktop-bin`。
 
 ## 校验与安装
 
 - 每个 release 的 `SHA256SUMS` 与该 release 资产同页；下载后先 `sha256sum -c SHA256SUMS`。
-- Arch Linux ARM64 包使用 `sudo pacman -U <package>.pkg.tar.*`；安装桌面栈前请先备份当前 niri/Dux 配置和回退包。
+- Arch Linux ARM64 包使用 `sudo pacman -U <package>.pkg.tar.*`；`desktop-env-forks` 的 `desktop-2026.12.18.1` 为未签名 release，按需本地验签/校验 SHA256。
 - 内核包按 [BUILD.md](BUILD.md) 使用 `loom9.img`/`select-kernel` 保留回退；NPU bundle 必须与内核 release 同步安装。
-- 所有 fork/自建仓库 README 顶部均已加入 **Universal** 与 **Y900 / 8E 专用** 修改摘要，并链接本 hub 和对应 release。
+- 2026-12-18 rebase 的 old→new 提交、备份分支与 CI run 见 [REBASE-20261218.md](REBASE-20261218.md)。

@@ -18,7 +18,7 @@
 |---|---|
 | 内核 | **`7.4.0-rc7-tb522fu-loom10`**（Linux master `93204efc` + Y900/loom10 patchset） |
 | 内核源码 | [`KIDult2226/linux`](https://github.com/KIDult2226/linux) 分支 `y900/loom10` |
-| 内核发布 | [`y900-loom10-20261218`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261218)（含 NPU 模块、bundle 脚本、模块、DTB、Image） |
+| 内核发布 | [`y900-loom10-20261218-hw`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261218-hw)（含 NPU 模块、bundle 脚本、模块、DTB、Image；键盘 RGB/灯环/闪光灯/SD overlay 修复） |
 | NPU / CDSP | 内核原生产物 `tb522fu-cdsp-enable.ko` 随每次内核构建；`tb522fu-npu-ready@kidult226` active，`y900-npu run` 两轮 PASS |
 | App Freezer / 墓碑 | Rust binder PID namespace 修复生效：Android `use_freezer=true`，`cached_apps_freezer=enabled` |
 | 内存/调度 | ZRAM 4G LZ4（`zram-swap.service`）、MGLRU `0x0003`、UCLAMP、`vm.swappiness=120`、`vm.page-cluster=0`、`vm.min_free_kbytes=65536`；DroidLoom 不设 MemoryMax（按需运行大型游戏） |
@@ -34,6 +34,7 @@
 - [硬件能力矩阵](docs/HARDWARE-MATRIX.md) — 各硬件模块的实测状态、边界与重开条件
 - [Android 原厂硬件证据](docs/ANDROID-HARDWARE-EVIDENCE.md) — 原厂 vendor_boot/DTB 中的键盘 RGB、后置闪光灯、AW22xxx 灯环驱动与固件证据
 - [DroidLoom Y900 修改汇总](docs/DROIDLOOM-Y900.md) — fork 源码改动、Monet/idle-stop/network 配套、skiavk 渲染崩溃根因与修复
+- [2026-12-18 上游 rebase / Actions / AUR 汇总](docs/REBASE-20261218.md) — 所有仓库 old→new、CI、release 与 AUR 配方/阻断
 - [移植过程与阶段总结](docs/PORTING.md) — 从引导、显示/触控、电源、音频、相机、NPU 到桌面的移植脉络
 - [子仓库与修改索引](docs/REPOS.md) — 所有 Y900 相关 fork/自建仓库、通用与 Y900/8E 专用修改、发布链接
 - [构建、内核更新与发布流程](docs/BUILD.md) — loom 内核、NPU bundle、desktop stack、release 规范
@@ -51,20 +52,20 @@
 
 | 子仓库 | 上游 / 类型 | 主要范围 | 当前发布 |
 |---|---|---|---|
-| [linux](https://github.com/KIDult2226/linux) | fork `torvalds/linux` | Y900/loom10 内核、NPU 模块随内核构建、ZRAM/MGLRU/UCLAMP、Rust binder | [y900-loom10-20261218](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261218) |
-| [niri](https://github.com/KIDult2226/niri) | fork `niri-wm/niri` | 触摸手势、OpenMorph/Genie 动画、旋转、HDR、启动占位 | [y900-20261218](https://github.com/KIDult2226/niri/releases/tag/y900-20261218) |
-| [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) | fork `duxlabs-dev/dux-shell` | Dux Shell：Dock/托盘触摸、启动动画、转屏、ICC、锁屏 | [y900-20261218](https://github.com/KIDult2226/DankMaterialShell/releases/tag/y900-20261218) |
-| [dux-files](https://github.com/KIDult2226/dux-files) | fork `duxlabs-dev/dux-files` | 触摸文件浏览器、拖拽、选择栏、中文、QML CI | [y900-20261218](https://github.com/KIDult2226/dux-files/releases/tag/y900-20261218) |
-| [dux-qml-common](https://github.com/KIDult2226/dux-qml-common) | fork `duxlabs-dev/dux-qml-common` | 共享 QML 触摸/鼠标统一选择与滚动 | [y900-20261218](https://github.com/KIDult2226/dux-qml-common/releases/tag/y900-20261218) |
+| [linux](https://github.com/KIDult2226/linux) | fork `torvalds/linux` | Y900/loom10 内核、NPU 模块随内核构建、ZRAM/MGLRU/UCLAMP、Rust binder | [y900-loom10-20261218-hw](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261218-hw) |
+| [niri](https://github.com/KIDult2226/niri) | fork `niri-wm/niri` | 触摸手势、OpenMorph/Genie 动画、旋转、HDR、启动占位 | [y900-20261218](https://github.com/KIDult2226/niri/releases/tag/y900-20261218)（新包在 desktop 栈 release） |
+| [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) | fork `duxlabs-dev/dux-shell` | Dux Shell：Dock/托盘触摸、启动动画、转屏、ICC、锁屏 | [y900-20261218-r2](https://github.com/KIDult2226/DankMaterialShell/releases/tag/y900-20261218-r2) |
+| [dux-files](https://github.com/KIDult2226/dux-files) | fork `duxlabs-dev/dux-files` | 触摸文件浏览器、拖拽、选择栏、中文、QML CI | [y900-20261218-r2](https://github.com/KIDult2226/dux-files/releases/tag/y900-20261218-r2) |
+| [dux-qml-common](https://github.com/KIDult2226/dux-qml-common) | fork `duxlabs-dev/dux-qml-common` | 共享 QML 触摸/鼠标统一选择与滚动 | [y900-20261218-r2](https://github.com/KIDult2226/dux-qml-common/releases/tag/y900-20261218-r2) |
 | [dux-zones](https://github.com/KIDult2226/dux-zones) | 自建插件 | niri 窗口分区、跨屏拖动、取消清理 | [y900-20261218](https://github.com/KIDult2226/dux-zones/releases/tag/y900-20261218) |
 | [dux-virtualkeyboard](https://github.com/KIDult2226/dux-virtualkeyboard) | 自建插件 | 分离键盘、Fcitx5、磁吸键盘识别、重触唤起 | [y900-20261218](https://github.com/KIDult2226/dux-virtualkeyboard/releases/tag/y900-20261218) |
 | [quickshell](https://github.com/KIDult2226/quickshell) | fork `StatIndet/quickshell` | DMS 窗口预览异步缩放（legacy ClavisShell） | [y900-20261218](https://github.com/KIDult2226/quickshell/releases/tag/y900-20261218) |
 | [smithay](https://github.com/KIDult2226/smithay) | fork `Smithay/smithay` | 嵌套输出触控坐标、HDR/截图状态修复 | [y900-20261218](https://github.com/KIDult2226/smithay/releases/tag/y900-20261218) |
-| [Network-Indicator](https://github.com/KIDult2226/Network-Indicator) | fork `gemb0-0/Network-Indicator` | DMS 网速插件：进程网速、排序、汉化、宽度模式 | [y900-20261218](https://github.com/KIDult2226/Network-Indicator/releases/tag/y900-20261218) |
-| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | 桌面栈 manifest、PKGBUILD、arm64/x86 构建流程 | [y900-20261218](https://github.com/KIDult2226/desktop-env-forks/releases/tag/y900-20261218) |
+| [Network-Indicator](https://github.com/KIDult2226/Network-Indicator) | fork `gemb0-0/Network-Indicator` | DMS 网速插件：进程网速、排序、汉化、宽度模式 | [y900-20261218-r2](https://github.com/KIDult2226/Network-Indicator/releases/tag/y900-20261218-r2) |
+| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | 桌面栈 manifest、PKGBUILD、arm64/x86 构建流程 | [desktop-2026.12.18.1](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.18.1)（AUR 配方同步） |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900) | 自建 | Y900 mpv Dux/Material 3 触屏 OSD、手势、面板 LUT/HDR | [y900-20261218](https://github.com/KIDult2226/mpv-dux-y900/releases/tag/y900-20261218) |
 | [mark-shot](https://github.com/KIDult2226/mark-shot) | fork `jswysnemc/mark-shot` | Wayland 触摸、快速拖拽、matugen、Y900 NPU OCR | [dux-v0.2.9-3](https://github.com/KIDult2226/mark-shot/releases/tag/dux-v0.2.9-3) |
-| [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | ARM64 Linux 构建、默认纯 Wayland、Wayland EGL 硬件视频、触摸 UI | [y900-20261218](https://github.com/KIDult2226/PiliPlus/releases/tag/y900-20261218) |
+| [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | ARM64 Linux 构建、默认纯 Wayland、Wayland EGL 硬件视频、触摸 UI | [v2.2.1+5705-arm64](https://github.com/KIDult2226/PiliPlus/releases/tag/v2.2.1%2B5705-arm64) |
 | [media-kit](https://github.com/KIDult2226/media-kit) | fork `media-kit/media-kit` | Linux GdkGLContext/EGL 硬件渲染修复 | [y900-20261218](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) |
 
 > 每个子仓库 README 顶部均以 **通用（Universal）** / **Y900 / 8E 专用** 两栏汇总该 fork 的修改，并链接到本页与对应 release。发布资产可能是 Arch ARM64 包、二进制归档、插件包或源码构建包（库/配置仓库没有独立可执行文件时）。
