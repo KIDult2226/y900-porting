@@ -143,6 +143,7 @@
 | DL7 | Android 原生 HDR | 在机 | 🟡 | P1 | 日用 -66：显式 PQ 静图和动态序列贯通 Android、DMA-BUF、niri 和 KMS，退回 SDR；系统仍不宣告 HDR 类型。 | 补普通应用自动协商及 HEVC Main10，不能以测试应用显式提交代替。 | CP154 |
 | DL8 | 原神阴影方块闪烁排查 | 在机 | ⏳ | 等待 | 已保存 Miyu 的 ANGLE/Turnip 和原生 Mesa 两种 GLES 3.2 记录及画面尺寸；未证明根因，也未修好。 | 下次进游戏对齐实际渲染器和窗口尺寸，固定场景、视角和其它画质，仅切换阴影质量作对照。 | CP213 |
 | DL9 | Android Activity Embedding 与 Settings 双栏 | 在机 | ✅ | — | 日用 -66 本地 supervisor 加 guard=false 与 Settings large_screen_opt=true；重启后 Settings 两个 Activity 同 task `isEmbedded=true`，1902×2205 拆 691/1211，实屏双栏通过；hwrng、400 dpi、tablet 身份保留。 | 只对自带规则/属性的应用生效；微信/QQ 无规则，系统级平行视窗需自研 framework 规则注入；升级 supervisor/wrapper 需同步校验哈希。 | CP220 |
+| DL10 | DroidLoom 合成稳定性与 Monet 取色 | 在机 | 🟡 | P1 | `debug.renderengine.backend=skiavkthreaded` 在 Turnip 下导致 `GaneshVkRenderEngine` 析构访问已销毁 mutex(SIGABRT in `vulkan.freedreno.so`),crash buffer 累计 38 次(约每 2 分钟一次),造成 framework 重启/App 卡死退出及颜色异常;已从 runtime build.prop 和 `.mk` 移除,恢复 SkiaGL,重启后 6 分钟 RenderEngine crash=0、Settings 颜色正常;Monet `DroidloomMonet` overlay 在 cell 重启后丢失,overlay timer 由 120s 改为 15s 并已恢复取色。 | 用户确认颜色/长时间稳定性;见 [DROIDLOOM-Y900.md](DROIDLOOM-Y900.md)。 | [DROIDLOOM-Y900.md](DROIDLOOM-Y900.md); adb bugreport 2026-12-18 |
 | G1 | 图库默认拍摄日期时间线 | 在机 | 🟡 | P1 | 用户级 gThumb 已安装，CP147 验 EXIF 优先，前台按日期倒序、显式打开和返回已验。 | 补无 EXIF 时间回退、跨日变更和异常文件。 | CP155 |
 | G2 | 仅非空图册、封面与计数 | 在机 | 🟡 | P1 | 实机目录移动、删除和手动刷新后非空图册及计数更新。 | 补最新封面、重名、失联存储及恢复。 | CP155 |
 | G3 | 本地人物分组 | 在机 | ✅ | — | 公开测试照片在平板前台分组、拆分、撤销、删除更新均通过；不使用认证模板。 | 只认分组链路，不代表泛化精度，不默认分发权重。 | CP155 |
