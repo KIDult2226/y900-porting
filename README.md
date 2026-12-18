@@ -34,7 +34,8 @@
 - [硬件能力矩阵](docs/HARDWARE-MATRIX.md) — 各硬件模块的实测状态、边界与重开条件
 - [Android 原厂硬件证据](docs/ANDROID-HARDWARE-EVIDENCE.md) — 原厂 vendor_boot/DTB 中的键盘 RGB、后置闪光灯、AW22xxx 灯环驱动与固件证据
 - [DroidLoom Y900 修改汇总](docs/DROIDLOOM-Y900.md) — fork 源码改动、Monet/idle-stop/network 配套、skiavk 渲染崩溃根因与修复
-- [2026-12-18 上游 rebase / Actions / AUR 汇总](docs/REBASE-20261218.md) — 所有仓库 old→new、CI、release 与 AUR 配方/阻断
+- [2026-12-18 上游 rebase / Actions / AUR 汇总](docs/REBASE-20261218.md) - 所有仓库 old->new、CI、release 与 AUR 配方/阻断
+- [Y900 免板端构建更新渠道](docs/PACMAN-REPO-Y900.md) - GitHub Actions 编译发布 Release + `y900.db` pacman 仓库,板上 `yay -S` 直接装预编译包
 - [移植过程与阶段总结](docs/PORTING.md) — 从引导、显示/触控、电源、音频、相机、NPU 到桌面的移植脉络
 - [子仓库与修改索引](docs/REPOS.md) — 所有 Y900 相关 fork/自建仓库、通用与 Y900/8E 专用修改、发布链接
 - [构建、内核更新与发布流程](docs/BUILD.md) — loom 内核、NPU bundle、desktop stack、release 规范
