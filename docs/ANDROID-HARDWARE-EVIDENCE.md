@@ -93,3 +93,11 @@ Linux 侧此前 probe 得到 `-ENXIO` 的直接原因：当前主线 DTS 在 `&t
 - 后置闪光灯、背部灯环、键盘 RGB 三项在 `docs/HARDWARE-MATRIX.md` 中均保持未通过状态（`I3 ⛔`、`L1 ⛔`、`L2 ⛔`），不把原厂能力等同于 Linux 已通过。
 - 原厂 `leds-qcom-lpg` 只说明 PMIC LPG 存在，仍没有独立物理通知 LED 的装配证据。
 - 原厂 `vendor_dlkm.modules.load` 还包含 `qcom-hv-haptics` 等；马达/haptics 仍按矩阵的未验证边界处理。
+
+
+## 实现跟进(2026-12-18)
+
+- **键盘彩灯**:原厂 Zui `KeyboardInfo.setRGBBacklight()` 帧为 11 字节 `6a 09 39 07 <mode> RR GG BB <period> 00 <times>`(再补零到 14 字节);`mode` 1=常亮、2=彩色律动、3=白色呼吸(`breathe` 传全零 RGB),`period` slow/medium/fast=2/4/7。主线 `lenovo-yoga-keyboard.c` 增加 `rgb`/`mode`/`speed` sysfs,先发原厂 0x34 开关帧再发最终 RGB/效果帧,避免 0x34 覆盖颜色;Dux 插件 `联想附加功能` 设置页和 `plugin_lenovoKbdLight` 快控瓦片已接入,用户目视确认灯效生效。
+- **背部 AW22xxx**:释放 GPIO28–29、启用 i2c8;`leds-aw22127` 在 i2c8/0x6a probe 成功(`chip ID 0x27`),reseth 按原厂 1–1.5 ms 低 + 2–3 ms 高;Dux helper 可写颜色/亮度/rotation/cycle。`LenovoExtrasDaemon` 已实现充电(按电量红/橙/蓝/绿慢呼吸)与通知(来电/微信/QQ/Telegram/短信/其他分类颜色快速旋转 6 秒,默认勿扰下也闪且可关闭)自动化,指令/回读和一次真实通知测试均通过;`plugin_lenovoRingLight` 总开关瓦片已加入。
+- **后置闪光灯**:PM8550 4 通道(1+4)torch 已在主线 `leds-qcom-flash` 中增加 0x65 master switch;用户确认已点亮。原厂相机 `dumpsys-media.camera` 报告 `torchStrengthMaxLevel=5`、`torchStrengthDefaultLevel=5`(副摄 max=1),因此 Dux 采用 5 档亮度(20/40/60/80/100%,约 100–500 mA),而非三档。Control Center 快捷方块 `plugin_lenovoExtras` 已加入。
+- **microSD**:`tb522fu_sd` 启动失败根因是 `card.inc` 内嵌 overlay 的硬编码 phandle(TLMM=82)与新 DTB 不符;模块改为运行时读取 live FDT 的 TLMM/bob1 phandle 并修补 overlay 后再应用,新内核下已看到 `mmcblk0p1 exFAT SDCard`,桌面会话启动后由 `tb522fu-sd-mount` 自动挂载。
