@@ -4,6 +4,14 @@
 
 本仓库只做 **文档 / 索引 / 发布导航**；代码与安装包保留在各子仓库，每个子仓库的 README 顶部都汇总了该 fork 的通用修改与 Y900 / 8E 设备专用修改。
 
+## 系统摘要截图
+
+![Y900 系统摘要 — Dux Shell 系统监视器（系统页）](assets/system-summary.png)
+
+实机：Lenovo Y900 13"（TB522FU / SM8750）· Arch Linux ARM64 · **niri 26.04** + **Dux Shell 2.0** · **3840×2560 @120Hz 3× HiDPI** · **`7.4.0-rc7-tb522fu-loom10`** · Mesa 27.0.0 · DMS 2.2-beta / Quickshell 0.3.2（Dux 系统监视器「系统」页实拍）。
+
+> 各子仓库 README 已提供 **总览截图**、**一眼看懂有什么改变** 对照表，以及对应特殊功能的 **GIF 演示**。
+
 ## 当前状态
 
 | 项目 | 当前版本 / 状态 |
