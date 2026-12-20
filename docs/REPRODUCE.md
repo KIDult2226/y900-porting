@@ -4,7 +4,7 @@
 起点：原厂 Android ZUI 2.5.10.076，B 槽。
 终点：Arch Linux ARM64 直接跑在 `userdata`（`/dev/sda16`，ext4）上，niri + Dux Shell 桌面、全硬件补丁内核、中文输入、Android 应用（DroidLoom）、音频与 NPU 可用。
 
-这份教程按 2026-12-21 的最终状态写，只保留能走通的最短路线；踩过的坑集中放在[第 5 节](#5-注意事项与坑)。逐项验收证据在 [HARDWARE-MATRIX.md](HARDWARE-MATRIX.md)、[archive/CHECKPOINT.md](archive/CHECKPOINT.md) 和 [archive/STATUS.md](archive/STATUS.md)，本机原始记录在 `/home/kidult226/Y900/`。
+这份教程按 2026-12-21 的最终状态写，只保留能走通的最短路线；踩过的坑集中放在[第 5 节](#5-注意事项与坑)。逐项结论与边界在 [HARDWARE-MATRIX.md](HARDWARE-MATRIX.md)；原始实机证据保存在作者本机 `/home/kidult226/Y900/`，不随仓库分发。
 
 当前成果（2026-12-21）：
 
@@ -384,7 +384,7 @@ sudo pacman -U niri-dux-touch-*.pkg.tar.zst dux-shell-touch-*.pkg.tar.zst \
 - 2026-12-19～20：1023 音频上限（CP274/275）、Awinic monitor 电池档修复（CP277）、StockDAX landscape 部署（CP278）、全桌面 SDR 3D LUT（CP268）、Gaze/双击唤醒/锁屏旋转（CP281–283）、蓝牙/DMS 启动顺序（CP284）、STAX 连接与 AutoEq（CP285–286）、SPlayer-Next 与拼音排序（CP287）、Dux 提交同步（CP288）、WPS 修复（CP289）、EAS 容量权重 + PPD 0.30-9（CP290）。
 - 2026-12-21：仓库文档整理与 `arch-kit-20261221` 发布（本教程）。
 
-完整证据：[archive/CHECKPOINT.md](archive/CHECKPOINT.md)、[archive/STATUS.md](archive/STATUS.md)、[archive/POWER-SUSPEND.md](archive/POWER-SUSPEND.md)、[archive/VIRTUAL-KEYBOARD.md](archive/VIRTUAL-KEYBOARD.md)、[archive/GALLERY.md](archive/GALLERY.md)、[archive/FINDINGS.md](archive/FINDINGS.md)、[archive/TODO.md](archive/TODO.md)；本机原始路径 `/home/kidult226/Y900/private/build/tb522fu-loom7/CHECKPOINT.md`、`/home/kidult226/Y900/progress.md`、`/home/kidult226/Y900/硬件能力矩阵.md`。
+原始实机记录（按 CP 编号的完整日志、启动 ID、功耗/音频/相机/电源证据）保存在作者本机：`/home/kidult226/Y900/private/build/tb522fu-loom7/CHECKPOINT.md`、`/home/kidult226/Y900/progress.md`、`/home/kidult226/Y900/硬件能力矩阵.md`。本仓库只保留结论、复现步骤和当前状态。
 
 ## 8. 链接汇总
 

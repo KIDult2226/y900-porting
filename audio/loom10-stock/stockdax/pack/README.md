@@ -1,6 +1,6 @@
 # StockDAX ARM64 profile pack
 
-仅在已授权的音频验收窗口使用;当前未部署。三个预编译 profile pack:
+仅在已授权的音频验收窗口使用;参考机已部署 `landscape` profile(见 [docs/REPRODUCE.md](../../../../docs/REPRODUCE.md))。三个预编译 profile pack:
 
 - `landscape/` = `speaker_landscape/Music` (VolMax 3 dB)
 - `portrait/` = `speaker_portrait/Music` (ComplexEQ/DeEss off)

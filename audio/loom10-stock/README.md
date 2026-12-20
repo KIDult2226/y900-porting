@@ -5,9 +5,10 @@ pack/profile tooling, deployment and rollback instructions for the Y900
 StockDAX3 speaker candidate. It is paired with the kernel source branch
 `KIDult2226/linux` `y900/audio-loom10-stock` (based on `y900/loom10`).
 
-**Status:** host-only source/build/deploy preparation. The Y900 tablet is
-frozen on the main session's guarded-window hold; no hardware validation or
-deployment has been performed from this branch.
+**Status (2026-12-21):** userspace source plus guarded deploy/rollback tooling.
+The reference Y900 deployed the `landscape` profile through `y900-stockdax.service`
+on 2026-12-20 (see the hub tutorial and [Releases](../../docs/RELEASES.md));
+`y900-studio2.service` remains the fallback. Proprietary vendor inputs stay untracked.
 
 ## Layout
 

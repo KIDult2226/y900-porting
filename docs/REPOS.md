@@ -25,10 +25,10 @@
 | [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | `linux-arm64` (`80b0cd2e`) / `main` (`9bae0233`) | Linux arm64 构建、媒体硬件解码、触摸亮度/音量、UI/CSD 修复 | Y900 ARM64/Arch、默认纯 Wayland（XWayland 仅 `PILIPLUS_GDK_BACKEND=x11` opt-in）、Wayland EGL 硬解与 qcom-iris、3× 触摸 | [v2.2.1+5705-arm64](https://github.com/KIDult2226/PiliPlus/releases/tag/v2.2.1%2B5705-arm64) |
 | [media-kit](https://github.com/KIDult2226/media-kit) | fork `bggRGjQaUbCoE/media-kit`（上游根 `media-kit/media-kit`） | `linux-egl-fix` (`147414cf`) | Linux GdkGLContext 硬件渲染恢复、EGL direct context/render 路径、VideoOutput 重构 | Y900 ARM64 上 PiliPlus 硬件视频验证（库，无独立可执行包） | 现有 `y900-20261218` |
 
-## 2026-12-18 上游 rebase 汇总
+## 说明
 
-- 详细 old→new commit、备份分支、CI run 与 AUR 状态见 [REBASE-20261218.md](REBASE-20261218.md)。
-- AUR-ready PKGBUILD + `.SRCINFO` 位于 `desktop-env-forks/aur/`；AUR 发布因无账号/SSH 仍阻断，细节与 Y900 `yay -B` / `pacman -U` 本地安装命令见 [REBASE-20261218.md](REBASE-20261218.md)。
+- 上表是 2026-12-18 上游 rebase 时的分支与提交基线；之后的新提交、release 与板端状态见 [REPRODUCE.md](REPRODUCE.md) 和 [RELEASES.md](RELEASES.md)。
+- AUR-ready PKGBUILD + `.SRCINFO` 位于 `desktop-env-forks/aur/`；AUR 发布因无账号/SSH 仍阻断，Y900 直接用 `[y900]` pacman 源或 release 里的 `.pkg.tar.zst`，安装方式见 [PACMAN-REPO-Y900.md](PACMAN-REPO-Y900.md)。
 
 ## 分类口径
 

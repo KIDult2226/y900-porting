@@ -16,7 +16,7 @@
        -f release_tag=desktop-2026.12.19.1
      ```
 2. `publish-pacman-repo.yml` 可在不重编译的情况下重建已有 Release 的 `y900.db`(手动 `workflow_dispatch -f tag=...`,或 `release: published` 自动触发)。
-3. 当前 `desktop-2026.12.18.1` 的 `y900.db` 已由 Actions run [`50310087407`](https://github.com/KIDult2226/desktop-env-forks/actions/runs/50310087407) 生成并上传(2026-12-18)。
+3. 当前 `desktop-2026.12.19.3` release 已附带 `y900.db`（由 `publish-pacman-repo.yml` 生成上传）。
 
 ## Y900 板端配置(已写入)
 
@@ -32,7 +32,7 @@ Server = https://github.com/KIDult2226/desktop-env-forks/releases/latest/downloa
 
 ```bash
 pacman -Sy              # 或 sudo yay -Sy
-yay -Ss niri-dux-touch  # 查看仓库版本(当前 26.04.r3239.g06e3a5b6-1)
+yay -Ss niri-dux-touch  # 查看仓库版本(当前 release 为 26.04.r3249.g862eabef-1)
 yay -Si niri-dux-touch
 ```
 
