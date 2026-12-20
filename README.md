@@ -6,7 +6,7 @@
 
 ## 第一次来，按这个顺序看
 
-1. **[最短路径复现教程](docs/REPRODUCE.md)** — 从原厂 Android 2.5.10.076 到可日用 Arch：刷入、硬件、软件（Y900 专用 / Universal）、文件清单和注意事项。
+1. **[最短路径复现教程](docs/REPRODUCE.md)** — 从原厂 Android 2.5.10.076 到可日用 Arch：刷入、硬件、软件（Y900 专用 / Universal）、文件清单和注意事项。主机不限系统：Windows 可用刷机匣/LTBox + WSL2，macOS 可用平台工具 + Docker/Lima/VM，Linux 直接跑脚本。
 2. **[硬件能力矩阵](docs/HARDWARE-MATRIX.md)** — 每个模块的实测状态、已知边界与未通过项。
 3. **[子仓库索引](docs/REPOS.md)** — 所有 Y900 相关的 fork / 自建仓库及其改动。
 4. **[发布清单](docs/RELEASES.md)** — 可直接下载的 `boot_b`、内核、桌面包与应用包。

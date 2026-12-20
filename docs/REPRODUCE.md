@@ -20,14 +20,16 @@
 
 ## 0. 最短路径
 
-| 步 | 做什么 | 用时 | 判据 |
-|---|---|---|---|
-| 1 | 9008 EDL 备份 LUN4 / LUN0，UBL 方案解锁 BL，恢复原厂 LUN4 GPT 与 `boot_a/boot_b` | 30–60 分钟 | `fastboot getvar unlocked` 为 `yes`，Android 能进，原分区备份有 SHA-256 |
-| 2 | 从自己的设备/固件提取 vendor 固件，生成固件 overlay | 10 分钟 | 93 个文件对上 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) |
-| 3 | 做 32 GiB `arch.img` 与 96 MiB `boot_b` 镜像 | 5–15 分钟 | ext4 标签 `arch`、`ANDROID!` 头、AVB 元数据 `c82349c7…` |
-| 4 | 9008 写 `boot_b`（LUN4 LBA 331552）和 `userdata`（LUN0 LBA 6448808），回读校验后重启 | 5 分钟 | 串口 `1d6b:0104` 枚举，`root/arch` 能登录 |
-| 5 | `resize2fs /dev/sda16`，联网，装桌面栈与运行组件 | 20–40 分钟 | `df -h /` 约 441 GiB，niri + Dux 进入桌面 |
-| 6 | 按需更新内核（带 NPU bundle）、音频、DroidLoom、Gaze | 10–30 分钟 | 第 3、4 节各项的最终状态 |
+| 步 | 目的 | 做什么 | 用时 | 判据 |
+|---|---|---|---|---|
+| 1 | 打开 bootloader 校验并留下回退底牌 | 9008 EDL 备份 LUN4 / LUN0，UBL 方案解锁 BL，恢复原厂 LUN4 GPT 与 `boot_a/boot_b` | 30–60 分钟 | `fastboot getvar unlocked` 为 `yes`，Android 能进，原分区备份有 SHA-256 |
+| 2 | 让 GPU/音频/Wi-Fi/BT/触控有固件可加载 | 从自己的设备/固件提取 vendor 固件，生成固件 overlay | 10 分钟 | 93 个文件对上 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) |
+| 3 | 做出要写进平板的两个镜像 | 做 32 GiB `arch.img` 与 96 MiB `boot_b` 镜像 | 5–15 分钟 | ext4 标签 `arch`、`ANDROID!` 头、AVB 元数据 `c82349c7…` |
+| 4 | 把两个镜像放到 UFS 正确位置并首次启动 Arch | 9008 写 `boot_b`（LUN4 LBA 331552）和 `userdata`（LUN0 LBA 6448808），回读校验后重启 | 5 分钟 | 串口 `1d6b:0104` 枚举，`root/arch` 能登录 |
+| 5 | 把根卷扩满可用空间并装上桌面 | `resize2fs /dev/sda16`，联网，装桌面栈与运行组件 | 20–40 分钟 | `df -h /` 约 441 GiB，niri + Dux 进入桌面 |
+| 6 | 升级到最终可用状态 | 按需更新内核（带 NPU bundle）、音频、DroidLoom、Gaze | 10–30 分钟 | 第 3、4 节各项的最终状态 |
+
+每一步下面会先写「目的」，再给命令；可选步骤（如 2.3）不适用于你的情况可以跳过。下文命令按 Linux / WSL2 / 容器 / macOS 终端写，Windows 原生工具做同一件事，对照 1.1 的表操作即可。
 
 > 只支持当前槽位 `_b` 且固件为 2.5.10.076 的设备。2.0.15.026 的 `gpt_main4` 不是本机的 GPT，不能混用。解锁会清空 Android 数据，且**没有公开回锁路径**。
 
@@ -36,17 +38,31 @@
 ### 1.1 设备与主机
 
 - Y900 13（TB522FU）一台，电量 > 60%，USB-C 数据线；能进 9008（EDL）与 fastboot。
-- Linux 主机（参考机 CachyOS x86_64）。需要约 15 GB 空闲磁盘：EDL 分区备份约 4.2 GiB、rootfs/镜像约 3 GiB、可选的原厂全字库 13 GB。
-- 系统工具：
+- 主机不限系统：Windows、macOS、Linux 都能完成整条刷入流程，不需要单独准备一台 Linux 机器。只是三类操作偏好不同：
+  - 原厂 UBL 解锁教程本来就是 Windows 刷机匣流程；
+  - 打包镜像的 bash 脚本需要 Linux 用户态，Windows 用 WSL2、macOS 用 Docker/Lima/UTM 里的 Linux 就能跑；
+  - 串口登录和 `adb`/`fastboot` 三个系统都原生支持。
+- 需要约 15 GB 空闲磁盘：EDL 分区备份约 4.2 GiB、rootfs/镜像约 3 GiB、可选的原厂全字库 13 GB。
+- 各系统常用做法：
+
+  | 要做什么 | Windows | macOS | Linux |
+  |---|---|---|---|
+  | `adb` / `fastboot` | Android SDK Platform Tools（必要时装 Google USB Driver） | `brew install android-platform-tools` | 装 `android-tools` |
+  | 9008 EDL 读写 | 刷机匣 / LTBox 等 9008 工具按 UBL 原帖操作；或在 WSL2 里跑 `qdl-rs`（需 usbipd-win 把 9008 设备转进 WSL） | 在 Linux 虚拟机里跑 `qdl-rs` 并直通 USB；原生 macOS 主要用 `adb`/`fastboot` | `qdl-rs`（参考机在 `/tmp/qdlrs/target/release/qdl-rs`） |
+  | 打包 rootfs / `boot_b` 镜像 | WSL2 或 Docker Linux 容器运行 [`flash/arch/`](../flash/arch/) 里的脚本 | Docker / Lima / UTM 里的 Linux 运行同样脚本 | 本机直接运行脚本 |
+  | 串口控制台 | 设备管理器看 COM 口，PuTTY / Tera Term，115200 8N1 | `/dev/cu.usbmodem*`，`screen /dev/cu.usbmodem* 115200` | `/dev/ttyACM0`，`tio` / `screen` / `minicom`，115200 8N1 |
+  | Magisk 修补 `init_boot` | 平板端执行 `boot_patch.sh`，主机只负责 `adb pull/push` | 同左 | 同左 |
+
+- 打包脚本依赖 `fakeroot`、`e2fsprogs`（`mke2fs`/`debugfs`）、`mkbootimg`、`unpack_bootimg`、`avbtool`、`openssl`、`python3`；Linux 参考机的安装命令：
   ```bash
-  # 参考机：android-tools 提供 adb/fastboot/mkbootimg/unpack_bootimg/avbtool
+  # Arch Linux 参考机（其他发行版/镜像装齐同名工具即可）
   sudo pacman -S --needed android-tools e2fsprogs fakeroot openssl python3 7zip
   ```
-  另外需要 `qdl-rs`（参考机在 `/tmp/qdlrs/target/release/qdl-rs`，也可用刷机匣 / LTBox 等 9008 工具）和 Magisk v30.7 的 `boot_patch.sh` 工具链（仅做 root/从 Android 备份时需要）。
+  `make-firmware-overlay.sh`、`make-rootfs.sh`、`make-bootimg.sh` 都是普通 bash 脚本，在任意 Linux 用户态里都能运行；不是要求宿主机本身是 Linux。
 
 ### 1.2 需要准备的文件
 
-| 文件 | 来源 | 本机参考路径 | 是否已推到 repo |
+| 文件 | 来源 | 参考机路径（换成你自己的目录即可） | 是否已推到 repo |
 |---|---|---|---|
 | `ArchLinuxARM-aarch64-latest.tar.gz` + `.sig` | [Arch Linux ARM 官方](https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz)，用 `archlinuxarm.gpg` 验签 | `~/Y900/private/build/ArchLinuxARM-aarch64-latest.tar.gz` | 否（官方源，体积 829 MB） |
 | `TB522FU-UEFI` 源码 | [oxygen-pure/TB522FU-UEFI](https://github.com/oxygen-pure/TB522FU-UEFI) | `~/Y900/private/src/TB522FU-UEFI` | 否（提供 `repro/audio/TB522FU-tplg.bin`） |
@@ -61,7 +77,9 @@
 
 > 说明：仓库和 release 只放我们自己写的脚本、配置、内核与桌面包。Lenovo/Qualcomm/Awinic 的厂商固件、UBL 第三方镜像、13 GB 原厂全量包不上传，教程给出提取脚本和哈希清单；用自己的设备转储同样可用。
 
-### 1.3 本机与板端路径约定
+### 1.3 参考机与板端路径约定
+
+下表的 `~/Y900/...` 是参考机（Linux 主机）上的路径，用来对应本文的命令和日志；你在 Windows/macOS 上可以换成任意工作目录，脚本参数都是显式路径，不依赖这些固定位置。
 
 | 路径 | 内容 |
 |---|---|
@@ -78,9 +96,11 @@
 
 ### 2.1 进 9008、备份原厂分区
 
-进入 9008：关机（长按电源 15 秒），按住音量加（部分机器音量加+减）再插 USB，主机出现 `05c6:9008`。`fastboot oem edl` / `reboot edl` 这台机器不支持。
+**目的**：在动任何分区前，先把本机 GPT、`boot_a/boot_b`、`init_boot`、`vbmeta`、`pvmfw` 这些原始分区完整拿走。后面解锁、刷 Linux、回退原厂都要靠这份备份；同时确认 `boot_b` 与 `userdata` 在 UFS 上的扇区偏移，2.6 的写入不能靠猜。
 
-使用 `qdl-rs` 和一个 loader `TB522_xbl_s_devprg_ns.melf`，按 4096 字节扇区操作：
+进入 9008：关机（长按电源 15 秒），按住音量加（部分机器音量加+减）再插 USB，主机出现 USB 设备 `05c6:9008`。`fastboot oem edl` / `reboot edl` 这台机器不支持。Windows 可以用 UBL 原帖的刷机匣 / LTBox 做同样的分区备份；下面的命令是 Linux/WSL 的 `qdl-rs` 写法。
+
+`LUN4` 是放 boot 系列分区的 UFS boot LUN，`LUN0` 是主 LUN（`userdata` 在里面）。使用 `qdl-rs` 和 loader `TB522_xbl_s_devprg_ns.melf`，按 4096 字节扇区操作：
 
 ```bash
 Q=/tmp/qdlrs/target/release/qdl-rs
@@ -101,11 +121,13 @@ sha256sum "$D"/lun4/boot_a "$D"/lun4/boot_b "$D"/lun4/init_boot_b "$D"/lun4/vbme
 
 ### 2.2 解锁 bootloader（UBL 路线）
 
-官方 `sn_*.img` + `fastboot oem unlock` 路线在 2.5.10.076 上没有走通，最终用的是酷安 UBL 方案。核心步骤（严格按原帖，只操作当前 B 槽）：
+**目的**：让 bootloader 接受非原厂签名的 `boot_b`。解锁标志记在设备安全分区里，不在 GPT 或 boot 分区里；所以用临时 UEFI 解锁后，再把 2.1 的原厂 GPT 和 `boot_a/boot_b` 写回去，既保留解锁状态，又让 Android 恢复原样启动、后续系统的启动链不被临时镜像占着。
+
+官方 `sn_*.img` + `fastboot oem unlock` 路线在 2.5.10.076 上没有走通，最终用的是酷安 UBL 方案（Windows 用刷机匣，Linux 用 9008 工具，操作对象相同；严格按原帖，只操作当前 B 槽）：
 
 1. Android 开发者选项里打开「OEM 解锁」，记录当前槽位为 `b`。
 2. 进 9008，先按 2.1 备份原厂 LUN4 与 LUN0 GPT。
-3. 写解锁 GPT：`B_GPT_main4.bin` 写到 LUN4 的 `gpt_main4`（LBA 0 起 6 个 4K 扇区）。B 版会删掉 `vbmeta_b`、`pvmfw_b` 两个条目。
+3. 写解锁 GPT：`B_GPT_main4.bin` 写到 LUN4 的 `gpt_main4`（LBA 0 起 6 个 4K 扇区）。B 版会临时删掉 `vbmeta_b`、`pvmfw_b` 两个条目，让临时 UEFI 能启动。
 4. 把 `Unlock_8E_UEFI.img` 写到 `boot_a` 和 `boot_b`。
 5. 重启进临时 UEFI / fastboot，执行 `fastboot flashing unlock`（按屏幕提示确认）。
 6. 回到 9008，用 2.1 的本机原始备份写回 LUN4 主/备 GPT、`boot_a`、`boot_b`（`restore-stock.sh` 是当时的一次性脚本），逐项回读比对 SHA-256。解锁标志不在这些分区里，写回后仍保持 `unlocked: yes`，Android 可以正常启动。
@@ -115,7 +137,9 @@ UBL 包内文件哈希（见 `~/Y900/private/ubl-restore/README.md`）：`TB522_
 
 ### 2.3 可选：Magisk root 与从 Android 提取固件
 
-做移植调研时用 Magisk 30.7 修过 `init_boot_b`，方便 `adb shell su` 抓原厂固件和设备树。只装 Linux 的话这一步可以跳过，改为从官方全量包提取；需要提取本机 FDT 和运行态固件时再做。
+**目的**：临时拿到 root，直接从运行中的原厂 Android 读出本机设备树、固件和传感器配置，比从全量包拼更贴近这台机器。只装 Linux 可以跳过，改用原厂全量包提取；需要核对本机 FDT 或运行态固件时再做。
+
+做移植调研时用 Magisk 30.7 修过 `init_boot_b`（补丁在平板端执行，Windows/macOS 只要能用 `adb` 拉推文件即可）。为什么不改 `boot`：Android boot v4 的通用 ramdisk 在 `init_boot`，`boot` 只放内核。
 
 1. 用 Magisk APK 内的 `boot_patch.sh`（arm64 的 `libmagiskboot.so` / `libmagiskinit.so` 等重命名为 `magiskboot`/`magiskinit`）在设备上修补当前槽 `init_boot_b.img`：
    ```bash
@@ -131,7 +155,9 @@ UBL 包内文件哈希（见 `~/Y900/private/ubl-restore/README.md`）：`TB522_
 
 ### 2.4 制作 Arch rootfs（32 GiB ext4）
 
-准备三个输入：官方 ALARM tarball、仓库的 `flash/arch/overlay`、按自己设备转储生成的固件 overlay。
+**目的**：做出新内核能校验、能挂载的根文件系统。overlay 补的是首启必需的系统配置（fstab、USB 网络、串口登录、模块自动加载、ALSA UCM）；固件 overlay 决定 GPU/音频/Wi-Fi/BT/触控能否加载；`/etc/y900-arch-root` 标记让 `y900/init` 拒绝把别的分区当根挂载。
+
+准备三个输入：官方 ALARM tarball、仓库的 `flash/arch/overlay`、按自己设备转储生成的固件 overlay。`make-firmware-overlay.sh` 与 `make-rootfs.sh` 是 bash 脚本，在 Linux、WSL2 或 Docker/Lima 的 Linux 环境里跑，参数换成你自己的路径。
 
 ```bash
 cd ~/Y900/repos/y900-porting
@@ -164,7 +190,9 @@ userdata-start-4k=6448808
 
 ### 2.5 制作 boot_b 镜像
 
-当前 loom10 的 `Image` 已内嵌 initramfs 和匹配的 `modules.tar.gz`（`y900/build-kernel.sh` 先用 `mkinitramfs.py` 替换参考 initramfs 里的模块包再 `make Image`）。首启只需把 release 的 `Image` 装进 96 MiB 的 `boot_b` 帧：
+**目的**：把内核 `Image` 装进 bootloader 认识的 96 MiB `boot_b` 分区格式。loom10 的 `Image` 已内嵌 initramfs 和匹配的 `modules.tar.gz`，不用另配 ramdisk；保留原厂 `boot_b` 的 AVB 元数据只是维持原有分区布局，让解锁状态下的 bootloader 接受它，不是给新内核做厂商签名。
+
+当前 loom10 的 `Image` 来自 `y900/build-kernel.sh`（先用 `mkinitramfs.py` 替换参考 initramfs 里的模块包，再 `make Image`）。首启只需把 release 的 `Image` 装进 96 MiB 的 `boot_b`：
 
 ```bash
 gh release download y900-loom10-20261219-1023-gaze -R KIDult2226/linux -p Image -D /tmp/y900-rel
@@ -174,11 +202,15 @@ gh release download y900-loom10-20261219-1023-gaze -R KIDult2226/linux -p Image 
   /tmp/boot_b.img
 ```
 
-`make-bootimg.sh` 从原厂 `boot_b` 取出 AVB 元数据（参考哈希 `c82349c7…`）和空 ramdisk，用 `mkbootimg --header_version 4 --kernel Image --ramdisk old/ramdisk --cmdline ''` 重打包，再 `avbtool append_vbmeta_image --partition_size 100663296`，并校验 `ANDROID!` 头、`ARM64` 魔数、kernel payload 与 AVB 元数据回读。也可直接用 release `arch-kit-20261221` 里的预构建 `boot_b-y900-loom10-20261219-1023-gaze.img`（SHA-256 见 `SHA256SUMS`）。
+`make-bootimg.sh` 从原厂 `boot_b` 取出 AVB 元数据（参考哈希 `c82349c7…`）和空 ramdisk，用 `mkbootimg --header_version 4 --kernel Image --ramdisk old/ramdisk --cmdline ''` 重打包，再 `avbtool append_vbmeta_image --partition_size 100663296`，并校验 `ANDROID!` 头、`ARM64` 魔数、kernel payload 与 AVB 元数据回读。
+
+不想装构建工具的话，直接用 release `arch-kit-20261221` 里的预构建 `boot_b-y900-loom10-20261219-1023-gaze.img`（SHA-256 见 `SHA256SUMS`），Windows/macOS 上用 9008 工具按 2.6 的偏移写入即可，不需要 Linux（`fastboot flash boot_b` 在这台 bootloader 上不可用）。
 
 参考机首启镜像（7.3 ci0 内核）是 `~/Y900/private/build/bootimg-final/new-boot-final.img`，SHA-256 `332448d4c7eb455efb5dae827c89c7e7fc7fe5abedfa061576d6318a43f344e5`；它的内核已被 loom10 取代，只在需要对照旧日志时用。
 
 ### 2.6 9008 写入并重启
+
+**目的**：把 `boot_b` 和 Arch 根镜像写进 UFS 的正确位置，让设备重启后直接进 Arch。为什么写两次后要回读：UFS 写入可能因线材、供电或 EDL 中途断开而出错，写坏 `boot_b` 会进不了系统，只能再回 9008 恢复。这里只写 `boot_b` 和 `userdata`，`boot_a`、`vbmeta`、`super` 等保持原样。
 
 ```bash
 Q=/tmp/qdlrs/target/release/qdl-rs
@@ -195,11 +227,13 @@ $Q --backend usb -l "$L" -s ufs --phys-part-idx 0 --sector-size 4096 --read-back
 $Q --backend usb -l "$L" -s ufs reset system
 ```
 
-写完可 `dump-part boot_b` 回读 SHA-256 核对。`boot_a`、`vbmeta`、`super` 等都不动；`userdata` 被覆盖后 **Android 应用数据全部丢失**，原厂系统分区还在，DroidLoom 之后从这些分区跑 Android。
+写完可 `dump-part boot_b` 回读 SHA-256 核对（Windows 刷机匣里用对应分区的回读/校验功能）。`userdata` 被覆盖后 **Android 应用数据全部丢失**，原厂系统分区还在，DroidLoom 之后从这些分区跑 Android。
 
 ### 2.7 首启、串口登录、扩满 userdata
 
-首次启动约 30 秒内出现 USB gadget `1d6b:0104`（Y900 Arch bring-up），主机 `/dev/ttyACM0`，115200 8N1。若根卷校验失败会停在 `Y900: ...` 维护 shell，不会写数据。登录后先改密码：
+**目的**：确认设备确实从 `userdata` 的 Arch 根启动，并拿到一个 root shell；然后把这个 32 GiB 的根扩到整个 `userdata`，否则约 410 GiB 空间白白浪费。扩盘前先核对分区名、起始扇区、ext4 标签和标记文件，是为了避免对错分区执行 `resize2fs`。
+
+首次启动约 30 秒内出现 USB gadget `1d6b:0104`（Y900 Arch bring-up），115200 8N1。Linux 上是 `/dev/ttyACM0`，macOS 上是 `/dev/cu.usbmodem*`，Windows 上在设备管理器里看到新 COM 口后用 PuTTY/Tera Term 打开。若根卷校验失败会停在 `Y900: ...` 维护 shell，不会写数据。登录后先改密码：
 
 ```text
 y900-arch login: root
@@ -221,6 +255,8 @@ df -hT /                              # /dev/sda16 ext4 ~441G
 串口在最终系统里仍由 `serial-getty@ttyGS0.service` 提供，登录页 tty1 由 `getty@tty1.service` 提供。
 
 ### 2.8 联网与软件安装
+
+**目的**：首启后的系统只有基础 rootfs 和固件，没有联网管理器和桌面；这一步让平板连上网，装上桌面栈、DMS 插件和运行组件，变成能日常使用的系统。先装 NetworkManager 是因为 overlay 只带了 Wi-Fi 固件和 USB 网口配置，还没装扫描/认证 Wi-Fi 的用户态程序。
 
 首启 overlay 默认把 USB gadget 配成 `usb0`（`172.26.52.1/30`），Wi-Fi 固件已装，但用户态 supplicant 需要自己装。参考机的最终系统用 NetworkManager：
 
@@ -248,11 +284,13 @@ dms ipc call plugins enable lenovoKbdLight
 dms ipc call plugins enable lenovoRingLight
 ```
 
-其余组件（内核 NPU bundle、DroidLoom、StockDAX、Gaze、应用）按第 3、4 节各自仓库/路径安装。
+为什么用 `[y900]` 源：桌面栈和定制包由 GitHub Actions 预编译，平板只下载安装 aarch64 包，不需要在板上编译源码。其余组件（内核 NPU bundle、DroidLoom、StockDAX、Gaze、应用）按第 3、4 节各自仓库/路径安装。
 
 ### 2.9 内核更新与回退
 
-内核与 NPU 必须成对更新。板端更新脚本在 [`flash/arch/board/`](../flash/arch/board/)：`prepare-boot-loom10.sh`（loom9 → loom10）、`select-kernel.loom10`、`select-kernel.loom9`、`90-y900-zram.conf`、`zram-swap.service`。参考机的完整流程见 [docs/BUILD.md](BUILD.md)：
+**目的**：把板端内核升级到目标版本，同时保证 NPU、IRIS、Gaze 这些外挂模块和内核 vermagic 一致。内核和模块 ABI 对不上会出现 NPU 不激活、视频硬解失效或启动失败；所以更新前先保留旧镜像，写入前后都回读校验 `boot_b`，出问题能切回上一版。
+
+板端更新脚本在 [`flash/arch/board/`](../flash/arch/board/)：`prepare-boot-loom10.sh`（loom9 → loom10）、`select-kernel.loom10`、`select-kernel.loom9`、`90-y900-zram.conf`、`zram-swap.service`。参考机的完整流程见 [docs/BUILD.md](BUILD.md)：
 
 1. 从 [linux release](https://github.com/KIDult2226/linux/releases) 取 `Image`、`modules.tar.gz`、`initramfs.cpio.gz`、DTB、`tb522fu-cdsp-enable.ko`、`install-npu-bundle.sh`、`activate*` 等。
 2. 先停 DroidLoom、卸 microSD、确认电量 ≥ 60%、桌面会话满足 guard，然后 `prepare-boot-loom10.sh` 生成 `/var/lib/tb522fu/boot-loom10/{loom9.img,loom10.img}` 并安装 `/var/lib/tb522fu/npu-loom10` 与 `activate.loom10`。
@@ -263,7 +301,9 @@ dms ipc call plugins enable lenovoRingLight
 
 ### 2.10 恢复原厂 Android
 
-- 9008 写回本机备份的 LUN4 主/备 GPT、`boot_a`、`boot_b`、`vbmeta_a/b`、`pvmfw_a/b`（至少 `boot_a`/`boot_b`/GPT），再按需刷回原厂 `super`/`vendor_boot` 等。
+**目的**：需要回 Android、送修或转手时，把原厂启动链恢复回去。这个操作只恢复 Android 系统，`userdata` 里的 Android 数据已经被 Arch 覆盖，找不回来；解锁标志也不会清除。
+
+- 9008 写回本机备份的 LUN4 主/备 GPT、`boot_a`、`boot_b`、`vbmeta_a/b`、`pvmfw_a/b`（至少 `boot_a`/`boot_b`/GPT），再按需刷回原厂 `super`/`vendor_boot` 等。Windows 可用刷机匣/LTBox，Linux/WSL 用 2.1 的 `qdl-rs`。
 - 清除/重建 `userdata`（已被 Arch ext4 覆盖，Android 数据无法恢复）。
 - 重启进 Android。`fastboot getvar unlocked` 仍为 `yes`，这不是失败；UBL 没有回锁步骤。
 - 不要拿 2.0.15.026 的 `boot`/`init_boot`/GPT 刷到 2.5.10.076 上。
