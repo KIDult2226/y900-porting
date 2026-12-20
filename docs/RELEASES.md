@@ -1,6 +1,18 @@
 # 当前发布清单
 
-所有 release 都链接回本 hub。2026-12-18 上游 rebase 后新增 release 使用 `y900-20261218-r2` / `desktop-2026.12.18.1` / `y900-loom10-20261218-hw`；历史 release 全部保留未覆盖。
+所有 release 都链接回本 hub。完整复现流程与配套文件见 [REPRODUCE.md](REPRODUCE.md)。
+
+## 2026-12-21 最新
+
+| 仓库 | Release | 资产 | 说明 |
+|---|---|---|---|
+| [y900-porting](https://github.com/KIDult2226/y900-porting/releases/tag/arch-kit-20261221) | `arch-kit-20261221` | `y900-arch-flash-kit-20261221.tar.gz`（`flash/arch` 脚本与 overlay）、`boot_b-y900-loom10-20261219-1023-gaze.img`、`SHA256SUMS` | 首启刷机套件与预构建 96 MiB `boot_b`；vendor 固件按 `flash/arch/firmware-manifest.tsv` 从自己的设备转储生成 |
+| [linux](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze) | `y900-loom10-20261219-1023-gaze` | `Image`（内嵌 initramfs，SHA-256 `2e75a052…`）、`Image.gz`、`modules.tar.gz`、`initramfs.cpio.gz`、DTB、`tb522fu-cdsp-enable.ko`、`tb522fu-iris-enable.ko`、`tb522fu_gaze.ko`、`activate*`、`install-npu-bundle.sh`、`SHA256SUMS*` 等 | 1023 音频候选后的 loom10 发布；分支 head `e2b20dd48b` 另含 EAS 容量权重（板端 #39，后续提交走 Actions 构建） |
+| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.19.3) | `desktop-2026.12.19.3` | 14 个 aarch64/x86_64 `.pkg.tar.zst`（`niri-dux-touch 26.04.r3249.g862eabef`、`dux-shell-touch 2.2.0.r6333.g02ce54e1`、`dux-files-touch r307.g73c4d390`、`dux-qt-base-git`、`quickshell-git`、`dux-plugin-zones`、`dux-plugin-virtualkeyboard`）、`stack.json`、`SHA256SUMS`、`y900.db` | 桌面栈与 `[y900]` pacman 源；3D LUT 已并入 stack |
+
+## 2026-12-18 上游 rebase 基线
+
+2026-12-18 上游 rebase 后新增 release 使用 `y900-20261218-r2` / `desktop-2026.12.18.1` / `y900-loom10-20261218-hw`；历史 release 全部保留未覆盖。
 
 | 仓库 | Release | 资产 | 说明 |
 |---|---|---|---|

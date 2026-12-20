@@ -4,6 +4,8 @@
 
 本仓库只做 **文档 / 索引 / 发布导航**；代码与安装包保留在各子仓库，每个子仓库的 README 顶部都汇总了该 fork 的通用修改与 Y900 / 8E 设备专用修改。
 
+> **最短路径复现教程（2026-12-21）：[docs/REPRODUCE.md](docs/REPRODUCE.md)** — 从原厂 Android 2.5.10.076 到可日用 Arch 的刷入、硬件与软件步骤；配套脚本与配置在 [`flash/arch/`](flash/arch/)，预构建镜像与套件在 release `arch-kit-20261221`。
+
 ## 系统摘要截图
 
 ![Y900 系统摘要 — Dux Shell 系统监视器（系统页）](assets/system-summary.png)
@@ -16,21 +18,23 @@
 
 | 项目 | 当前版本 / 状态 |
 |---|---|
-| 内核 | **`7.4.0-rc7-tb522fu-loom10`**（Linux master `93204efc` + Y900/loom10 patchset） |
-| 内核源码 | [`KIDult2226/linux`](https://github.com/KIDult2226/linux) 分支 `y900/loom10` |
-| 内核发布 | [`y900-loom10-20261218-hw`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261218-hw)（含 NPU 模块、bundle 脚本、模块、DTB、Image；键盘 RGB/灯环/闪光灯/SD overlay 修复） |
-| NPU / CDSP | 内核原生产物 `tb522fu-cdsp-enable.ko` 随每次内核构建；`tb522fu-npu-ready@kidult226` active，`y900-npu run` 两轮 PASS |
+| 内核 | **`7.4.0-rc7-tb522fu-loom10`**（Linux 7.4 + Y900/loom10 patchset；分支 head `e2b20dd48b` 含 Oryon EAS 容量权重，板端 #39） |
+| 内核源码 | [`KIDult2226/linux`](https://github.com/KIDult2226/linux) 分支 `y900/loom10`（`e2b20dd48b`，2026-12-20） |
+| 内核发布 | [`y900-loom10-20261219-1023-gaze`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze)（Image、modules、initramfs、DTB、NPU/IRIS/Gaze 模块与脚本）；旧 `y900-loom10-20261218-hw` 保留 |
+| NPU / CDSP | `tb522fu-cdsp-enable.ko` 随每次内核构建；`tb522fu-npu-ready@kidult226` active，`y900-npu run` 两轮 PASS；IRIS 硬解与 Gaze 模块同内核构建 |
 | App Freezer / 墓碑 | Rust binder PID namespace 修复生效：Android `use_freezer=true`，`cached_apps_freezer=enabled` |
-| 内存/调度 | ZRAM 4G LZ4（`zram-swap.service`）、MGLRU `0x0003`、UCLAMP、`vm.swappiness=120`、`vm.page-cluster=0`、`vm.min_free_kbytes=65536`；DroidLoom 不设 MemoryMax（按需运行大型游戏） |
-| 电源/显示 | s2idle / RTC 唤醒、面板 `keep_panel_on=1`、120 Hz 双 DSI；THP `madvise` 由 `tb522fu-thp-madvise.service` 持久化 |
-| 桌面 | niri + Dux Shell 2.0 + Dux Files + Dux Zones + 虚拟键盘 + Quickshell 栈 |
-| 应用 | mark-shot（Dux fork）、PiliPlus ARM64、mpv-dux-y900；浏览器直接使用 Thorium |
-| 待办/边界 | NPU 激活仍需每次内核更新同步新模块；双击唤醒尚未实现；TPM 仍阻塞 |
+| 内存/调度 | ZRAM 4G LZ4（`zram-swap.service`）、MGLRU `0x0003`、UCLAMP、`vm.swappiness=120`、`vm.page-cluster=0`、`vm.min_free_kbytes=65536`；EAS 容量权重 `836/1024`；PPD `0.30-9` 三档；DroidLoom 不设 MemoryMax（按需运行大型游戏） |
+| 电源/显示 | s2idle / RTC 唤醒、面板 `keep_panel_on=1`、120 Hz 双 DSI、双击唤醒（固件 `0x13`）；THP `madvise` 由 `tb522fu-thp-madvise.service` 持久化 |
+| 桌面 | niri `26.04.r3255` + Dux Shell `2.2.0.r6337` + Dux Files `r307` + Dux Zones + 虚拟键盘 + Quickshell 栈；联想附加功能（键盘 RGB/灯环/手电筒） |
+| 音频 | 六路 AW88461 上限 1023 + Awinic 监测回退；`y900-stockdax.service` landscape profile 当前启用，Studio2 保留回退；EasyEffects STAX AutoEq 预设 |
+| 应用 | mark-shot（Dux fork）、PiliPlus ARM64、mpv-dux-y900、SPlayer-Next 1.2.1；浏览器直接使用 Thorium；DroidLoom（Android 17 cell） |
+| 待办/边界 | NPU/IRIS/Gaze 模块需随每次内核更新同步；TPM、USB Host/DP、无线充电、触觉等仍阻塞/待验；详见矩阵 |
 
 > 最新内核 `y900/loom10` 已包含 Linux master `93204efc`（17 个 LoongArch 修复；上游 Makefile 仍为 `7.4.0-rc7`）。详细证据见 [docs/archive/CHECKPOINT.md](docs/archive/CHECKPOINT.md)。
 
 ## 文档
 
+- [**最短路径复现教程**](docs/REPRODUCE.md) — 刷入、硬件、软件（Y900 专用 / Universal）、前期准备、文件清单、坑与时间线
 - [硬件能力矩阵](docs/HARDWARE-MATRIX.md) — 各硬件模块的实测状态、边界与重开条件
 - [Android 原厂硬件证据](docs/ANDROID-HARDWARE-EVIDENCE.md) — 原厂 vendor_boot/DTB 中的键盘 RGB、后置闪光灯、AW22xxx 灯环驱动与固件证据
 - [DroidLoom Y900 修改汇总](docs/DROIDLOOM-Y900.md) — fork 源码改动、Monet/idle-stop/network 配套、skiavk 渲染崩溃根因与修复
@@ -53,7 +57,7 @@
 
 | 子仓库 | 上游 / 类型 | 主要范围 | 当前发布 |
 |---|---|---|---|
-| [linux](https://github.com/KIDult2226/linux) | fork `torvalds/linux` | Y900/loom10 内核、NPU 模块随内核构建、ZRAM/MGLRU/UCLAMP、Rust binder | [y900-loom10-20261218-hw](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261218-hw) |
+| [linux](https://github.com/KIDult2226/linux) | fork `torvalds/linux` | Y900/loom10 内核、NPU/IRIS/Gaze 模块随内核构建、ZRAM/MGLRU/UCLAMP/EAS、Rust binder | [y900-loom10-20261219-1023-gaze](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze) |
 | [niri](https://github.com/KIDult2226/niri) | fork `niri-wm/niri` | 触摸手势、OpenMorph/Genie 动画、旋转、HDR、启动占位 | [y900-20261218](https://github.com/KIDult2226/niri/releases/tag/y900-20261218)（新包在 desktop 栈 release） |
 | [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) | fork `duxlabs-dev/dux-shell` | Dux Shell：Dock/托盘触摸、启动动画、转屏、ICC、锁屏 | [y900-20261218-r2](https://github.com/KIDult2226/DankMaterialShell/releases/tag/y900-20261218-r2) |
 | [dux-files](https://github.com/KIDult2226/dux-files) | fork `duxlabs-dev/dux-files` | 触摸文件浏览器、拖拽、选择栏、中文、QML CI | [y900-20261218-r2](https://github.com/KIDult2226/dux-files/releases/tag/y900-20261218-r2) |
@@ -63,7 +67,8 @@
 | [quickshell](https://github.com/KIDult2226/quickshell) | fork `StatIndet/quickshell` | DMS 窗口预览异步缩放（legacy ClavisShell） | [y900-20261218](https://github.com/KIDult2226/quickshell/releases/tag/y900-20261218) |
 | [smithay](https://github.com/KIDult2226/smithay) | fork `Smithay/smithay` | 嵌套输出触控坐标、HDR/截图状态修复 | [y900-20261218](https://github.com/KIDult2226/smithay/releases/tag/y900-20261218) |
 | [Network-Indicator](https://github.com/KIDult2226/Network-Indicator) | fork `gemb0-0/Network-Indicator` | DMS 网速插件：进程网速、排序、汉化、宽度模式 | [y900-20261218-r2](https://github.com/KIDult2226/Network-Indicator/releases/tag/y900-20261218-r2) |
-| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | 桌面栈 manifest、PKGBUILD、arm64/x86 构建流程 | [desktop-2026.12.18.1](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.18.1)（AUR 配方同步） |
+| [dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras) | 自建 Dux 插件 | 键盘 RGB/灯效、AW22127 灯环自动化、PM8550 手电筒、注视不息屏、拼音排序 | 源码（`main` `294baf6`） |
+| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | 桌面栈 manifest、PKGBUILD、arm64/x86 构建流程、`y900.db` 仓库 | [desktop-2026.12.19.3](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.19.3)（AUR 配方同步） |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900) | 自建 | Y900 mpv Dux/Material 3 触屏 OSD、手势、面板 LUT/HDR | [y900-20261218](https://github.com/KIDult2226/mpv-dux-y900/releases/tag/y900-20261218) |
 | [mark-shot](https://github.com/KIDult2226/mark-shot) | fork `jswysnemc/mark-shot` | Wayland 触摸、快速拖拽、matugen、Y900 NPU OCR | [dux-v0.2.9-3](https://github.com/KIDult2226/mark-shot/releases/tag/dux-v0.2.9-3) |
 | [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | ARM64 Linux 构建、默认纯 Wayland、Wayland EGL 硬件视频、触摸 UI | [v2.2.1+5705-arm64](https://github.com/KIDult2226/PiliPlus/releases/tag/v2.2.1%2B5705-arm64) |

@@ -1,5 +1,7 @@
 # Y900 / TB522FU 移植过程总结
 
+> 想从原厂 Android 直接复现到当前状态，看 [REPRODUCE.md](REPRODUCE.md)（刷入 / 硬件 / 软件最短路径）。本页只保留阶段脉络。
+
 设备：Lenovo Legion Y900 13"（TB522FU，`lenovo,y900`，Qualcomm SM8750 / Snapdragon 8 Elite 8E，Adreno 830，13 GiB 可见内存，3840×2560 120 Hz BOE NT36536E 双 DSI 面板，Android/DroidLoom 与 Arch Linux ARM64 共存）。
 
 完整逐项证据见 [archive/CHECKPOINT.md](archive/CHECKPOINT.md)、[archive/STATUS.md](archive/STATUS.md) 与 [HARDWARE-MATRIX.md](HARDWARE-MATRIX.md)。本页给出阶段脉络。
@@ -22,7 +24,7 @@
   - 启用 `CONFIG_RUST=y` + `CONFIG_ANDROID_BINDER_IPC_RUST=y`，修复 Rust binder 在私有 PID namespace 内的 freezer 查询：Android `use_freezer=true`。
   - 启用 ZRAM（LZ4）、UCLAMP、PROC_CHILDREN、MGLRU；板端启用 `zram-swap.service` 与 `90-y900-zram.conf`。
   - NPU 模块纳入 `y900/build-kernel.sh` 与 `prepare-boot`：每次内核更新同时产出/安装新内核对应的 `tb522fu-cdsp-enable.ko` 和 `npu-<tag>` bundle；通用 `activate` 按 `uname -r` 后缀分发。
-- 当前发布：`7.4.0-rc7-tb522fu-loom10`（[linux release](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261218)）。
+- 当前发布：`7.4.0-rc7-tb522fu-loom10`（[linux release](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze)）；分支 head `e2b20dd48b` 另含 Oryon EAS 容量权重。
 
 ## 2. 显示、桌面与触控交互
 
@@ -52,4 +54,4 @@
 
 - 内核与 NPU **必须成对更新**：`y900/build-kernel.sh` 产出模块和 bundle 文件；`prepare-boot-loom10.sh` 写 boot 前调用 `install-npu-bundle.sh`，安装 `/var/lib/tb522fu/npu-<tag>` 与 `activate.<tag>`。
 - 桌面栈通过 `desktop-env-forks` 的 manifest/stack 管理，arm64 包由 arm64 runner 构建；每个子 repo release 保留当前可用包。
-- 仍需验收/后续项：双击触控唤醒（尚未实现）、NPU 激活模块随未来内核自动重建的持续检查、TPM（阻塞）、长时热/功耗循环。浏览器使用 Thorium。
+- 仍需验收/后续项：NPU/IRIS/Gaze 模块随未来内核自动重建的持续检查、TPM（阻塞）、USB Host/DP、整机挂起长循环。双击唤醒已由固件 `0x13` + `y900` 面板触控服务实现（CP281）。浏览器使用 Thorium。

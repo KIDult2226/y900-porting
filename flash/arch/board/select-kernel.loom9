@@ -1,0 +1,68 @@
+#!/usr/bin/bash
+set -euo pipefail
+export PATH=/usr/bin LC_ALL=C
+umask 077
+[[ $EUID == 0 && $(</etc/tb522fu/board) == lenovo-tb522fu && $(findmnt -nro SOURCE /) == /dev/sda16 ]]
+cd "$(dirname "$(realpath "$0")")"
+[[ $PWD =~ ^/var/lib/tb522fu/boot-loom[3-9]$ && $(stat -c '%u:%a' .) == 0:700 ]]
+mapfile -t pair <pair
+[[ ${#pair[@]} == 2 && ${pair[0]} =~ ^loom[2-9]$ && ${pair[1]} == "${PWD##*-}" ]]
+exec 9>/run/tb522fu-install.lock
+flock -n 9
+case "$1" in
+  "${pair[1]}") old=${pair[0]}; new=${pair[1]};;
+  "${pair[0]}") old=${pair[1]}; new=${pair[0]};;
+  *) exit 2;;
+esac
+[[ $(</sys/class/power_supply/qcom-battmgr-bat/capacity) -ge 60 ]]
+[[ $(grep -l -x PARTNAME=boot_b /sys/class/block/*/uevent) == /sys/class/block/sde46/uevent ]]
+boot=/dev/disk/by-partlabel/boot_b
+[[ $(readlink -e "$boot") == /dev/sde46 && -b $boot && $(readlink -f /sys/class/block/sde/device) == */1d84000.ufs/*:0:0:4 ]]
+[[ $(</sys/class/block/sde/queue/logical_block_size) == 4096 && $(</sys/class/block/sde46/start) == 2652416 && $(</sys/class/block/sde46/size) == 196608 ]]
+[[ $(blockdev --getro "$boot") == 0 && $(blockdev --getsize64 "$boot") == 100663296 ]]
+[[ -z $(ls -A /sys/class/block/sde46/holders) && -z $(lsblk -ndo MOUNTPOINT "$boot") ]]
+for f in "$old.img" "$new.img"; do [[ -f $f && ! -L $f && $(stat -c %s "$f") == 100663296 ]]; done
+cmp <(printf '%s.img\n' "${pair[@]}") <(cut -c67- SHA256SUMS)
+sha256sum --strict --check SHA256SUMS
+sha256sum --strict --check - <<'EOF'
+0506bd9df9d4abd166b878aeac90d9dc65aacb496343afcc31f5a6000027878a  /dev/disk/by-partlabel/boot_a
+EOF
+matches() { dd if="$boot" iflag=direct,fullblock bs=4M status=none | cmp - "$1.img"; }
+if [[ ${2-} == verify ]]; then matches "$old"; echo "Existing $old readback exact"; exit; fi
+[[ ${2-} == install ]]
+[[ $(uname -r) == "7.3.0-tb522fu-$old" ]]
+sid=$(loginctl show-seat seat0 -p ActiveSession --value)
+if [[ $# == 2 ]]; then
+    [[ $(loginctl show-session "$sid" -p Name --value) == greeter ]]
+else
+    # Keep DSI owned until shutdown. Do not log out and invoke the one-shot
+    # greeter handoff twice. Require an explicit local-seat and boot identity.
+    [[ $# == 4 && $3 == --desktop-boot && $4 == "$(</proc/sys/kernel/random/boot_id):$sid" ]]
+    info=$(loginctl show-session "$sid" -p Name -p Class -p Seat -p Active -p Remote -p Type -p Service -p VTNr)
+    for value in Name=kidult226 Class=user Seat=seat0 Active=yes Remote=no Type=wayland Service=greetd VTNr=1; do
+        grep -Fxq "$value" <<<"$info"
+    done
+    [[ $(cat /sys/class/tty/tty0/active) == tty1 && $(cat /sys/fs/ext4/sda16/errors_count) == 0 ]]
+    [[ $(systemctl show droidloomd.service -p ActiveState --value) == inactive ]]
+    [[ $(findmnt --real -nr -o SOURCE) == /dev/sda16 && ! -e /run/systemd/shutdown/scheduled ]]
+    [[ $(cat /sys/class/power_supply/qcom-battmgr-usb/online) == 1 ]]
+fi
+[[ -z $(findmnt -rn -S /dev/mmcblk0p1 || :) ]]
+systemctl is-active --quiet sshd
+systemctl is-active --quiet NetworkManager
+/usr/local/lib/y900-vt-trial/guard verify
+matches "$old"
+trap '' HUP INT TERM QUIT
+write_verify() {
+    dd if="$1.img" of="$boot" bs=4M oflag=direct conv=fsync status=none && matches "$1"
+}
+if write_verify "$new"; then
+    sync
+    echo "Verified $new on boot_b by direct readback"
+elif write_verify "$old"; then
+    echo 'Verification failed. Previous image restored. Do not reboot.' >&2
+    exit 1
+else
+    echo 'Restoration failed; keep running and recover from host.' >&2
+    exit 2
+fi
