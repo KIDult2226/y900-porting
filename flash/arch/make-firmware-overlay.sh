@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
-# Lay out TB522FU firmware from the owner's own stock Android dump into an
-# overlay directory. make-rootfs.sh merges this overlay into the Arch rootfs.
+# Lay out TB522FU vendor firmware from the owner's own stock Android dump
+# into an overlay directory. make-rootfs.sh merges this overlay with
+# flash/arch/overlay (which already carries the audio topology and UCM files).
 #
-# Usage: make-firmware-overlay.sh VENDOR_DIR TB522FU_UEFI_DIR OUTPUT_DIR
-#   VENDOR_DIR       extracted "vendor/" tree (contains firmware/, firmware_mnt/,
-#                    bt_firmware/); on the reference machine:
-#                    ~/Y900/private/firmware/extracted/vendor
-#   TB522FU_UEFI_DIR clone of https://github.com/oxygen-pure/TB522FU-UEFI
-#                    (needs repro/audio/TB522FU-tplg.bin)
-#   OUTPUT_DIR       overlay root; files are written under usr/lib/firmware/
+# Usage: make-firmware-overlay.sh VENDOR_DIR OUTPUT_DIR
+#   VENDOR_DIR  extracted "vendor/" tree (contains firmware/, firmware_mnt/,
+#               bt_firmware/); on the reference machine:
+#               ~/Y900/private/firmware/extracted/vendor
+#   OUTPUT_DIR  overlay root; files are written under usr/lib/firmware/
 set -euo pipefail
 
-vendor=${1:?usage: $0 VENDOR_DIR TB522FU_UEFI_DIR OUTPUT_DIR}
-uefi=${2:?usage: $0 VENDOR_DIR TB522FU_UEFI_DIR OUTPUT_DIR}
-out=${3:?usage: $0 VENDOR_DIR TB522FU_UEFI_DIR OUTPUT_DIR}
+vendor=${1:?usage: $0 VENDOR_DIR OUTPUT_DIR}
+out=${2:?usage: $0 VENDOR_DIR OUTPUT_DIR}
 
 copy() {
     local src=$1 dst=$2
@@ -54,10 +52,8 @@ for d in ath12k/WCN7850/hw2.0 ath12k/WCN7861/hw2.0; do
     copy "$vendor/firmware_mnt/image/peach/qdss_trace_config_v2.cfg" "usr/lib/firmware/$d/qdss_trace_config_v2.cfg"
 done
 
-# Audio ACF + topology, VPU
+# Audio ACF + VPU (audio topology/UCM files live in flash/arch/overlay)
 copy "$vendor/firmware/aw882xx_acf.bin" usr/lib/firmware/qcom/sm8750/lenovo/tb522fu/aw88461_acf.bin
-copy "$uefi/repro/audio/TB522FU-tplg.bin" usr/lib/firmware/qcom/sm8750/TB522FU-tplg.bin
-copy "$uefi/repro/audio/TB522FU-tplg.bin" usr/lib/firmware/qcom/sm8750/lenovo/tb522fu/tb522fu-speakers.tplg
 copy "$vendor/firmware/vpu35_4v.mbn" usr/lib/firmware/qcom/vpu/vpu35_p4.mbn
 
 echo "firmware overlay: $out"

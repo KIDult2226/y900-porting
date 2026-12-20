@@ -69,7 +69,9 @@
 - 各子仓库 release 资产与 SHA-256 见各 release 页和 [docs/RELEASES.md](docs/RELEASES.md)。
 - 厂商固件、原厂全量包与个人数据不随本仓库分发；用 `flash/arch/make-firmware-overlay.sh` 从自己的设备转储生成。
 
-## 上游与参考
+## 上游与参考（致谢）
+
+以下仓库仅作为开发参考与来源说明，复现不需要克隆或编译它们；内核、桌面包、固件脚本和预构建镜像都在本仓库或对应 release 里。
 
 - 内核：`torvalds/linux`（base `93204efc`）
 - 同板参考：[yeyebbc/tb522fu-debian](https://github.com/yeyebbc/tb522fu-debian)、[oxygen-pure/TB522FU-UEFI](https://github.com/oxygen-pure/TB522FU-UEFI)、[arkylin/y900-linux](https://github.com/arkylin/y900-linux)

@@ -23,7 +23,7 @@
 | 步 | 目的 | 做什么 | 用时 | 判据 |
 |---|---|---|---|---|
 | 1 | 打开 bootloader 校验并留下回退底牌 | 9008 EDL 备份 LUN4 / LUN0，UBL 方案解锁 BL，恢复原厂 LUN4 GPT 与 `boot_a/boot_b` | 30–60 分钟 | `fastboot getvar unlocked` 为 `yes`，Android 能进，原分区备份有 SHA-256 |
-| 2 | 让 GPU/音频/Wi-Fi/BT/触控有固件可加载 | 从自己的设备/固件提取 vendor 固件，生成固件 overlay | 10 分钟 | 93 个文件对上 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) |
+| 2 | 让 GPU/音频/Wi-Fi/BT/触控有固件可加载 | 从自己的设备/固件提取 vendor 固件，生成固件 overlay | 10 分钟 | 91 个 vendor 文件对上 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) |
 | 3 | 做出要写进平板的两个镜像 | 做 32 GiB `arch.img` 与 96 MiB `boot_b` 镜像 | 5–15 分钟 | ext4 标签 `arch`、`ANDROID!` 头、AVB 元数据 `c82349c7…` |
 | 4 | 把两个镜像放到 UFS 正确位置并首次启动 Arch | 9008 写 `boot_b`（LUN4 LBA 331552）和 `userdata`（LUN0 LBA 6448808），回读校验后重启 | 5 分钟 | 串口 `1d6b:0104` 枚举，`root/arch` 能登录 |
 | 5 | 把根卷扩满可用空间并装上桌面 | `resize2fs /dev/sda16`，联网，装桌面栈与运行组件 | 20–40 分钟 | `df -h /` 约 441 GiB，niri + Dux 进入桌面 |
@@ -65,17 +65,17 @@
 | 文件 | 来源 | 参考机路径（换成你自己的目录即可） | 是否已推到 repo |
 |---|---|---|---|
 | `ArchLinuxARM-aarch64-latest.tar.gz` + `.sig` | [Arch Linux ARM 官方](https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz)，用 `archlinuxarm.gpg` 验签 | `~/Y900/private/build/ArchLinuxARM-aarch64-latest.tar.gz` | 否（官方源，体积 829 MB） |
-| `TB522FU-UEFI` 源码 | [oxygen-pure/TB522FU-UEFI](https://github.com/oxygen-pure/TB522FU-UEFI) | `~/Y900/private/src/TB522FU-UEFI` | 否（提供 `repro/audio/TB522FU-tplg.bin`） |
 | UBL 解锁包（`TB522_xbl_s_devprg_ns.melf`、`B_GPT_main4.bin`、`Unlock_8E_UEFI.img` 等） | 酷安 [74842401](https://www.coolapk.com/feed/74842401)（作者 `@啊对对对6`）；哈希见 `~/Y900/private/ubl-restore/README.md` | `~/Y900/TB522_UBL_酷安@啊对对对6/` | 否（第三方文件，按哈希核对） |
 | 原厂固件包 | ZUI 全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（仅作恢复/参考，别拿它的 GPT 当 2.5.10.076）；设备实际运行 2.5.10.076 | `~/Y900/TB522_ZUXOS_2.0.15.026_Tool.7z` | 否（13 GB，超过 GitHub 资产限制） |
 | 内核 release 资产 | [linux `y900-loom10-20261219-1023-gaze`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze)：`Image`、`modules.tar.gz`、`initramfs.cpio.gz`、DTB、NPU/IRIS/Gaze 模块与脚本 | `~/Y900/private/work/.../kernel-1023-artifacts/`、`~/Y900/private/build/tb522fu-loom7/loom10/artifact-93204/` | 已在 linux release |
 | 桌面栈包 | [desktop-env-forks `desktop-2026.12.19.3`](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.19.3)（`y900.db`、14 个 aarch64/x86_64 包） | 下载后 `pacman -U` | 已在 desktop-env-forks release |
 | 刷机套件（本教程新增） | 本仓库 [`flash/arch/`](../flash/arch/) 与 release `arch-kit-20261221`：overlay 配置、固件脚本、rootfs/bootimg 构建脚本、板端更新脚本、固件清单、预构建 `boot_b` | `~/Y900/repos/y900-porting/flash/arch/` | 是 |
-| vendor 固件（touch/GPU/ADSP/BT/Wi-Fi/ACF/VPU 共 93 个文件） | 从**自己的**设备 dump（`y900-fw.tar`，提取到 `~/Y900/private/firmware/extracted/vendor`）或官方全量包提取；目标清单与 SHA-256 见 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) | `~/Y900/private/firmware/`、`~/Y900/private/build/arch-overlay/` | **不随仓库分发**（厂商二进制），用脚本从你自己的转储生成 |
+| vendor 固件（touch/GPU/ADSP/BT/Wi-Fi/ACF/VPU 共 91 个文件） | 从**自己的**设备 dump（`y900-fw.tar`，提取到 `~/Y900/private/firmware/extracted/vendor`）或官方全量包提取；目标清单与 SHA-256 见 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) | `~/Y900/private/firmware/`、`~/Y900/private/build/arch-overlay/` | **不随仓库分发**（厂商二进制），用脚本从你自己的转储生成；音频拓扑 `TB522FU-tplg.bin` 与 UCM 已随 `flash/arch/overlay` 提供 |
 | Magisk v30.7 APK | [topjohnwu/Magisk](https://github.com/topjohnwu/Magisk/releases/tag/v30.7) | `~/Y900/private/magisk/Magisk-v30.7.apk` | 否（第三方） |
 | Gaze / 日常应用包 | Gaze 包 `gaze-y900-camera-gui-0.6.2-6-aarch64.pkg.tar.zst` 在本机；其余见第 3、4 节 | `~/Y900/private/build/tb522fu-loom7/cp91/gaze188/` | 否 |
 
 > 说明：仓库和 release 只放我们自己写的脚本、配置、内核与桌面包。Lenovo/Qualcomm/Awinic 的厂商固件、UBL 第三方镜像、13 GB 原厂全量包不上传，教程给出提取脚本和哈希清单；用自己的设备转储同样可用。
+> 上游参考仓库（`TB522FU-UEFI`、`tb522fu-debian`、`arkylin/y900-linux` 等）不需要新用户克隆或编译；所需音频拓扑、UCM、内核与桌面包都在本仓库或对应 release 里，这些仓库只在文末「上游参考与致谢」列出。
 
 ### 1.3 参考机与板端路径约定
 
@@ -84,7 +84,7 @@
 | 路径 | 内容 |
 |---|---|
 | `~/Y900/private/build/tb522fu-loom7/` | 全部验收证据、私有脚本与旧候选（`R`） |
-| `~/Y900/private/build/arch-overlay/` | 第一版 rootfs overlay（含 93 个固件） |
+| `~/Y900/private/build/arch-overlay/` | 第一版 rootfs overlay（含 UCM、拓扑与 91 个固件） |
 | `~/Y900/private/build/arch.img` | 32 GiB 首启 rootfs 镜像 |
 | `~/Y900/private/build/bootimg-final/new-boot-final.img` | 首启 boot_b 镜像（旧 7.3 ci0 内核） |
 | `~/Y900/evidence/stock-20261213-110929/` | 原厂 EDL 备份（LUN4 分区、LUN0 GPT、日志） |
@@ -157,14 +157,13 @@ UBL 包内文件哈希（见 `~/Y900/private/ubl-restore/README.md`）：`TB522_
 
 **目的**：做出新内核能校验、能挂载的根文件系统。overlay 补的是首启必需的系统配置（fstab、USB 网络、串口登录、模块自动加载、ALSA UCM）；固件 overlay 决定 GPU/音频/Wi-Fi/BT/触控能否加载；`/etc/y900-arch-root` 标记让 `y900/init` 拒绝把别的分区当根挂载。
 
-准备三个输入：官方 ALARM tarball、仓库的 `flash/arch/overlay`、按自己设备转储生成的固件 overlay。`make-firmware-overlay.sh` 与 `make-rootfs.sh` 是 bash 脚本，在 Linux、WSL2 或 Docker/Lima 的 Linux 环境里跑，参数换成你自己的路径。
+准备三个输入：官方 ALARM tarball、仓库里已有的 `flash/arch/overlay`（已带 UCM 与音频拓扑，不需要去克隆 UEFI 源码）、按自己设备转储生成的固件 overlay。`make-firmware-overlay.sh` 与 `make-rootfs.sh` 是 bash 脚本，在 Linux、WSL2 或 Docker/Lima 的 Linux 环境里跑，参数换成你自己的路径。
 
 ```bash
 cd ~/Y900/repos/y900-porting
-# 1) 固件 overlay（93 个文件，输出目录自己指定）
+# 1) 固件 overlay（91 个 vendor 文件，输出目录自己指定）
 ./flash/arch/make-firmware-overlay.sh \
   ~/Y900/private/firmware/extracted/vendor \
-  ~/Y900/private/src/TB522FU-UEFI \
   /tmp/y900-fw-overlay
 
 # 2) 32GiB ext4 镜像（需要 fakeroot）
@@ -192,7 +191,9 @@ userdata-start-4k=6448808
 
 **目的**：把内核 `Image` 装进 bootloader 认识的 96 MiB `boot_b` 分区格式。loom10 的 `Image` 已内嵌 initramfs 和匹配的 `modules.tar.gz`，不用另配 ramdisk；保留原厂 `boot_b` 的 AVB 元数据只是维持原有分区布局，让解锁状态下的 bootloader 接受它，不是给新内核做厂商签名。
 
-当前 loom10 的 `Image` 来自 `y900/build-kernel.sh`（先用 `mkinitramfs.py` 替换参考 initramfs 里的模块包，再 `make Image`）。首启只需把 release 的 `Image` 装进 96 MiB 的 `boot_b`：
+**最省事：直接用预构建镜像**（不需要任何构建工具，Windows/macOS/Linux 都行）。从 release `arch-kit-20261221` 下载 `boot_b-y900-loom10-20261219-1023-gaze.img`（SHA-256 见 `SHA256SUMS`），用 9008 工具按 2.6 的偏移写入即可。它由公开内核 release 的 `Image` 和参考机原厂 `boot_b` 生成；如果你的原厂 `boot_b` 元数据不是 `c82349c7…`，再用下面的脚本从自己的备份重新生成。
+
+**自己生成时**：loom10 的 `Image` 来自 `y900/build-kernel.sh`（先用 `mkinitramfs.py` 替换参考 initramfs 里的模块包，再 `make Image`）。首启只需把 release 的 `Image` 装进 96 MiB 的 `boot_b`：
 
 ```bash
 gh release download y900-loom10-20261219-1023-gaze -R KIDult2226/linux -p Image -D /tmp/y900-rel
@@ -202,9 +203,7 @@ gh release download y900-loom10-20261219-1023-gaze -R KIDult2226/linux -p Image 
   /tmp/boot_b.img
 ```
 
-`make-bootimg.sh` 从原厂 `boot_b` 取出 AVB 元数据（参考哈希 `c82349c7…`）和空 ramdisk，用 `mkbootimg --header_version 4 --kernel Image --ramdisk old/ramdisk --cmdline ''` 重打包，再 `avbtool append_vbmeta_image --partition_size 100663296`，并校验 `ANDROID!` 头、`ARM64` 魔数、kernel payload 与 AVB 元数据回读。
-
-不想装构建工具的话，直接用 release `arch-kit-20261221` 里的预构建 `boot_b-y900-loom10-20261219-1023-gaze.img`（SHA-256 见 `SHA256SUMS`），Windows/macOS 上用 9008 工具按 2.6 的偏移写入即可，不需要 Linux（`fastboot flash boot_b` 在这台 bootloader 上不可用）。
+`make-bootimg.sh` 从原厂 `boot_b` 取出 AVB 元数据（参考哈希 `c82349c7…`）和空 ramdisk，用 `mkbootimg --header_version 4 --kernel Image --ramdisk old/ramdisk --cmdline ''` 重打包，再 `avbtool append_vbmeta_image --partition_size 100663296`，并校验 `ANDROID!` 头、`ARM64` 魔数、kernel payload 与 AVB 元数据回读。`fastboot flash boot_b` 在这台 bootloader 上不可用，写入统一走 9008。
 
 参考机首启镜像（7.3 ci0 内核）是 `~/Y900/private/build/bootimg-final/new-boot-final.img`，SHA-256 `332448d4c7eb455efb5dae827c89c7e7fc7fe5abedfa061576d6318a43f344e5`；它的内核已被 loom10 取代，只在需要对照旧日志时用。
 
@@ -399,11 +398,11 @@ sudo pacman -U niri-dux-touch-*.pkg.tar.zst dux-shell-touch-*.pkg.tar.zst \
 
 已推入 `KIDult2226/y900-porting`（本仓库）：
 
-- `flash/arch/overlay/`：首启 rootfs 配置（fstab、hostname、networkd USB、modules-load/modprobe、UCM、systemd wants）。
-- `flash/arch/make-firmware-overlay.sh`：从自己的 `vendor/` 转储 + `TB522FU-UEFI/repro/audio/TB522FU-tplg.bin` 生成固件 overlay。
+- `flash/arch/overlay/`：首启 rootfs 配置（fstab、hostname、networkd USB、modules-load/modprobe、UCM、音频拓扑、systemd wants）。
+- `flash/arch/make-firmware-overlay.sh`：从自己的 `vendor/` 转储生成 91 个厂商固件的 overlay；音频拓扑与 UCM 已放在 `flash/arch/overlay`，不需要克隆 `TB522FU-UEFI` 源码。
 - `flash/arch/make-rootfs.sh`：ALARM + overlay + 固件 → 32 GiB ext4 `arch.img`（含 `/etc/y900-arch-root` 标记和临时 root 口令）。
 - `flash/arch/make-bootimg.sh`：原厂 `boot_b` 备份 + kernel release `Image` → 96 MiB `boot_b`（保留 AVB 元数据）。
-- `flash/arch/firmware-manifest.tsv`：93 个固件目标路径、大小、SHA-256 与来源。
+- `flash/arch/firmware-manifest.tsv`：91 个厂商固件目标路径、大小、SHA-256 与来源。
 - `flash/arch/board/`：`prepare-boot-loom10.sh`、`select-kernel.loom10`、`select-kernel.loom9`、`90-y900-zram.conf`、`zram-swap.service`。
 - 本教程 `docs/REPRODUCE.md`，以及 README / REPOS / RELEASES 的更新。
 
@@ -413,7 +412,7 @@ sudo pacman -U niri-dux-touch-*.pkg.tar.zst dux-shell-touch-*.pkg.tar.zst \
 - `boot_b-y900-loom10-20261219-1023-gaze.img`：用公开内核 release `Image` + 参考机原厂 `boot_b` 生成的 96 MiB 镜像（SHA-256 `17d8189e…`；若你的原厂 `boot_b` 元数据不是 `c82349c7…`，请用自己的备份跑 `make-bootimg.sh`）。
 - `SHA256SUMS`。
 
-留在本机、未上传的文件：原厂全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（13 GB）、UBL 包（第三方）、`y900-fw.tar` 与 93 个 vendor 固件（厂商二进制）、`arch.img`/`arch-rootfs.tar.gz`（含固件）、Gaze/SPlayer 等本地包。路径见 1.2/1.3 节；复现时按脚本从自己的设备或官方包生成。
+留在本机、未上传的文件：原厂全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（13 GB）、UBL 包（第三方）、`y900-fw.tar` 与 91 个 vendor 固件（厂商二进制）、`arch.img`/`arch-rootfs.tar.gz`（含固件）、Gaze/SPlayer 等本地包。路径见 1.2/1.3 节；复现时按脚本从自己的设备或官方包生成。
 
 ## 7. 过程时间线
 
@@ -433,4 +432,4 @@ sudo pacman -U niri-dux-touch-*.pkg.tar.zst dux-shell-touch-*.pkg.tar.zst \
 - 桌面构建/仓库：<https://github.com/KIDult2226/desktop-env-forks> · 发布：<https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.19.3>
 - 桌面组件：<https://github.com/KIDult2226/niri>、<https://github.com/KIDult2226/DankMaterialShell>、<https://github.com/KIDult2226/dux-files>、<https://github.com/KIDult2226/dux-qml-common>、<https://github.com/KIDult2226/dux-zones>、<https://github.com/KIDult2226/dux-virtualkeyboard>、<https://github.com/KIDult2226/dux-lenovo-extras>、<https://github.com/KIDult2226/Network-Indicator>、<https://github.com/KIDult2226/quickshell>、<https://github.com/KIDult2226/smithay>
 - 应用：<https://github.com/KIDult2226/droidloom>、<https://github.com/KIDult2226/mark-shot>、<https://github.com/KIDult2226/PiliPlus>、<https://github.com/KIDult2226/media-kit>、<https://github.com/KIDult2226/mpv-dux-y900>、<https://github.com/KIDult2226/chromium>
-- 参考：<https://github.com/yeyebbc/tb522fu-debian>、<https://github.com/oxygen-pure/TB522FU-UEFI>、<https://github.com/arkylin/y900-linux>、<https://xdaforums.com/t/tb522fu-lenovo-legion-y900-13-2026-bootloader-unlock-root-guide.4799717/>、<https://www.coolapk.com/feed/74842401>
+- 上游参考与致谢（只用于来源说明，复现不需要克隆或编译它们）：<https://github.com/yeyebbc/tb522fu-debian>、<https://github.com/oxygen-pure/TB522FU-UEFI>、<https://github.com/arkylin/y900-linux>、<https://xdaforums.com/t/tb522fu-lenovo-legion-y900-13-2026-bootloader-unlock-root-guide.4799717/>、<https://www.coolapk.com/feed/74842401>
