@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.fcitx.Fcitx5.Handwriting
+Exec=/usr/libexec/dux-handwriting-service

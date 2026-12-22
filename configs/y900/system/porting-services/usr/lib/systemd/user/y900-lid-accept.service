@@ -1,0 +1,18 @@
+[Unit]
+Description=Y900 lid lock and backlight verification (read-only)
+PartOf=graphical-session.target
+After=graphical-session.target dms.service
+ConditionPathExists=%h/.local/libexec/tb522fu-power
+ConditionPathExists=/sys/class/backlight/ktz8866-backlight/actual_brightness
+
+[Service]
+Type=simple
+UMask=0077
+NoNewPrivileges=yes
+ExecStart=/usr/bin/python3 -IBu /usr/local/libexec/y900-lid-accept --wait --timeout 43200
+SuccessExitStatus=2
+RestartForceExitStatus=2 4
+RestartSec=2s
+
+[Install]
+WantedBy=graphical-session.target

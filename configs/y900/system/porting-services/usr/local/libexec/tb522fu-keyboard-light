@@ -1,0 +1,36 @@
+#!/usr/bin/python3 -I
+"""Follow panel blanking, without changing a manually disabled keyboard light."""
+from pathlib import Path
+import select
+import sys
+
+led = Path('/sys/class/leds/lenovo:white:kbd_backlight/brightness')
+restore = Path('/run/tb522fu-keyboard/restore')
+
+
+def follow(dark):
+    if dark:
+        if led.read_text().strip() == '1':
+            restore.touch()
+            led.write_text('0')
+    elif restore.exists():
+        if led.read_text().strip() == '0':
+            led.write_text('1')
+        restore.unlink()
+
+
+if sys.argv[1:] == ['restore']:
+    # Ordered before systemd-backlight saves the LED preference at shutdown.
+    follow(False)
+else:
+    with open('/sys/class/backlight/ktz8866-backlight/actual_brightness') as panel:
+        events = select.poll()
+        events.register(panel, select.POLLPRI)
+        previous = None
+        while True:
+            panel.seek(0)
+            dark = int(panel.read()) == 0
+            if dark != previous:
+                follow(dark)
+                previous = dark
+            events.poll()

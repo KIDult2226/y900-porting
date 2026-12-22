@@ -1,0 +1,35 @@
+pkgname=dux-handwriting
+pkgver=0.1.1
+pkgrel=1
+pkgdesc="Local Zinnia-based Simplified Chinese handwriting recognizer D-Bus service for Dux virtual keyboard"
+arch=('aarch64')
+url="local://dux-handwriting"
+license=('GPL' 'BSD')
+depends=('python' 'python-gobject' 'glibc')
+source=("zinnia-0.07.tar.gz" "tegaki-zinnia-simplified-chinese-0.3.zip" "dux-handwriting-service" "org.fcitx.Fcitx5.Handwriting.service" "config.sub" "config.guess")
+noextract=("tegaki-zinnia-simplified-chinese-0.3.zip")
+sha256sums=('a1f537b67ac37319740d747a5eb101f0a327b0c483aecf8030c32eb3a133b07f'
+            '45bb61a9a5e1ff571de9ac0711c316f29a064260feea6f5db6979ecd980498a3'
+            '4c0cb0aebe9cdfb3a82b73184e24c90395f26fdacedce3cb85babb9991d6ac1f'
+            'c219e4c6e49c8de51d0aed69eb477839419cd905835983f8111cb00a69d442e5'
+            'f9a31e9a3f5b7cbeb8d8c3f2015895a51e7222130114c9c363fcbccd78e4bf6b'
+            'ac18bbd7dc3769e1646af49ebba331a391829f4a73579b735dc8d439bd1c7f07')
+build() {
+  cd "$srcdir/zinnia-0.07"
+  cp -f "$srcdir/config.sub" "$srcdir/config.guess" .
+  ./configure --prefix=/usr --build=aarch64-unknown-linux-gnu --host=aarch64-unknown-linux-gnu
+  make
+}
+package() {
+  cd "$srcdir/zinnia-0.07"
+  install -d "$pkgdir/usr/lib/dux-handwriting"
+  install -Dm755 .libs/libzinnia.so.0.0.0 "$pkgdir/usr/lib/dux-handwriting/libzinnia.so.0.0.0"
+  ln -s libzinnia.so.0.0.0 "$pkgdir/usr/lib/dux-handwriting/libzinnia.so.0"
+  install -Dm644 COPYING "$pkgdir/usr/share/licenses/zinnia/LICENSE"
+  install -Dm755 "$srcdir/dux-handwriting-service" "$pkgdir/usr/libexec/dux-handwriting-service"
+  install -Dm644 "$srcdir/org.fcitx.Fcitx5.Handwriting.service" "$pkgdir/usr/share/dbus-1/services/org.fcitx.Fcitx5.Handwriting.service"
+  install -d "$pkgdir/usr/share/dux-handwriting"
+  unzip -p "$srcdir/tegaki-zinnia-simplified-chinese-0.3.zip" "tegaki-zinnia-simplified-chinese-0.3/handwriting-zh_CN.model" > "$pkgdir/usr/share/dux-handwriting/handwriting-zh_CN.model"
+  unzip -p "$srcdir/tegaki-zinnia-simplified-chinese-0.3.zip" "tegaki-zinnia-simplified-chinese-0.3/handwriting-zh_CN.meta" > "$pkgdir/usr/share/dux-handwriting/handwriting-zh_CN.meta"
+  unzip -p "$srcdir/tegaki-zinnia-simplified-chinese-0.3.zip" "tegaki-zinnia-simplified-chinese-0.3/COPYING" > "$pkgdir/usr/share/dux-handwriting/COPYING"
+}

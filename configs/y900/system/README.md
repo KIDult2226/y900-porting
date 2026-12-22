@@ -19,5 +19,10 @@
 - `wps-gpu/`：WPS Office Adreno Skia-EGL 强制开启脚本、pacman hook、安装脚本和回滚说明；
   通过 `bwrap` 私有 namespace 暴露假 DRM PCI ID（`1002:1900`）并给 WPS 组件注入
   `-gfxhardware -forceskia`。需要 `wps-office-cn` 与 `bubblewrap`，以 root 运行 `install.sh`。
+- `porting-services/`：上述 6 个 Y900 移植 Python 服务脚本与其 systemd 单元统一打包为
+  `y900-porting-services` 的源码/PKGBUILD；当前运行进程无需修改 homepage 辅助脚本
+  `tb522fu-media-key`/`tb522fu-power`。
+- `dux-handwriting/`：Zinnia 手写识别 D-Bus 服务源码和配方；默认空闲 120 秒退出并卸载模型，
+  下次 D-Bus 调用自动重启。
 - `wps-office-cn/`：官方 WPS 365 ARM64 `.deb` 的本地 PKGBUILD 与自定义 MIME XML；
   不随仓库分发 `.deb` 二进制。

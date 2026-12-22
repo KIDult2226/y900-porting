@@ -1,0 +1,37 @@
+# Y900 porting helper services package
+
+Unifies the Y900 porting Python service scripts and their systemd units into
+one local aarch64 package (`y900-porting-services`).
+
+## Included
+
+- `usr/local/libexec/tb522fu-keyboard-light` + system unit
+- `usr/local/libexec/tb522fu-sd-mount` + user unit
+- `usr/local/bin/y900-sound` + `y900-cinema.service`
+- `usr/local/libexec/tb522fu-sidekeys` + user unit
+- `usr/local/libexec/y900-lid-accept` + user unit
+- `usr/local/libexec/tb522fu-gaze-awake` + user unit
+
+The package does not install/enable units automatically. On the tablet,
+enable the units that should start with the graphical session and keep
+`y900-lid-accept.service` disabled after its physical acceptance is complete.
+
+Build on aarch64 with a UTF-8 locale:
+
+```bash
+LC_ALL=C.UTF-8 LANG=C.UTF-8 CARCH=aarch64 makepkg -d -f --nocheck
+LC_ALL=C.UTF-8 sudo pacman -U --noconfirm y900-porting-services-1.0.0-1-aarch64.pkg.tar.zst
+```
+
+Compatibility symlinks from the previous home-local paths can point to the
+packaged scripts:
+
+```text
+~/.local/bin/y900-sound -> /usr/local/bin/y900-sound
+~/.local/libexec/tb522fu-sidekeys -> /usr/local/libexec/tb522fu-sidekeys
+~/.local/libexec/y900-lid-accept -> /usr/local/libexec/y900-lid-accept
+```
+
+The helper files `~/.local/libexec/tb522fu-media-key` and
+`~/.local/libexec/tb522fu-power` are intentionally left in place; the units
+still validate their presence.

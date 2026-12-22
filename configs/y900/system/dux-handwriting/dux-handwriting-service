@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Local Chinese handwriting recognizer service for Dux virtual keyboard.
+
+Exposes org.fcitx.Fcitx5.Handwriting1.Recognize(s)->s on the session bus.
+Backed by Zinnia + Tegaki simplified-Chinese model.  Starts via D-Bus
+activation on first stroke recognition, loads the model once, and exits
+after an idle timeout so D-Bus can activate it again when needed.
+"""
+import ctypes
+import json
+import math
+import os
+import signal
+import sys
+
+BUS_NAME = "org.fcitx.Fcitx5.Handwriting"
+OBJECT_PATH = "/org/fcitx/Fcitx5/Handwriting"
+INTERFACE = "org.fcitx.Fcitx5.Handwriting1"
+
+LIB_PATH = os.environ.get("DUX_HANDWRITING_LIB", "/usr/lib/dux-handwriting/libzinnia.so.0")
+MODEL_PATH = os.environ.get("DUX_HANDWRITING_MODEL", "/usr/share/dux-handwriting/handwriting-zh_CN.model")
+try:
+    IDLE_SECONDS = float(os.environ.get("DUX_HANDWRITING_IDLE_TIMEOUT", "120"))
+except ValueError:
+    IDLE_SECONDS = 120.0
+
+BOX = 300
+INNER = 240
+MARGIN = (BOX - INNER) // 2
+
+INTROSPECTION_XML = f"""<node>
+  <interface name="{INTERFACE}">
+    <method name="Recognize">
+      <arg type="s" name="payload" direction="in"/>
+      <arg type="s" name="result" direction="out"/>
+    </method>
+  </interface>
+</node>"""
+
+
+class Zinnia:
+    def __init__(self, lib_path=LIB_PATH, model_path=MODEL_PATH):
+        lib = ctypes.CDLL(lib_path)
+        lib.zinnia_recognizer_new.restype = ctypes.c_void_p
+        lib.zinnia_recognizer_open.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        lib.zinnia_recognizer_open.restype = ctypes.c_int
+        lib.zinnia_recognizer_strerror.argtypes = [ctypes.c_void_p]
+        lib.zinnia_recognizer_strerror.restype = ctypes.c_char_p
+        lib.zinnia_recognizer_classify.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
+        lib.zinnia_recognizer_classify.restype = ctypes.c_void_p
+        lib.zinnia_recognizer_destroy.argtypes = [ctypes.c_void_p]
+        lib.zinnia_character_new.restype = ctypes.c_void_p
+        lib.zinnia_character_set_width.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+        lib.zinnia_character_set_height.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+        lib.zinnia_character_add.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int]
+        lib.zinnia_character_destroy.argtypes = [ctypes.c_void_p]
+        lib.zinnia_result_size.argtypes = [ctypes.c_void_p]
+        lib.zinnia_result_size.restype = ctypes.c_size_t
+        lib.zinnia_result_value.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+        lib.zinnia_result_value.restype = ctypes.c_char_p
+        lib.zinnia_result_score.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+        lib.zinnia_result_score.restype = ctypes.c_float
+        lib.zinnia_result_destroy.argtypes = [ctypes.c_void_p]
+        self.lib = lib
+        self.recognizer = lib.zinnia_recognizer_new()
+        if not self.recognizer:
+            raise RuntimeError("zinnia_recognizer_new failed")
+        if not lib.zinnia_recognizer_open(self.recognizer, model_path.encode("utf-8")):
+            err = lib.zinnia_recognizer_strerror(self.recognizer)
+            msg = err.decode("utf-8", "replace") if err else "unknown error"
+            lib.zinnia_recognizer_destroy(self.recognizer)
+            self.recognizer = None
+            raise RuntimeError(f"cannot open handwriting model: {msg}")
+
+    def close(self):
+        if self.recognizer:
+            self.lib.zinnia_recognizer_destroy(self.recognizer)
+            self.recognizer = None
+
+    def normalize(self, strokes):
+        pts = []
+        clean = []
+        for stroke in strokes if isinstance(strokes, list) else []:
+            if not isinstance(stroke, list):
+                continue
+            cur = []
+            prev = None
+            for p in stroke:
+                if not isinstance(p, (list, tuple)) or len(p) < 2:
+                    continue
+                try:
+                    x, y = float(p[0]), float(p[1])
+                except (TypeError, ValueError):
+                    continue
+                if not math.isfinite(x) or not math.isfinite(y):
+                    continue
+                if prev is not None and abs(x - prev[0]) < 0.01 and abs(y - prev[1]) < 0.01:
+                    continue
+                prev = (x, y)
+                cur.append((x, y))
+                pts.append((x, y))
+            if len(cur) == 1:
+                x, y = cur[0]
+                cur.append((x + 0.5, y))
+            if cur:
+                clean.append(cur)
+        if not clean:
+            raise ValueError("no strokes")
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        minx, maxx = min(xs), max(xs)
+        miny, maxy = min(ys), max(ys)
+        w = maxx - minx
+        h = maxy - miny
+        if w <= 0 and h <= 0:
+            sx = sy = 1.0
+        elif w <= 0:
+            sx = sy = INNER / max(h, 1e-6)
+        elif h <= 0:
+            sx = sy = INNER / max(w, 1e-6)
+        else:
+            sx = sy = min(INNER / w, INNER / h)
+        offset_x = MARGIN + (INNER - w * sx) / 2.0 - minx * sx
+        offset_y = MARGIN + (INNER - h * sy) / 2.0 - miny * sy
+        out = []
+        for stroke in clean:
+            out.append([
+                (int(round(x * sx + offset_x)), int(round(y * sy + offset_y)))
+                for x, y in stroke
+            ])
+        return out
+
+    def recognize(self, strokes, nbest=5):
+        if not self.recognizer:
+            raise RuntimeError("handwriting model not loaded")
+        norm = self.normalize(strokes)
+        lib = self.lib
+        ch = lib.zinnia_character_new()
+        try:
+            lib.zinnia_character_set_width(ch, BOX)
+            lib.zinnia_character_set_height(ch, BOX)
+            for sid, stroke in enumerate(norm):
+                for x, y in stroke:
+                    lib.zinnia_character_add(ch, sid, max(0, min(BOX - 1, x)), max(0, min(BOX - 1, y)))
+            res = lib.zinnia_recognizer_classify(self.recognizer, ch, nbest)
+            if not res:
+                return {"text": "", "candidates": []}
+            try:
+                count = lib.zinnia_result_size(res)
+                cand = []
+                for i in range(count):
+                    val = lib.zinnia_result_value(res, i)
+                    if val:
+                        text = val.decode("utf-8", "replace")
+                        if text:
+                            cand.append({"text": text, "score": float(lib.zinnia_result_score(res, i))})
+                return {"text": cand[0]["text"] if cand else "", "candidates": cand}
+            finally:
+                lib.zinnia_result_destroy(res)
+        finally:
+            lib.zinnia_character_destroy(ch)
+
+
+def method_recognize(engine, payload):
+    try:
+        data = json.loads(payload)
+        if not isinstance(data, dict):
+            raise ValueError("invalid request")
+        strokes = data.get("strokes", [])
+        result = engine.recognize(strokes)
+        if not result.get("text"):
+            return json.dumps({"error": "没有识别到文字"}, ensure_ascii=False)
+        return json.dumps(result, ensure_ascii=False)
+    except Exception as exc:  # keep D-Bus reply well-formed even on bad strokes
+        return json.dumps({"error": f"手写识别失败: {exc}"}, ensure_ascii=False)
+
+
+def main():
+    try:
+        from gi.repository import Gio, GLib
+    except Exception as exc:
+        sys.stderr.write(f"dux-handwriting: PyGObject unavailable: {exc}\n")
+        return 1
+    engine = Zinnia()
+    conn = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    node = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION_XML)
+    iface = node.interfaces[0]
+    loop = GLib.MainLoop()
+    idle = {"source": None}
+
+    def on_idle():
+        idle["source"] = None
+        sys.stderr.write(f"dux-handwriting: idle for {IDLE_SECONDS:g}s, exiting\n")
+        sys.stderr.flush()
+        loop.quit()
+        return False
+
+    def arm_idle():
+        if IDLE_SECONDS <= 0:
+            return
+        if idle["source"] is not None:
+            try:
+                GLib.source_remove(idle["source"])
+            except Exception:
+                pass
+        idle["source"] = GLib.timeout_add(max(1, int(round(IDLE_SECONDS * 1000))), on_idle)
+
+    def on_call(connection, sender, object_path, interface_name, method_name, parameters, invocation):
+        if interface_name != INTERFACE or method_name != "Recognize":
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", "Unknown method")
+            return
+        (payload,) = parameters.unpack()
+        reply = method_recognize(engine, payload)
+        invocation.return_value(GLib.Variant("(s)", (reply,)))
+        arm_idle()
+
+    conn.register_object(OBJECT_PATH, iface, on_call, None, None)
+
+    def on_bus(connection, name):
+        pass
+
+    def on_lost(connection, name):
+        loop.quit()
+
+    Gio.bus_own_name_on_connection(conn, BUS_NAME, Gio.BusNameOwnerFlags.NONE, on_bus, on_lost)
+    arm_idle()
+
+    def stop(*_args):
+        loop.quit()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    try:
+        loop.run()
+    finally:
+        engine.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

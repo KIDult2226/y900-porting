@@ -1,0 +1,16 @@
+# Maintainer: KIDult2226
+# Local Y900/AArch64 porting helper services.
+pkgname=y900-porting-services
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Y900 porting helper services, scripts and systemd units'
+arch=('aarch64')
+license=('custom')
+depends=('python')
+source=()
+sha256sums=()
+
+package() {
+  install -d "$pkgdir"
+  cp -a "$startdir/usr" "$pkgdir/"
+}
