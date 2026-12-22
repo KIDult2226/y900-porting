@@ -1,5 +1,7 @@
 # Y900 免板端构建更新渠道（GitHub Release pacman repo）
 
+> **2026-12-23 起的新落地标准**：所有 Y900 新应用落地、本地打包、ARM64 repack、源码/fork 包与后续更新统一走私有仓库 `KIDult2226/y900-local-pkgs`，流程见 [PACKAGING-STANDARD.md](PACKAGING-STANDARD.md)。本页的 `[y900]` 仅保留为 `desktop-env-forks` 双架构桌面栈的既有发布源；新本地包进入 `[y900-local]`。
+
 目标：编译只在 GitHub Actions / 主机完成；平板只 `yay`/`pacman` 同步并安装预编译 `.pkg.tar.zst`。
 
 ## 自动流水线
