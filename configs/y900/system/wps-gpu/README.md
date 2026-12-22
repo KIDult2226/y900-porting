@@ -26,9 +26,17 @@ relevant MIME/desktop association file, template directory or
 `AppComponentMode` changes, then runs the saved original check again. The
 original is kept as `/usr/local/share/wps-gpu-rollback/assocheck.sh.orig`.
 
-## Install
+## Install (package-managed)
 
-Requires `wps-office-cn`, `bubblewrap` and `python3` on the tablet. Run as root:
+Primary deployment is the private local recipe `packages/wps-office-cn` in
+`KIDult2226/y900-local-pkgs` (pkgrel 2+). It embeds this overlay, builds on the
+native ARM64 Y900 via `build_local.py` or `build-local.yml`, and publishes to
+`/srv/y900-local-repo`; install/update through CachyOS Package Installer →
+Updates → Update all. Do not run `install.sh` for normal deployment.
+
+`install.sh` below is kept only as an emergency recovery path if package-owned
+files are overwritten outside pacman. It requires `wps-office-cn`, `bubblewrap`
+and `python3` and must run as root:
 
 ```bash
 sudo ./configs/y900/system/wps-gpu/install.sh
