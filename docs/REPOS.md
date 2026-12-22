@@ -33,9 +33,8 @@
 | [quickshell](https://github.com/KIDult2226/quickshell) | fork `StatIndet/quickshell` | `main` (`0e8b6515`) | 旧 ClavisShell 1.x DMS 预览异步缩放/纹理缓存（已合并 `dms-preview-local`；Dux 2.x 用上游 quickshell `9b0f339b`） |
 | [mark-shot](https://github.com/KIDult2226/mark-shot) | fork `jswysnemc/mark-shot` | `main` (`3c553356`) | Wayland 全触摸截图/钉图/OCR、快速拖拽、matugen/自定义主题 |
 | [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | `main` (`71bf9cbf`) | Linux ARM64 构建、纯 Wayland 默认、硬解、触摸手势、UI/CSD 修复（已合并 `linux-arm64`） |
-| [media-kit](https://github.com/KIDult2226/media-kit) | fork `media-kit/media-kit` | `main` (`dc066668`) + `linux-egl-fix` (`147414c`) | main 跟上游 Linux/GdkGLContext 修复（#1288/#1290/#1292）与文档；`linux-egl-fix` 是 PiliPlus ARM64 依赖的 EGL direct-context 分支，保留作构建 pin |
+| [media-kit](https://github.com/KIDult2226/media-kit) | fork `media-kit/media-kit` | `main` (`9703a21`) + `linux-egl-fix` (`ef118a1`) | `main` 跟踪上游并放 Y900 文档；`linux-egl-fix` 基于 PiliPlus `native`（`85f0a69`，保留 media_kit_video 1.2.5 Dart API）+ 隔离 EGL direct-context 渲染，已合入/对齐上游 main Linux 修复（#1275/#1288/#1290/#1292、`efd7256`），作 PiliPlus ARM64 构建 pin |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900) | 自建 | `main` (`893aa56e`) | Dux/Material 3 OSD、触控手势、歌词/音轨/字幕菜单（面板 LUT 为 Y900 可选） |
-| [chromium](https://github.com/KIDult2226/chromium) | fork | `main` (`342ad622`) | 构建工具链/补丁（已合并 `y900-arm64`）；浏览器日用 Thorium |
 
 ## 分类口径
 
@@ -44,4 +43,5 @@
 
 ## 不纳入 Y900 hub 的仓库
 
-账号下与早期学习/其他项目相关的仓库（如 `AIDM-*`、`ChatGPT-Next-Web*`、`Quant_Strategy`、`iota-wiki`、`research`、`antigravity-masking-sidecar`、`svg-inline-proof`、`crossdesk-vaapi-build`、`omp-rdzh-build`、`DankLinux-Docs`、`strata`）未在 Y900 文档/运行栈中形成修改，故不作为 Y900 子仓库发布。
+- `chromium` fork 已退役（GitHub 仓库已归档，日用浏览器为 Thorium），不再作为 Y900 子仓库维护。
+- 账号下与早期学习/其他项目相关的仓库（如 `AIDM-*`、`ChatGPT-Next-Web*`、`Quant_Strategy`、`iota-wiki`、`research`、`antigravity-masking-sidecar`、`svg-inline-proof`、`crossdesk-vaapi-build`、`omp-rdzh-build`、`DankLinux-Docs`、`strata`）未在 Y900 文档/运行栈中形成修改，故不作为 Y900 子仓库发布。

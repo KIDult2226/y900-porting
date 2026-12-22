@@ -22,7 +22,7 @@
 | [PiliPlus](https://github.com/KIDult2226/PiliPlus/releases/tag/v2.2.1%2B5705-arm64) | `v2.2.1+5705-arm64` | `PiliPlus_linux_2.2.1+5705_arm64.deb`、`.tar.gz` | ARM64 Linux 构建，纯 Wayland + 硬解 |
 | [mark-shot](https://github.com/KIDult2226/mark-shot/releases/tag/dux-v0.2.9-3) | `dux-v0.2.9-3` | `mark-shot-dux-0.2.9-linux-{aarch64,x86_64}.tar.gz`、`SHA256SUMS` | Wayland 触摸截图/钉图/OCR |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900/releases/tag/y900-20261218) | `y900-20261218` | `mpv-dux-y900-20261218.tar.gz`、`SHA256SUMS` | Dux/Material 3 mpv 配置与面板 LUT/HDR |
-| [media-kit](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) | `y900-20261218` | `media-kit-linux-egl-fix-20261218.tar.gz`、`SHA256SUMS` | Linux EGL 硬件渲染修复（库） |
+| [media-kit](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) | `y900-20261218`；当前 `main` `9703a21`、`linux-egl-fix` `ef118a1` | `media-kit-linux-egl-fix-20261218.tar.gz`、`SHA256SUMS` | Linux EGL 硬件渲染修复（库）；release 为旧分支快照，最新分支已合入上游 Linux 修复 |
 | [Network-Indicator](https://github.com/KIDult2226/Network-Indicator/releases/tag/y900-20261218-r2) | `y900-20261218-r2` | 源码快照 | Dux 插件；当前 `main` 可复制到 plugins |
 | [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) / [dux-files](https://github.com/KIDult2226/dux-files) / [dux-qml-common](https://github.com/KIDult2226/dux-qml-common) / [niri](https://github.com/KIDult2226/niri) / [smithay](https://github.com/KIDult2226/smithay) / [quickshell](https://github.com/KIDult2226/quickshell) / [dux-zones](https://github.com/KIDult2226/dux-zones) / [dux-virtualkeyboard](https://github.com/KIDult2226/dux-virtualkeyboard) | 源码 `main` | — | ARM 包以 desktop-env-forks 为准；各仓库 README 顶部有 Y900/通用摘要 |
 
