@@ -4,13 +4,27 @@ WPS Office's Linux ARM64 build skips GPU acceleration on Qualcomm Adreno because
 `/sys/class/drm/renderD128/device` has no PCI vendor/device IDs. On Y900,
 `apply.py` wraps WPS in a private `bwrap` mount namespace that exposes a fake
 DRM PCI identity (`1002:1900`, an AMD ID present in WPS's bundled
-`kpaintconfig`), and passes `-gfxhardware -forceskia` to both the
-`wpsoffice /prometheus` launcher and the `wps`/`et`/`wpp`/`wpspdf` component
-processes.
+`kpaintconfig`), and forces `-gfxhardware -forceskia` only in the document
+component wrappers (`office6/{wps,et,wpp,wpspdf}`). The fusion host
+`wpsoffice /prometheus` stays on Raster.
 
-This is an unofficial workaround. It makes WPS choose `skia_egl` and map
-`/dev/dri/renderD128`, `libEGL` and `libskia`, but WPS has no official Adreno
-support; keep the rollback path in mind for heavy documents, exports or crashes.
+This is an unofficial workaround. The `/usr/bin` wrappers only enter the
+`bwrap` mount namespace; they do not force flags on `wpsoffice /prometheus`.
+WPS's fusion host therefore starts on Raster, while the per-document component
+wrappers inject `-gfxhardware -forceskia`. Those document engines choose
+`skia_egl` and map `/dev/dri/renderD128`, `libEGL` and `libskia`, without
+paying the roughly 1 s EGL startup delay in the fusion host. WPS has no
+official Adreno support; keep the rollback path in mind for heavy documents,
+exports or crashes.
+
+`apply.py` also replaces
+`office6/resource/config/assocheck.sh` with a cached wrapper. The stock script
+runs `gio info`, `gio mime`, `grep` and `awk` for 39 template suffixes on every
+component start (about 200 processes / 0.5 s on Y900). After one successful
+full check, the wrapper reuses `~/.local/state/wps-gpu/assocheck.ok` until a
+relevant MIME/desktop association file, template directory or
+`AppComponentMode` changes, then runs the saved original check again. The
+original is kept as `/usr/local/share/wps-gpu-rollback/assocheck.sh.orig`.
 
 ## Install
 
@@ -26,9 +40,13 @@ The installer:
 - installs `/etc/pacman.d/hooks/wps-gpu.hook` (Install/Upgrade on
   `wps-office-cn` re-applies the wrappers automatically);
 - creates `/usr/local/share/wps-gpu-drm/renderD128/device/{vendor,device,uevent}`;
-- backs up and patches `/usr/bin/{wps,et,wpp,wpspdf}` and
-  `/opt/kingsoft/wps-office/office6/{wps,et,wpp,wpspdf}`, keeping originals in
-  `/usr/local/share/wps-gpu-rollback/`.
+- backs up and patches `/usr/bin/{wps,et,wpp,wpspdf}` to enter the `bwrap`
+  namespace;
+- backs up and wraps `/opt/kingsoft/wps-office/office6/{wps,et,wpp,wpspdf}` so
+  document components receive `-gfxhardware -forceskia`;
+- caches `assocheck.sh` after a successful association check (invalidated when
+  MIME/desktop files, template files or `AppComponentMode` change);
+- keeps all originals in `/usr/local/share/wps-gpu-rollback/`.
 
 Logs: `/var/log/wps-gpu-apply.log`.
 
@@ -46,9 +64,11 @@ The wrapper skips `bwrap` and WPS falls back to Raster rendering.
 sudo /usr/local/share/wps-gpu-rollback/restore.sh
 ```
 
-This restores the original package-owned `/usr/bin` wrappers and component
-binaries. Exit and reopen WPS afterwards. The user config backup made before
-the first GPU test is `~/.config/Kingsoft/Office.conf.before-wps-gpu` if needed.
+This restores the original package-owned `/usr/bin` wrappers, component
+binaries and `assocheck.sh`. Exit and reopen WPS afterwards. Remove
+`~/.local/state/wps-gpu/assocheck.ok` if needed. The user config backup made
+before the first GPU test is `~/.config/Kingsoft/Office.conf.before-wps-gpu`
+if needed.
 
 ## After a WPS update
 
