@@ -43,5 +43,5 @@
 
 ## 不纳入 Y900 hub 的仓库
 
-- `chromium` fork 已退役（GitHub 仓库已归档，日用浏览器为 Thorium），不再作为 Y900 子仓库维护。
+- `chromium` fork 已退役并删除（原 `KIDult2226/chromium` GitHub 仓库已删除，API/网页均 404；日用浏览器为 Thorium），不再作为 Y900 子仓库维护。
 - 账号下与早期学习/其他项目相关的仓库（如 `AIDM-*`、`ChatGPT-Next-Web*`、`Quant_Strategy`、`iota-wiki`、`research`、`antigravity-masking-sidecar`、`svg-inline-proof`、`crossdesk-vaapi-build`、`omp-rdzh-build`、`DankLinux-Docs`、`strata`）未在 Y900 文档/运行栈中形成修改，故不作为 Y900 子仓库发布。
