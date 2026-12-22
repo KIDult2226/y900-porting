@@ -1,0 +1,18 @@
+[Unit]
+Description=Y900 ambient-light brightness via Dux brightness controller
+PartOf=graphical-session.target
+After=graphical-session.target dms.service
+Requisite=dms.service
+ConditionPathExists=/sys/class/backlight/ktz8866-backlight/brightness
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=%h/.local/libexec/tb522fu-ambient run
+Restart=on-failure
+RestartSec=3
+UMask=0077
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=graphical-session.target

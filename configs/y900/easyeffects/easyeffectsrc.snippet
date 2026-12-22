@@ -1,0 +1,15 @@
+# Merge into ~/.config/easyeffects/db/easyeffectsrc.
+# The built-in speaker stays on y900-studio2 / y900-stockdax and is excluded
+# from Easy Effects; paired Bluetooth headsets (STAX SPIRIT S3) go through
+# Easy Effects with y900-stax-spirit-s3-autoeq.
+[EffectsPipelines]
+outputSinkBlocklist=alsa_output.platform-sound.HiFi__Speaker__sink
+processAllOutputs=true
+processAllInputs=false
+inputInactivityTimerEnable=true
+inputInactivityTimeout=1
+outputInactivityTimerEnable=true
+outputInactivityTimeout=2
+
+[StreamInputs]
+inputDevice=alsa_input.platform-sound.HiFi__Mic__source

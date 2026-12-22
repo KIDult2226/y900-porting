@@ -1,0 +1,9 @@
+output "DSI-1" {
+    mode "3840x2560@120.000"
+    scale 2.5
+    position x=0 y=0
+    max-bpc 10
+    hdr mode="auto" {
+        reference-luminance 203
+    }
+}

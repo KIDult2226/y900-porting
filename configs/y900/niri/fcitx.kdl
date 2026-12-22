@@ -1,0 +1,6 @@
+// Fcitx5 输入法切换
+// niri 不把全局热键转发给输入法，且 Super+space 已被 DMS Spotlight 占用，
+// 因此由合成器把 Ctrl+space 交给 fcitx5-remote（作用于当前焦点，kitty 等 Wayland 原生应用同样生效）。
+binds {
+    Ctrl+space hotkey-overlay-title="输入法切换 Input Method" { spawn "fcitx5-remote" "-t"; }
+}

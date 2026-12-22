@@ -1,0 +1,320 @@
+//  ██████  ██   ██  ██████  ███████ ██ ███    ██ 
+//  ██      ██   ██ ██    ██ ██   ██    ██ ██  ██ 
+//  ███████ ███████ ██    ██ ██████  ██ ██ ██  ██ 
+//       ██ ██   ██ ██    ██ ██   ██ ██ ██  ██ ██ 
+//  ██████  ██   ██  ██████  ██   ██ ██ ██   ████ 
+
+// 自25.11版本起，niri的配置文件支持了拆分，每一条include都代表把已经拆分出去的配置文件嵌入进来。
+
+include "layout.kdl"
+include "animations.kdl"
+include "cfg/gestures.kdl"
+
+// 截图保存位置
+screenshot-path "~/Pictures/Screenshots/Niri-screenshots/%Y-%m-%d_%H-%M-%S.png"
+// 环境变量
+
+
+environment {
+    MOZ_ENABLE_WAYLAND "1"
+    QT_QPA_PLATFORM "wayland;xcb"
+    GDK_BACKEND "wayland,x11"
+    //LC_CTYPE "zh_CN.UTF-8" 会导致输入法出现漏字
+    //LC_MESSAGES "zh_CN.UTF-8" 让系统全局使用英文，仅主要界面为英文时使用这个环境变量
+    // 设置界面语言
+    LANGUAGE "zh_CN.UTF-8"
+    LANG "zh_CN.UTF-8"
+    LC_CTYPE "en_US.UTF-8" //这一项可以解决漏字问题，但是也许会导致steam之类的x11应用无法使用中文输入法
+    // 输入法环境变量
+    // 注意：不要在这里设置 GTK_IM_MODULE（也不要放在 environment.d）。
+    // 环境变量优先级高于 GTK 配置文件，设置后 Wayland 运行的 GTK 应用会放弃
+    // 更高性能的 Wayland text-input 协议、改用 GTK 输入法模块，导致闪烁/错位/无法输入。
+    // XWayland 下的 GTK 应用由 ~/.config/gtk-3.0|gtk-4.0/settings.ini 指定模块。
+    XMODIFIERS "@im=fcitx"
+    QT_IM_MODULES "wayland;fcitx"
+    SDL_IM_MODULE "fcitx"
+    // qt主题（qt6ct-kde 已于 2026-10-11 针对 Qt 6.12 重建并验证可用）
+    // 必须精确为 qt6ct（qt6ct/qt5ct 1.9 均接受该值并加载各自插件；带冒号会触发「未正确配置」警告）
+    QT_QPA_PLATFORMTHEME "qt6ct"
+    QT_QPA_PLATFORMTHEME_QT6 "qt6ct"
+    // 让 quickshell/dms 与 GTK 使用同一套图标主题
+    QS_ICON_THEME "Tela-circle-dark"
+    // GTK软件使用的渲染器，可以解决n卡双显卡导致的GTK应用启动缓慢问题，AMD或Intel单显卡不需要这行设置可以注释掉
+    //GSK_RENDERER "gl"
+    // 默认文本编辑器
+    EDITOR "nvim"
+    
+}
+
+input {
+    disable-power-key-handling
+    keyboard {
+        xkb {
+        }
+        repeat-delay 250
+	    repeat-rate 35
+    }
+
+    touchpad {
+        // off
+        tap
+        // dwt
+        // dwtp
+        // drag false
+        // drag-lock
+        // nautural-scroll可以翻转触摸板滚动的方向
+        natural-scroll
+        //accel-speed -0.5
+        // accel-profile "flat"
+        // scroll-method "two-finger"
+        // disabled-on-external-mouse
+
+    }
+
+    mouse {
+        
+	// off
+        // natural-scroll
+        // 鼠标速度
+        accel-speed -0.15
+        // 禁用鼠标加速 
+       // accel-profile "flat"
+	// scroll-method "no-scroll"
+        //speed of scroll,like:
+        //scroll-factor horizontal=2.0 vertical=-5.0 
+    }
+
+    trackpoint {
+        // off
+        // natural-scroll
+        // accel-speed 0.2
+        // accel-profile "flat"
+        // scroll-method "on-button-down"
+        // scroll-button 273
+        // scroll-button-lock
+        // middle-emulation
+    }
+
+    touch {
+        map-to-output "DSI-1"
+    }
+}
+// 自动启动
+// spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
+//spawn-at-startup "dms" "run"  // disabled: systemd handles via --session
+// 向 GTK/Xwayland 程序提供统一的主题与图标设置
+spawn-at-startup "xsettingsd"
+spawn-at-startup "~/.config/niri/scripts/screenshot-sound.sh"
+hotkey-overlay {
+    // Uncomment this line to disable the "Important Hotkeys" pop-up at startup.
+     skip-at-startup
+}
+
+// 隐藏窗口标题栏
+//prefer-no-csd
+
+// 默认窗口规则
+window-rule {
+    // This regular expression is intentionally made as specific as possible,
+    // since this is the default config, and we want no false positives.
+    // You can get away with just app-id="wezterm" if you want.
+    match app-id=r#"^org\.wezfurlong\.wezterm$"#
+    default-column-width {}
+}
+window-rule {
+    match app-id=r#"^org\.gnome\."#
+    draw-border-with-background false
+    geometry-corner-radius 12
+    clip-to-geometry true
+}
+window-rule {
+    match app-id=r#"^gnome-control-center$"#
+    match app-id=r#"^pavucontrol$"#
+    match app-id=r#"^nm-connection-editor$"#
+    default-column-width { proportion 0.5; }
+    open-floating false
+}
+window-rule {
+    match app-id=r#"^gnome-calculator$"#
+    match app-id=r#"^galculator$"#
+    match app-id=r#"^blueman-manager$"#
+    match app-id=r#"^xdg-desktop-portal$"#
+    open-floating true
+}
+window-rule {
+    match app-id=r#"^steam$"# title=r#"^notificationtoasts_\d+_desktop$"#
+    default-floating-position x=10 y=10 relative-to="bottom-right"
+    open-focused true
+}
+window-rule {
+    match app-id=r#"^org\.wezfurlong\.wezterm$"#
+    match app-id="Alacritty"
+    match app-id="zen"
+    match app-id="com.mitchellh.ghostty"
+    match app-id="kitty"
+    match app-id="code"
+    draw-border-with-background false
+}
+window-rule {
+    match app-id=r#"firefox$"# title="^Picture-in-Picture$"
+    match app-id="zoom"
+    open-floating true
+}
+// Open dms windows as floating by default
+window-rule {
+    match app-id=r#"org.quickshell$"#
+    open-floating true
+}
+
+// Satty annotation tool
+window-rule {
+    match app-id="com.gabm.satty"
+    open-floating true
+}
+
+// QQ auxiliary windows
+window-rule {
+    match app-id="QQ" title="图片查看器"
+    match app-id="QQ" title="视频播放器"
+    match app-id="QQ" title="设置"
+    match app-id="QQ" title="关于"
+    open-floating true
+}
+
+// WeChat auxiliary windows
+window-rule {
+    match app-id="wechat" title="图片和视频"
+    match app-id="wechat" title=r#"^与“.+”的聊天记录$"#
+    match app-id="wechat" title="设置"
+    open-floating true
+}
+
+// WeTypeX V 工具栏：必须浮动且打开时不抢焦点——
+// 插件依赖原输入框保持焦点，焦点一旦离开（平铺器默认聚焦新窗口并重置会话），工具栏会立即被关闭
+window-rule {
+    match app-id="fcitx5-wetypex-vmode"
+    open-floating true
+    open-focused false
+}
+
+// ToDesk secondary windows (menus, task panel) floating
+window-rule {
+    match app-id=r#"^ToDesk$"#
+    open-floating true
+}
+// ToDesk main window stays tiled
+window-rule {
+    match app-id=r#"^ToDesk$"# title=r#"^ToDesk$"#
+    open-floating false
+}
+
+// 所有 Steam 游戏规则 (匹配以 steam_app_ 开头的 app-id)
+window-rule {
+    match app-id=r#"^steam_app_"#
+    open-fullscreen true
+    open-focused true
+}
+
+// LEGO Batman - Legacy of the Dark Knight (AppID 2215200)
+window-rule {
+    match app-id="steam_app_2215200"
+    open-fullscreen true
+    open-focused true
+}
+
+// 原神与 Gamescope 规则已移至文件末尾（所有 include 之后），避免被 dms/windowrules.kdl、blur.kdl、dms/layout.kdl 的全局样式覆盖。
+
+include "dms/binds.kdl"
+include "fcitx.kdl"
+include "dms/alttab.kdl"
+include "dms/supertab.kdl"
+include "dms/windowrules.kdl"
+include "dms/cursor.kdl"
+include "dms/outputs.kdl"
+include "dms/colors.kdl"
+include "dms/wpblur.kdl"   // 把 dms:blurwallpaper 放进 overview 的 backdrop（需 DMS 开启 Duplicate Wallpaper with Blur）
+
+include "blur.kdl"
+
+debug {
+    honor-xdg-activation-with-invalid-serial
+    keep-laptop-panel-on-when-lid-is-closed
+}
+
+include "dms/layout.kdl"
+
+binds {
+    // Y900: 电源键 + 音量上组合截图；单键行为由 tb522fu-media-key 保留
+    XF86PowerOff repeat=false allow-inhibiting=false allow-when-locked=true {
+        press { spawn "/home/USER/.local/libexec/tb522fu-media-key" "power"; }
+        release { spawn "/home/USER/.local/libexec/tb522fu-media-key" "power-release"; }
+    }
+    XF86AudioRaiseVolume repeat=true allow-when-locked=true {
+        press { spawn "/home/USER/.local/libexec/tb522fu-media-key" "volup"; }
+        release { spawn "/home/USER/.local/libexec/tb522fu-media-key" "volup-release"; }
+    }
+}
+switch-events {
+    // The cover switch reports attachment, not a different desktop mode.
+    tablet-mode-on  { spawn "systemctl" "--user" "restart" "tb522fu-keyboard-rescan.service"; }
+    tablet-mode-off { spawn "systemctl" "--user" "restart" "tb522fu-keyboard-rescan.service"; }
+    lid-close { spawn "/home/USER/.local/libexec/tb522fu-power" "cover"; }
+    lid-open  { spawn "/home/USER/.local/libexec/tb522fu-power" "resume"; }
+}
+include "dms/input.kdl"
+
+include "clavis/layer-rules.kdl";
+
+
+include "dms-theme-sync.kdl"
+
+// 原神（YuanShen.exe，覆盖上方 dms/windowrules.kdl、blur.kdl 与 dms/layout.kdl 的全局规则）
+// winewayland 模式下 app-id 为 steam_proton；XWayland 模式下为 yuanshen.exe。
+// 不写 open-on-output：niri 默认就在当前焦点输出上打开，天然满足“当前屏幕”。
+window-rule {
+    match app-id="steam_proton" title=r#"(?i)(原神|genshin|yuanshen)"#
+    match app-id=r#"(?i)^yuanshen\.exe$"#
+    open-floating false
+    open-fullscreen true
+    open-focused true
+    default-column-width { proportion 1.0; }
+    opacity 1.0
+    geometry-corner-radius 0
+    clip-to-geometry false
+    tiled-state false
+    focus-ring { off; }
+    shadow { off; }
+    background-effect {
+        blur false
+        xray false
+    }
+}
+
+// 匹配被 Gamescope 托管的游戏窗口（同样置于各 include 之后避免被透明度/圆角/模糊规则覆盖）
+window-rule {
+    match app-id=r#"^gamescope$"#
+    open-floating false
+    open-fullscreen true
+    open-focused true
+    opacity 1.0
+    geometry-corner-radius 0
+    clip-to-geometry false
+    tiled-state false
+    focus-ring { off; }
+    shadow { off; }
+    background-effect {
+        blur false
+        xray false
+    }
+}
+include "dms/animations.kdl"
+
+
+include "cfg/no-kitty-ssd.kdl"
+include "cfg/y900-grips.kdl"
+
+// Dux 将所有窗口设为浮动；只让设置主窗口跟随默认平铺布局。
+window-rule {
+    match app-id=r#"^dev\.duxlabs\.shell$"# title=r#"^(设置|Settings)$"#
+    open-floating false
+}

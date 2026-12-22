@@ -1,0 +1,6 @@
+# Install as /etc/modprobe.d/90-tb522fu-bluetooth.conf, owner root:root mode 0600.
+# Replace the placeholder before flashing/rebooting with the tablet's original
+# Bluetooth address (read it from stock Android or btmgmt info). The kernel's
+# hci_qca qca_bdaddr parameter programs it during the first setup, avoiding a
+# second QCA firmware download.
+options hci_uart qca_bdaddr=XX:XX:XX:XX:XX:XX

@@ -1,0 +1,6 @@
+// Keep kitty on its own CSD (Dux-themed titlebar background via Matugen).
+// This also overrides any older Dux-generated ssd-titlebar rule.
+window-rule {
+    match app-id="^kitty$"
+    ssd-titlebar false
+}

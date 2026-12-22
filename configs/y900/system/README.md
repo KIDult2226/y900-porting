@@ -1,0 +1,18 @@
+# Y900 systemd / udev / modprobe 模板
+
+这些文件是板端实际使用的 Y900 专用 system 配置，已脱敏（蓝牙地址用占位符）。
+完整目的与安装命令见上一级 [`configs/y900/README.md`](../README.md) 的“system 模板”表。
+
+- `etc/systemd/system/tb522fu-aon-cam.service`、`etc/udev/rules.d/70-tb522fu-aon-cam.rules`：
+  原厂 AON 相机按需上电模块的服务与权限；模块本身由 [linux](https://github.com/KIDult2226/linux)
+  `y900/aon-cam/` 构建。
+- `etc/systemd/user/tb522fu-gaze-awake.service`：注视不息屏 daemon 的 user unit；
+  daemon/安装由 [dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras) 提供。
+- `etc/systemd/user/dms.service.d/90-y900-bluetooth-wait.conf` + `usr/local/libexec/y900-wait-bluez`：
+  DMS 启动前最多等 30 秒 `org.bluez`，超时照常启动（CP284）。
+- `etc/modprobe.d/90-tb522fu-bluetooth.conf.example`：`hci_qca` `qca_bdaddr` 参数，
+  需填原厂蓝牙地址并设为 `root:root 0600`（CP294）。
+- `etc/tb522fu-aon-gaze/settings.json.example`：注视不息屏释放延迟示例。
+- `etc/tb522fu/board`：内容 `lenovo-tb522fu`，服务/脚本的板型门禁文件，装到 `/etc/tb522fu/board`。
+- `etc/greetd/config.toml.example`：可选 Dux greeter 登录页示例（需 greetd + dms-greeter）；
+  不用 greeter 时可直接 tty 登录运行 `niri-session`。

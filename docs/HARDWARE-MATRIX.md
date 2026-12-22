@@ -1,6 +1,6 @@
 # Y900 / TB522FU 硬件能力矩阵
 
-[复现教程](REPRODUCE.md) · [子仓库索引](REPOS.md) · [发布清单](RELEASES.md)
+[复现教程](REPRODUCE.md) · [Y900 线](Y900.md) · [Universal 线](UNIVERSAL.md) · [子仓库索引](REPOS.md) · [发布清单](RELEASES.md)
 
 **状态**：✅ 通过 · 🟡 部分 · ⏳ 待验 · ⛔ 阻塞 · ⏸️ 延后 · ➖ 不适用
 

@@ -1,34 +1,56 @@
 # Y900 / TB522FU Linux Porting Hub
 
-联想 Y900 13" 平板（Lenovo TB522FU，Qualcomm SM8750 / Snapdragon 8 Elite，Adreno 830）的 Arch Linux ARM64 移植主页：刷入教程、硬件能力矩阵、各子仓库索引与编译发布导航。
+联想 Y900 13" 平板（Lenovo TB522FU，Qualcomm SM8750 / Snapdragon 8 Elite，Adreno 830）的 Arch Linux ARM64 移植主页：刷入教程、硬件能力矩阵、配置模板、各子仓库索引与编译发布导航。
 
-代码、内核补丁和桌面包在各自子仓库；本仓库负责文档、索引和发布入口，每个子仓库的 README 顶部都写明 **通用（Universal）** 与 **Y900 / 8E 专用** 改动。
+本仓库按**两条线**组织，互不混淆：
+
+## 两条线
+
+### 线 A · Y900 硬件 + Y900 专用软件
+
+绑定 TB522FU / SM8750 的部分：内核、设备树、固件 overlay、板端服务、Y900 外设驱动与专用插件。
+
+- **[docs/Y900.md](docs/Y900.md)** — Y900 线总览：硬件模块与 Y900 专用软件合并说明（内核/镜像、键盘/灯环/手电筒、音频、相机、Gaze/AON、DroidLoom Y900 运行时、系统单元）。
+- **[docs/HARDWARE-MATRIX.md](docs/HARDWARE-MATRIX.md)** — 45 项硬件 + 跨组件逐项实测状态、边界与未通过项。
+- **[docs/REPRODUCE.md](docs/REPRODUCE.md)** — 最短路径复现教程：从原厂 Android 2.5.10.076 刷入、建 rootfs/boot 镜像、更新内核到可日用系统。
+- **[configs/y900/](configs/y900/)** — 实机脱敏配置模板：niri、Dux/DMS、EasyEffects、自动亮度 daemon、systemd/udev/modprobe。
+- **[docs/DUX-LENOVO-EXTRAS.md](docs/DUX-LENOVO-EXTRAS.md)** · **[docs/DROIDLOOM-Y900.md](docs/DROIDLOOM-Y900.md)** · **[docs/ANDROID-HARDWARE-EVIDENCE.md](docs/ANDROID-HARDWARE-EVIDENCE.md)** · **[docs/BUILD.md](docs/BUILD.md)** · **[docs/PACMAN-REPO-Y900.md](docs/PACMAN-REPO-Y900.md)** · **[docs/RELEASES.md](docs/RELEASES.md)**
+- 仓库：[linux](https://github.com/KIDult2226/linux)（`y900/loom10`）、[dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras)、[droidloom](https://github.com/KIDult2226/droidloom)（Y900 部分）、[y900-porting](https://github.com/KIDult2226/y900-porting)（本仓库，含 `flash/arch/` 与 `audio/loom10-stock/`）。
+
+### 线 B · Universal 通用软件
+
+不绑定具体设备、任何满足依赖的 Linux / Wayland 桌面都可安装的软件修改（niri、Smithay、Dux Shell/Files、插件、应用补丁与打包）。
+
+- **[docs/UNIVERSAL.md](docs/UNIVERSAL.md)** — 通用线索引与安装指南：每个仓库改了什么、`main` 分支、如何装到任意机器（x86_64 / aarch64）。
+- **[docs/REPOS.md](docs/REPOS.md)** — 两条线的完整仓库清单与改动摘要。
+- **[desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks)** — 桌面栈 `stacks/desktop.json`、双架构 PKGBUILD、AUR 配方与 release 包。
+- 仓库：[niri](https://github.com/KIDult2226/niri)、[smithay](https://github.com/KIDult2226/smithay)、[DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell)、[dux-files](https://github.com/KIDult2226/dux-files)、[dux-qml-common](https://github.com/KIDult2226/dux-qml-common)、[dux-qt-runtime](https://github.com/KIDult2226/dux-qt-runtime)、[dux-zones](https://github.com/KIDult2226/dux-zones)、[dux-virtualkeyboard](https://github.com/KIDult2226/dux-virtualkeyboard)、[dux-transfer-shelf](https://github.com/KIDult2226/dux-transfer-shelf)、[dms-wifi-qr-scanner](https://github.com/KIDult2226/dms-wifi-qr-scanner)、[Network-Indicator](https://github.com/KIDult2226/Network-Indicator)、[quickshell](https://github.com/KIDult2226/quickshell)、[mark-shot](https://github.com/KIDult2226/mark-shot)、[PiliPlus](https://github.com/KIDult2226/PiliPlus)、[media-kit](https://github.com/KIDult2226/media-kit)、[mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900)。
+
+> 所有 fork / 自建仓库的集成分支统一为 `main`（唯一例外：linux 的 Y900 移植分支是 `y900/loom10`，上游 `master` 保留）。
 
 ## 第一次来，按这个顺序看
 
-1. **[最短路径复现教程](docs/REPRODUCE.md)** — 从原厂 Android 2.5.10.076 到可日用 Arch：刷入、硬件、软件（Y900 专用 / Universal）、文件清单和注意事项。主机不限系统：Windows 可用刷机匣/LTBox + WSL2，macOS 可用平台工具 + Docker/Lima/VM，Linux 直接跑脚本。
-2. **[硬件能力矩阵](docs/HARDWARE-MATRIX.md)** — 每个模块的实测状态、已知边界与未通过项。
-3. **[子仓库索引](docs/REPOS.md)** — 所有 Y900 相关的 fork / 自建仓库及其改动。
-4. **[发布清单](docs/RELEASES.md)** — 可直接下载的 `boot_b`、内核、桌面包与应用包。
+- **在 Y900 上从原厂开始**：先读 [docs/REPRODUCE.md](docs/REPRODUCE.md)（从刷入到桌面的实际命令），再读 [docs/Y900.md](docs/Y900.md)（硬件与专用软件）和 [configs/y900/README.md](configs/y900/README.md)（配置模板）；查边界用 [docs/HARDWARE-MATRIX.md](docs/HARDWARE-MATRIX.md)。
+- **只想在别的机器上装通用桌面包**：直接看 [docs/UNIVERSAL.md](docs/UNIVERSAL.md)；不要套用 Y900 的输出、键盘和电源配置。
+- **找可下载产物**：看 [docs/RELEASES.md](docs/RELEASES.md)。
 
-配套刷机脚本和配置在 [`flash/arch/`](flash/arch/)；预构建镜像在 release [`arch-kit-20261221`](https://github.com/KIDult2226/y900-porting/releases/tag/arch-kit-20261221)。
+实机：Lenovo Y900 13"（TB522FU / SM8750）· Arch Linux ARM64 · niri 26.04 + Dux Shell 2.2 · 3840×2560 @120Hz 3× HiDPI · `7.4.0-rc7-tb522fu-loom10` · Mesa 27.0.0 · Quickshell 0.3.2。
 
 ![Y900 系统摘要 — Dux Shell 系统监视器（系统页）](assets/system-summary.png)
 
-实机：Lenovo Y900 13"（TB522FU / SM8750）· Arch Linux ARM64 · niri 26.04 + Dux Shell 2.0 · 3840×2560 @120Hz 3× HiDPI · `7.4.0-rc7-tb522fu-loom10` · Mesa 27.0.0 · Quickshell 0.3.2。
-
-## 当前状态（2026-12-21）
+## 当前状态（2026-12-22）
 
 | 项目 | 状态 |
 |---|---|
 | 启动 | 解锁 BL；原厂 `boot_a` 留 Android；`boot_b` 跑 Linux；整个 `userdata` 为 ext4 根卷（441 GiB） |
-| 内核 | `7.4.0-rc7-tb522fu-loom10`；[linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` head `e2b20dd48b`（含 Oryon EAS 容量权重）；公开发布 [`y900-loom10-20261219-1023-gaze`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze) |
-| NPU / 视频 | CDSP HTP 按需启用与撤权；IRIS H.264/HEVC/VP9/AV1 硬解；Gaze HWKM 驱动随内核构建 |
-| 桌面 | niri `26.04.r3255` + Dux Shell `2.2.0.r6337` + Dux Files `r307` + Dux Zones / 虚拟键盘 / Quickshell；联想附加功能（键盘 RGB、灯环、手电筒） |
-| 音频 | 六路 AW88461 上限 1023 + Awinic 监测回退；`y900-stockdax.service` landscape profile 运行中，Studio2 保留回退；EasyEffects STAX AutoEq 预设 |
-| Android 应用 | DroidLoom（Android 17 cell）平板身份、Activity Embedding、微信分栏、Monet、App Freezer、内存压力策略 |
-| 锁屏 | Gaze 前摄刷脸（仅 Dux 锁屏，HWKM 封存），首次登录仍用密码 |
-| 待办 / 边界 | TPM、USB Host/DP、无线充电、触觉等仍阻塞或待验；NPU/IRIS/Gaze 模块要跟随每次内核更新 |
+| 内核 | `7.4.0-rc7-tb522fu-loom10`；[linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` head `4f35b394b`（AON 相机模块、root 检查 initramfs、GPUCC 提前加载、蓝牙单次初始化、EAS 容量权重）；CI 工作流 `loom10-build.yml` 构建最新分支；最近 release 仍为 [`y900-loom10-20261219-1023-gaze`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze) |
+| NPU / 视频 | CDSP HTP 按需启用与撤权；IRIS H.264/HEVC/VP9/AV1 硬解；Gaze HWKM 驱动、AON 相机模块随内核构建 |
+| 桌面（线 B） | 栈清单 `desktop-env-forks` `main` `49f89aa`：niri `56eec22e`、Smithay `9d669a11`、Dux Shell `8a010c8b`、Dux Files `4fd25ca`、dux-qml-common `77f1316`、dux-qt-runtime `9de2683`、Zones `8c16a42`、虚拟键盘 `915693f`；发布包见 [`desktop-2026.12.19.3`](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.19.3)（构建早于最新 `main` 基线，可用手动 workflow 或源码构建最新） |
+| Y900 定制 | 联想附加功能（键盘 RGB、灯环、手电筒、原厂 AON 注视不息屏）、自动亮度、电源策略、配置模板；`dux-transfer-shelf` 已发布到 GitHub |
+| 音频 | 六路 AW88461 上限 1023 + Awinic 监测回退；内核 `y900/audio` + `audio/loom10-stock` 用户态；参考机运行 `y900-stockdax.service` landscape profile（私有输入构建），`y900-studio2` 保留回退；EasyEffects STAX AutoEq 预设模板 |
+| Android 应用 | [DroidLoom](https://github.com/KIDult2226/droidloom) `main` `dddf99d`（上游 release 67 基线）：平板身份、Activity Embedding、微信分栏、Monet、App Freezer、内存压力策略；UnifiedPush 由 phonewave-pushd 提供 |
+| 锁屏 | Gaze 前摄刷脸（仅 Dux 锁屏，HWKM 封存），首次登录仍用密码；AON 眼动注视不息屏按需供电 |
+| 待办 / 边界 | TPM、USB Host/DP、无线充电、触觉等仍阻塞或待验；内核模块每次更新需与 release 同步构建；私有固件/Dolby/IR/Gaze 包不随仓库分发 |
 
 ## 仓库结构
 
@@ -36,38 +58,46 @@
 .
 ├── README.md                 本页
 ├── docs/
-│   ├── REPRODUCE.md          最短路径复现教程（刷入 / 硬件 / 软件）
+│   ├── Y900.md               线 A：Y900 硬件 + 专用软件（合并线）
+│   ├── UNIVERSAL.md          线 B：通用软件线（可装到任意机器）
+│   ├── REPRODUCE.md          最短路径复现教程（刷入 / 基础系统 / 内核 / 桌面 / 配置）
 │   ├── HARDWARE-MATRIX.md    硬件能力矩阵
-│   ├── REPOS.md              子仓库与修改索引
+│   ├── REPOS.md              两条线的子仓库与修改索引
 │   ├── RELEASES.md           当前发布清单
 │   ├── BUILD.md              内核、桌面栈构建与更新
 │   ├── PACMAN-REPO-Y900.md   [y900] pacman 源使用
 │   ├── DROIDLOOM-Y900.md     DroidLoom Y900 修改汇总
 │   ├── DUX-LENOVO-EXTRAS.md  联想附加功能插件
 │   └── ANDROID-HARDWARE-EVIDENCE.md  原厂硬件证据
-├── flash/arch/               刷机套件（rootfs overlay、固件/镜像构建脚本、板端更新脚本）
+├── configs/
+│   ├── README.md             配置模板总览与脱敏说明
+│   └── y900/                 实机模板：niri / dms / easyeffects / ambient / system
+├── flash/arch/               刷机套件（rootfs overlay、固件/镜像构建脚本、板端更新脚本、root-id 助手）
 ├── audio/loom10-stock/       StockDAX 用户态源码、profile 与部署/回滚脚本
 └── assets/                   截图
 ```
 
 ## 文档
 
-- [最短路径复现教程](docs/REPRODUCE.md) — 前期准备、刷入步骤、硬件、软件（Y900 专用 / Universal）、注意事项、时间线
-- [硬件能力矩阵](docs/HARDWARE-MATRIX.md) — 各硬件模块的实测状态、边界与重开条件
-- [子仓库与修改索引](docs/REPOS.md) — 所有 Y900 相关仓库、通用与专用改动、发布链接
-- [当前发布清单](docs/RELEASES.md) — 当前可用的内核/桌面/应用包
-- [构建、内核更新与发布流程](docs/BUILD.md) — loom 内核、NPU bundle、桌面栈与 release 规范
-- [Y900 免板端构建更新渠道](docs/PACMAN-REPO-Y900.md) — GitHub Actions 编译 + `y900.db` pacman 源，板上 `yay -S` 安装预编译包
-- [DroidLoom Y900 修改汇总](docs/DROIDLOOM-Y900.md) — fork 源码改动、Monet、idle-stop、网络与内存压力策略
-- [联想附加功能插件](docs/DUX-LENOVO-EXTRAS.md) — 键盘 RGB、AW22127 灯环、PM8550 手电筒
-- [Android 原厂硬件证据](docs/ANDROID-HARDWARE-EVIDENCE.md) — 原厂 vendor_boot/DTB 中的键盘 RGB、闪光灯、灯环驱动与固件证据
+- [Y900 线：硬件 + 专用软件](docs/Y900.md)
+- [Universal 线：通用软件](docs/UNIVERSAL.md)
+- [最短路径复现教程](docs/REPRODUCE.md)
+- [硬件能力矩阵](docs/HARDWARE-MATRIX.md)
+- [全部子仓库与修改索引](docs/REPOS.md)
+- [当前发布清单](docs/RELEASES.md)
+- [构建、内核更新与发布流程](docs/BUILD.md)
+- [Y900 免板端构建更新渠道](docs/PACMAN-REPO-Y900.md)
+- [DroidLoom Y900 修改汇总](docs/DROIDLOOM-Y900.md)
+- [联想附加功能插件](docs/DUX-LENOVO-EXTRAS.md)
+- [Android 原厂硬件证据](docs/ANDROID-HARDWARE-EVIDENCE.md)
+- [配置模板总览](configs/README.md)
 
 ## 发布与回退约定
 
-- 内核每次更新必须同时构建 `tb522fu-cdsp-enable.ko`、`tb522fu-iris-enable.ko`、`tb522fu_gaze.ko` 等模块并安装对应 NPU/IRIS bundle；详见 [docs/BUILD.md](docs/BUILD.md)。
+- 内核每次更新必须同时构建 `tb522fu-cdsp-enable.ko`、`tb522fu-iris-enable.ko`、`tb522fu_gaze.ko`、`tb522fu_aon_cam.ko` 等模块并安装对应 NPU/IRIS/AON bundle；详见 [docs/BUILD.md](docs/BUILD.md)。
 - 板端保留上一版内核镜像，回退用 `/var/lib/tb522fu/boot-loom10/select-kernel`（脚本副本在 [`flash/arch/board/`](flash/arch/board/)）。
 - 各子仓库 release 资产与 SHA-256 见各 release 页和 [docs/RELEASES.md](docs/RELEASES.md)。
-- 厂商固件、原厂全量包与个人数据不随本仓库分发；用 `flash/arch/make-firmware-overlay.sh` 从自己的设备转储生成。
+- 厂商固件、原厂全量包与个人数据不随本仓库分发；用 `flash/arch/make-firmware-overlay.sh` 从自己的设备转储生成。exact 配置模板见 `configs/y900/`。
 
 ## 上游与参考（致谢）
 
@@ -76,4 +106,4 @@
 - 内核：`torvalds/linux`（base `93204efc`）
 - 同板参考：[yeyebbc/tb522fu-debian](https://github.com/yeyebbc/tb522fu-debian)、[oxygen-pure/TB522FU-UEFI](https://github.com/oxygen-pure/TB522FU-UEFI)、[arkylin/y900-linux](https://github.com/arkylin/y900-linux)
 - 桌面上游：`niri-wm/niri`、`duxlabs-dev/dux-shell`、`duxlabs-dev/dux-files`、`duxlabs-dev/dux-qml-common`、`quickshell-mirror/quickshell`、`Smithay/smithay`、`gemb0-0/Network-Indicator`
-- 应用上游：`bggRGjQaUbCoE/PiliPlus`、`media-kit/media-kit`、`jswysnemc/mark-shot`；浏览器使用 Thorium
+- 应用上游：`bggRGjQaUbCoE/PiliPlus`、`media-kit/media-kit`、`jswysnemc/mark-shot`、`denialwm/droidloom`、`denialwm/phonewave`；浏览器使用 Thorium

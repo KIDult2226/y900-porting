@@ -1,0 +1,1329 @@
+#!/usr/bin/python3
+"""Y900 / TB522FU ambient-light brightness (user session).
+
+Reuses the two existing owners instead of duplicating either:
+  * readings: net.hadess.SensorProxy (tb522fu-iio-sensor-proxy) ClaimLight /
+    ReleaseLight and its standard properties (HasAmbientLight, LightLevel).
+  * brightness: Dux's own brightness controller through its public IPC
+    (`dms ipc call brightness set <percent> backlight:ktz8866-backlight`).
+
+Safety gates before every write:
+  * session foreground/active Wayland seat0 session;
+  * logind LockedHint and Dux lock status both explicitly unlocked;
+  * panel present, bl_power == 0, brightness > 1, cover blank file absent;
+  * manual brightness changes are detected against our last applied raw
+    value and latch auto control off until `resume`;
+  * an always-safe floor (12%) means a covered/0-lux sensor can never turn
+    the panel black; missing/invalid sensor data holds the current level.
+
+The daemon owns policy, serializes settings changes and publishes current
+state to the brightness menu and CLI over a private session socket.
+
+`shadow` is a strictly read-only sampling mode: it claims the light sensor
+to receive readings, prints one JSON record per sample showing what would
+happen, and never calls the brightness controller or writes state files.
+"""
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+DEVICE_ID = "backlight:ktz8866-backlight"
+PANEL_DIR = Path("/sys/class/backlight/ktz8866-backlight")
+MIN_PERCENT = 12
+MAX_PERCENT = 100
+APPLY_DEADBAND = 2          # percentage points before reconsidering
+MANUAL_TOLERANCE = 2        # raw sysfs counts attributed to our own write
+LUX_CEILING = 1000.0
+SENSOR_DEBOUNCE = 0.35      # coalesce SensorProxy updates
+INTERVALS = (1, 5, 10)
+CURVES = ("standard", "soft")
+DEFAULTS = {"enabled": False, "interval": 1, "curve": "standard"}
+UNLOCK_SETTLE = 1.5         # let cover's swayidle resume restore first
+STARTUP_SETTLE = 0.8
+
+SENSORPROXY_NAME = "net.hadess.SensorProxy"
+SENSORPROXY_PATH = "/net/hadess/SensorProxy"
+SENSORPROXY_IFACE = "net.hadess.SensorProxy"
+PROPS_IFACE = "org.freedesktop.DBus.Properties"
+LOGIN1_NAME = "org.freedesktop.login1"
+LOGIN1_PATH = "/org/freedesktop/login1"
+LOGIN1_SESSION_IFACE = "org.freedesktop.login1.Session"
+DBUS_NAME = "org.freedesktop.DBus"
+
+DMS_BIN = os.environ.get("TB522FU_DMS_BIN", "dms")
+DMS_SET_RE = re.compile(r"Brightness set to (\d+)%")
+
+
+def log(message):
+    print(f"tb522fu-ambient: {message}", file=sys.stderr, flush=True)
+
+
+def notify_ready():
+    # Optional for foreground runs. Do not leak the unit's notification
+    # endpoint to the Dux subprocesses launched after startup.
+    address = os.environ.pop("NOTIFY_SOCKET", None)
+    if not address:
+        return
+    if address.startswith("@"):
+        address = "\0" + address[1:]
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as notify:
+        notify.sendto(b"READY=1", address)
+
+
+def install_unix_signal(glib, signum, callback):
+    """Use the non-deprecated GLibUnix.signal_add on current PyGObject."""
+    try:
+        from gi.repository import GLibUnix
+        return GLibUnix.signal_add(glib.PRIORITY_DEFAULT, signum, callback)
+    except (ImportError, AttributeError):
+        def handler(*_):
+            glib.idle_add(lambda: (callback(), False)[1])
+        signal.signal(signum, handler)
+        return None
+
+
+def runtime_dir():
+    value = os.environ.get("XDG_RUNTIME_DIR")
+    if value:
+        return Path(value)
+    return Path(f"/run/user/{os.getuid()}")
+
+
+def state_dir():
+    base = os.environ.get("XDG_STATE_HOME")
+    if base:
+        return Path(base) / "tb522fu-ambient"
+    return Path.home() / ".local" / "state" / "tb522fu-ambient"
+
+
+def latch_path(runtime=None):
+    if runtime is not None:
+        return Path(runtime) / "tb522fu-ambient.manual"
+    return state_dir() / "manual.json"
+
+
+def config_path():
+    base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
+    return Path(base) / "tb522fu-ambient" / "settings.json"
+
+
+def validate_settings(values):
+    if (not isinstance(values, dict) or values.keys() != DEFAULTS.keys() or
+            type(values["enabled"]) is not bool or type(values["interval"]) is not int or
+            values["interval"] not in INTERVALS or values["curve"] not in CURVES):
+        raise ValueError("invalid ambient brightness settings")
+    return values
+
+
+def read_settings(path):
+    try:
+        return validate_settings(json.loads(path.read_text()))
+    except FileNotFoundError:
+        return DEFAULTS.copy()
+
+
+def save_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w") as handle:
+            json.dump(data, handle)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def panel_path(panel_dir=None):
+    return Path(panel_dir) if panel_dir is not None else PANEL_DIR
+
+
+class PanelState:
+    __slots__ = ("raw", "maximum", "bl_power", "actual")
+
+    def __init__(self, raw, maximum, bl_power, actual=None):
+        self.raw = int(raw)
+        self.maximum = int(maximum)
+        self.bl_power = int(bl_power)
+        self.actual = None if actual is None else int(actual)
+
+
+def read_panel(panel_dir=None):
+    """Read the panel backlight; None means unknown (fail closed)."""
+    base = panel_path(panel_dir)
+    try:
+        raw = int((base / "brightness").read_text().strip())
+        maximum = int((base / "max_brightness").read_text().strip())
+        bl_power = int((base / "bl_power").read_text().strip())
+        actual = None
+        try:
+            actual = int((base / "actual_brightness").read_text().strip())
+        except (OSError, ValueError):
+            pass
+        if maximum <= 0:
+            return None
+        return PanelState(raw, maximum, bl_power, actual)
+    except (OSError, ValueError):
+        return None
+
+
+def validate_lux(lux):
+    if isinstance(lux, bool) or not isinstance(lux, (int, float)):
+        return None
+    value = float(lux)
+    if not math.isfinite(value) or value < 0.0:
+        return None
+    return value
+
+
+def lux_to_percent(lux, min_percent=MIN_PERCENT, max_percent=MAX_PERCENT, curve="standard"):
+    """Map lux to a safe monotonic Dux display percentage."""
+    value = validate_lux(lux)
+    if value is None:
+        return None
+    low = max(1, int(min_percent))
+    high = max(low, min(100, int(max_percent)))
+    # Soft spreads the same safe range over another decade of light,
+    # reducing gain by 25% indoors while retaining full outdoor brightness.
+    ceiling = 10000.0 if curve == "soft" else LUX_CEILING
+    if value >= ceiling:
+        return high
+    frac = math.log1p(value) / math.log1p(ceiling)
+    frac = max(0.0, min(1.0, frac))
+    percent = low + (high - low) * frac
+    return max(low, min(high, int(round(percent))))
+
+
+def parse_dms_lock_status(text):
+    """Return True only for an explicit Dux unlock; None on any ambiguity."""
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    for key in ("sessionLockSecure", "sessionLockLocked"):
+        if key not in data or not isinstance(data[key], bool):
+            return None
+        if data[key]:
+            return False
+    # Dux Lock.qml also exposes a requested/pending lock before the session
+    # lock properties flip; either one must hold auto-brightness off.
+    for key in ("shouldLock", "pendingLock", "lockInitiatedLocally",
+                "loginctlLocked"):
+        if key in data:
+            if not isinstance(data[key], bool):
+                return None
+            if data[key]:
+                return False
+    if "loginctlActive" in data:
+        if not isinstance(data["loginctlActive"], bool):
+            return None
+        if not data["loginctlActive"]:
+            return False
+    return True
+
+
+def query_dms_unlocked(runner=subprocess.run, dms_bin=None):
+    cmd = [dms_bin or DMS_BIN, "ipc", "call", "lock", "status"]
+    try:
+        proc = runner(cmd, capture_output=True, text=True, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return parse_dms_lock_status(proc.stdout)
+
+
+def parse_dux_set_output(text, percent, device_id=DEVICE_ID):
+    match = DMS_SET_RE.search(text or "")
+    if not match:
+        return False
+    if int(match.group(1)) != int(percent):
+        return False
+    return device_id in (text or "")
+
+
+def session_is_foreground(values, uid=None):
+    if uid is None:
+        uid = os.getuid()
+    if not values:
+        return False
+    try:
+        if not bool(values.get("Active", False)):
+            return False
+        if bool(values.get("Remote", False)):
+            return False
+        if str(values.get("Type", "")) != "wayland":
+            return False
+        seat = values.get("Seat") or []
+        user = values.get("User") or []
+        if len(seat) < 1 or str(seat[0]) != "seat0":
+            return False
+        if len(user) < 1 or int(user[0]) != int(uid):
+            return False
+        return True
+    except (TypeError, ValueError, IndexError):
+        return False
+
+
+def current_session_id():
+    sid = os.environ.get("XDG_SESSION_ID")
+    if sid:
+        return sid
+    try:
+        out = subprocess.check_output(
+            ["loginctl", "show-user", str(os.getuid()), "-p", "Display", "--value"],
+            text=True, timeout=3,
+        ).strip()
+        return out or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+class AmbientEngine:
+    """Policy and decision core; no D-Bus or subprocess side effects."""
+
+    def __init__(self, latch_file=None, log_fn=None,
+                 min_percent=MIN_PERCENT, max_percent=MAX_PERCENT,
+                 deadband=APPLY_DEADBAND, manual_tolerance=MANUAL_TOLERANCE,
+                 settings_file=None):
+        self.settings_file = settings_file
+        self.settings = read_settings(settings_file) if settings_file else DEFAULTS.copy()
+        self.last_write = None
+        self.latch_path = Path(latch_file) if latch_file is not None else None
+        self.log = log_fn or log
+        self.min_percent = min_percent
+        self.max_percent = max_percent
+        self.deadband = deadband
+        self.manual_tolerance = manual_tolerance
+        self.expected_raw = None
+        self.last_applied_percent = None
+        self._memory_latched = False
+
+    @property
+    def paused(self):
+        if self._memory_latched:
+            return True
+        if self.latch_path is None:
+            return False
+        try:
+            return self.latch_path.exists()
+        except OSError:
+            return True
+
+    def snapshot(self):
+        return {**self.settings, "paused": self.paused}
+
+    def change(self, patch):
+        if not isinstance(patch, dict) or not patch:
+            raise ValueError("expected a settings change")
+        if patch.keys() == {"paused"} and type(patch["paused"]) is bool:
+            if patch["paused"]:
+                save_json(self.latch_path, {"reason": "user-paused", "at": time.time()})
+            elif self.paused:
+                self.latch_path.unlink(missing_ok=True)
+                self._memory_latched = False
+                self.expected_raw = None
+                self.last_applied_percent = None
+            return
+        updated = validate_settings(self.settings | patch)
+        if updated != self.settings:
+            save_json(self.settings_file, updated)
+            self.settings = updated
+
+    def write_delay(self, now):
+        if self.last_write is None:
+            return 0.0
+        return max(0.0, self.last_write + self.settings["interval"] - now)
+
+    def _write_latch(self, raw, now):
+        if self.latch_path is None:
+            self._memory_latched = True
+            return
+        try:
+            save_json(self.latch_path, {"raw": int(raw), "at": round(now, 3),
+                                       "reason": "external-brightness-change"})
+        except OSError as error:
+            self._memory_latched = True
+            self.log(f"could not persist manual latch: {error}")
+
+    def restore_target(self, original, panel):
+        # Never overwrite a manual adjustment, including one immediately
+        # before stop that hasn't reached the ALS callback yet.
+        if (self.last_applied_percent is None or self.paused or
+                original is None or panel is None or panel.bl_power or
+                original.bl_power or not 1 < original.raw <= panel.maximum or
+                panel.raw <= 1 or panel.raw != self.expected_raw or
+                panel.raw == original.raw):
+            return None
+        return original.raw
+
+    def set_baseline(self, raw):
+        """Set initial hardware raw as baseline without marking it applied."""
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            return
+        if value > 1 and self.expected_raw is None:
+            self.expected_raw = value
+
+    @staticmethod
+    def _result(target, action, reason, *, would_set=False,
+                applied_percent=None, actual_raw=None, dms_unlocked=None):
+        return {
+            "target_percent": target,
+            "action": action,
+            "reason": reason,
+            "would_set": bool(would_set),
+            "applied_percent": applied_percent,
+            "actual_raw": actual_raw,
+            "dms_unlocked": dms_unlocked,
+        }
+
+    def evaluate(self, *, has_light, lux, panel, logind_locked,
+                 session_foreground, cover_saved=False, dms_unlocked_fn=None,
+                 apply=None, now=None, dry_run=False, clock=time.monotonic):
+        if now is None:
+            now = time.time()
+        target = lux_to_percent(lux, self.min_percent, self.max_percent,
+                                self.settings["curve"]) if has_light else None
+        if not self.settings["enabled"]:
+            return self._result(target, "blocked", "disabled")
+        if self.paused:
+            return self._result(target, "blocked", "manual-latched")
+
+        if session_foreground is not True:
+            return self._result(target, "blocked", "session-inactive")
+        if logind_locked is not False:
+            reason = "locked" if logind_locked is True else "lock-unknown"
+            return self._result(target, "blocked", reason)
+        if panel is None:
+            return self._result(target, "blocked", "panel-unavailable")
+        if panel.bl_power != 0:
+            return self._result(target, "blocked", "panel-power-off")
+        if panel.raw <= 1:
+            return self._result(target, "blocked", "screen-off")
+        if cover_saved:
+            return self._result(target, "blocked", "cover-blanked")
+
+        if self.expected_raw is not None:
+            try:
+                changed = abs(int(panel.raw) - int(self.expected_raw)) > \
+                    self.manual_tolerance
+            except (TypeError, ValueError):
+                changed = False
+            if changed:
+                if dry_run:
+                    return self._result(
+                        target, "manual-change",
+                        "external-brightness-change",
+                    )
+                self._write_latch(panel.raw, now)
+                self.log(
+                    f"manual brightness change detected (raw {panel.raw}, "
+                    f"expected {self.expected_raw}); auto paused until resume"
+                )
+                return self._result(
+                    target, "manual-override",
+                    "external-brightness-change",
+                )
+
+        if not has_light:
+            return self._result(target, "blocked", "no-ambient-light")
+        if target is None:
+            return self._result(target, "blocked", "invalid-lux")
+
+        if self.last_applied_percent is not None:
+            if abs(target - self.last_applied_percent) < self.deadband:
+                return self._result(target, "hysteresis", "deadband")
+
+        if not dry_run and self.write_delay(clock()):
+            return self._result(target, "deferred", "write-interval")
+
+        dms_unlocked = None
+        if dms_unlocked_fn is not None:
+            try:
+                dms_unlocked = dms_unlocked_fn()
+            except Exception:
+                dms_unlocked = None
+        if dms_unlocked is not True:
+            reason = "dms-locked" if dms_unlocked is False else "dms-lock-unknown"
+            return self._result(
+                target, "blocked", reason, dms_unlocked=dms_unlocked
+            )
+
+        if dry_run:
+            return self._result(
+                target, "would-set", "ok", would_set=True,
+                dms_unlocked=True,
+            )
+
+        if apply is None:
+            return self._result(
+                target, "blocked", "no-controller", dms_unlocked=True
+            )
+
+        try:
+            ok, actual_raw = apply(target)
+        except Exception as error:
+            self.log(f"brightness controller raised: {error}")
+            ok, actual_raw = False, None
+        # Also throttle ambiguous IPC failures; a timed-out call may have applied.
+        self.last_write = clock()
+        if not ok:
+            return self._result(
+                target, "apply-failed", "controller-failed",
+                would_set=True, dms_unlocked=True,
+            )
+
+        self.last_applied_percent = target
+        # If the IPC was a no-op, keep the observed baseline rather than
+        # ignoring the next manual adjustment.
+        self.expected_raw = panel.raw if actual_raw is None else int(actual_raw)
+        return self._result(
+            target, "set", "ok", would_set=True, applied_percent=target,
+            actual_raw=actual_raw, dms_unlocked=True,
+        )
+
+
+class SensorProxyClient:
+    """Standard net.hadess.SensorProxy reader with proper ClaimLight/Release.
+
+    `usable` is true only while our own ClaimLight is held and the reading is
+    fresh for that claim.  A refused/lost claim or a stale pre-claim 0 lux
+    value therefore never becomes a brightness target.
+    """
+
+    def __init__(self, bus, on_change, log_fn=None):
+        import dbus
+        self._dbus = dbus
+        self.bus = bus
+        self.on_change = on_change
+        self.log = log_fn or log
+        self.has_light = False
+        self.lux = 0.0
+        self.unit = "lux"
+        self.requested = False
+        self.claimed = False
+        self.fresh = False
+        self.bus.add_signal_receiver(
+            self._properties_changed,
+            signal_name="PropertiesChanged",
+            dbus_interface=PROPS_IFACE,
+            path=SENSORPROXY_PATH,
+            bus_name=SENSORPROXY_NAME,
+        )
+        self.bus.add_signal_receiver(
+            self._owner_changed,
+            signal_name="NameOwnerChanged",
+            dbus_interface=DBUS_NAME,
+            path="/org/freedesktop/DBus",
+            bus_name=DBUS_NAME,
+        )
+
+    @property
+    def usable(self):
+        return bool(self.claimed and self.fresh and self.has_light and
+                    math.isfinite(self.lux) and self.lux >= 0.0)
+
+    def _proxy(self):
+        obj = self.bus.get_object(SENSORPROXY_NAME, SENSORPROXY_PATH)
+        return self._dbus.Interface(obj, SENSORPROXY_IFACE)
+
+    def _props(self):
+        obj = self.bus.get_object(SENSORPROXY_NAME, SENSORPROXY_PATH)
+        return self._dbus.Interface(obj, PROPS_IFACE)
+
+    def _lose_claim(self):
+        self.claimed = False
+        self.fresh = False
+        self.has_light = False
+        self.lux = 0.0
+
+    def _set_values(self, values, observed_change=False):
+        self.has_light = bool(values.get("HasAmbientLight", False))
+        try:
+            self.lux = float(values.get("LightLevel", 0.0))
+        except (TypeError, ValueError):
+            self.lux = float("nan")
+        self.unit = str(values.get("LightLevelUnit", "lux"))
+        if not self.claimed:
+            self.fresh = False
+            return
+        valid = (self.has_light and math.isfinite(self.lux)
+                 and self.lux >= 0.0)
+        if observed_change and valid:
+            # A PropertiesChanged carrying LightLevel is a live sample, even
+            # in a genuinely dark room (0 lux maps to the 12% floor).
+            self.fresh = True
+        elif not valid:
+            self.fresh = False
+        elif self.lux > 0.0:
+            # A positive value fetched after our ClaimLight is safe; a 0
+            # fetched without an update may be the pre-claim default.
+            self.fresh = True
+
+    def refresh(self, observed_change=False):
+        if not self.claimed:
+            self.fresh = False
+            return False
+        try:
+            values = self._props().GetAll(SENSORPROXY_IFACE, timeout=3)
+        except Exception as error:
+            self._lose_claim()
+            self.log(f"SensorProxy read failed: {error}")
+            return False
+        self._set_values(values, observed_change=observed_change)
+        return True
+
+    def ensure_claimed(self, observed_change=False):
+        self.requested = True
+        if self.claimed:
+            return True
+        try:
+            self._proxy().ClaimLight(timeout=3)
+        except Exception as error:
+            self._lose_claim()
+            self.log(f"ClaimLight failed: {error}")
+            return False
+        self.claimed = True
+        self.fresh = False
+        self.refresh(observed_change=observed_change)
+        try:
+            self.on_change()
+        except Exception:
+            pass
+        return True
+
+    def release(self):
+        self.requested = False
+        if not self.claimed:
+            self._lose_claim()
+            return
+        try:
+            self._proxy().ReleaseLight(timeout=2)
+        except Exception as error:
+            self.log(f"ReleaseLight failed: {error}")
+        finally:
+            self._lose_claim()
+
+    def _properties_changed(self, interface, changed, invalidated, **_):
+        if not self.requested or str(interface) != SENSORPROXY_IFACE:
+            return
+        keys = ("HasAmbientLight", "LightLevel", "LightLevelUnit")
+        observed = bool(invalidated) or any(key in changed for key in keys)
+        if not observed:
+            return
+        light_changed = bool(invalidated) or "LightLevel" in changed
+        if not self.claimed:
+            # The proxy may still be sampling for another client. Re-claim
+            # before accepting that stream; a refused claim stays unusable.
+            if not self.ensure_claimed(observed_change=light_changed):
+                try:
+                    self.on_change()
+                except Exception:
+                    pass
+            return
+        self.refresh(observed_change=light_changed)
+        try:
+            self.on_change()
+        except Exception:
+            pass
+
+    def _owner_changed(self, name, old, new, **_):
+        if not self.requested or str(name) != SENSORPROXY_NAME:
+            return
+        self._lose_claim()
+        if new:
+            if not self.ensure_claimed():
+                try:
+                    self.on_change()
+                except Exception:
+                    pass
+        else:
+            try:
+                self.on_change()
+            except Exception:
+                pass
+
+class LogindSession:
+    def __init__(self, bus, on_change, log_fn=None):
+        import dbus
+        self._dbus = dbus
+        self.bus = bus
+        self.on_change = on_change
+        self.log = log_fn or log
+        self.values = {}
+        self.path = None
+        sid = current_session_id()
+        if not sid:
+            raise RuntimeError("no XDG_SESSION_ID (and loginctl gave none)")
+        manager_obj = bus.get_object(LOGIN1_NAME, LOGIN1_PATH)
+        manager = dbus.Interface(manager_obj, LOGIN1_NAME + ".Manager")
+        self.path = str(manager.GetSession(sid))
+        obj = bus.get_object(LOGIN1_NAME, self.path)
+        self.props = dbus.Interface(obj, PROPS_IFACE)
+        if not self.refresh():
+            raise RuntimeError(f"cannot read logind session {self.path}")
+        self.props.connect_to_signal(
+            "PropertiesChanged", self._on_props, dbus_interface=PROPS_IFACE
+        )
+
+    def refresh(self):
+        try:
+            values = self.props.GetAll(LOGIN1_SESSION_IFACE, timeout=3)
+        except Exception as error:
+            self.values = {}
+            self.log(f"logind session read failed: {error}")
+            return False
+        self.values = dict(values)
+        return True
+
+    def _on_props(self, interface, changed, invalidated):
+        if str(interface) != LOGIN1_SESSION_IFACE:
+            return
+        self.refresh()
+        try:
+            self.on_change()
+        except Exception:
+            pass
+
+    def locked_hint(self):
+        if "LockedHint" not in self.values:
+            return None
+        return bool(self.values.get("LockedHint"))
+
+    def foreground(self):
+        return session_is_foreground(self.values, os.getuid())
+
+
+def dux_set_brightness(percent, panel_dir=None, runner=subprocess.run,
+                       dms_bin=None, log_fn=None, sleep_fn=time.sleep,
+                       monotonic_fn=time.monotonic, timeout=0.8, expected_raw=None):
+    """Apply through Dux's existing brightness controller (IPC)."""
+    log_fn = log_fn or log
+    percent = int(percent)
+    if percent < 1 or percent > 100:
+        log_fn(f"refusing out-of-range brightness {percent}%")
+        return False, None
+    before = read_panel(panel_dir)
+    if (before is None or before.bl_power or before.raw <= 1 or
+            (expected_raw is not None and before.raw != expected_raw)):
+        return False, None
+    cmd = [dms_bin or DMS_BIN, "ipc", "call", "brightness", "set",
+           str(percent), DEVICE_ID]
+    try:
+        proc = runner(cmd, capture_output=True, text=True, timeout=4)
+    except (OSError, subprocess.SubprocessError) as error:
+        log_fn(f"Dux brightness IPC failed: {error}")
+        return False, None
+    if proc.returncode != 0:
+        log_fn(f"Dux brightness IPC exit {proc.returncode}: "
+               f"{(proc.stderr or '').strip()}")
+        return False, None
+    if not parse_dux_set_output(proc.stdout, percent):
+        log_fn(f"Dux brightness IPC rejected: {(proc.stdout or '').strip()}")
+        return False, None
+    # Dux's IpcHandler sends the server request asynchronously; wait briefly
+    # for sysfs so manual-change detection has the real applied raw count.
+    deadline = monotonic_fn() + timeout
+    last = before
+    while monotonic_fn() < deadline:
+        last = read_panel(panel_dir)
+        if last is not None and (
+            before is None or last.raw != before.raw
+        ):
+            return True, last.raw
+        sleep_fn(0.03)
+    last = read_panel(panel_dir)
+    if before is not None and last is not None and last.raw == before.raw:
+        # The Dux IPC is also used with zero change; do not claim a raw
+        # baseline we did not observe changing, or a late async write would
+        # later look like a user's manual adjustment.
+        return True, None
+    return True, (None if last is None else last.raw)
+
+
+def acquire_cover_lock(runtime):
+    """Coordinate with E/cover's tb522fu-power actions (same flock file)."""
+    import fcntl
+    path = Path(runtime) / "tb522fu-power.lock"
+    fd = None
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return fd
+    except OSError:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        return None
+
+
+def release_cover_lock(fd):
+    if fd is None:
+        return
+    try:
+        import fcntl
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    except OSError:
+        pass
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+
+
+
+def scene_snapshot(engine, sensor, login, runtime, dry_run=True):
+    panel = read_panel()
+    saved = (Path(runtime) / "tb522fu-backlight.saved").exists()
+    locked = login.locked_hint() if login is not None else None
+    active = login.foreground() if login is not None else False
+    decision = engine.evaluate(
+        has_light=sensor.usable,
+        lux=sensor.lux if sensor.usable else None,
+        panel=panel,
+        logind_locked=locked,
+        session_foreground=active,
+        cover_saved=saved,
+        dms_unlocked_fn=lambda: query_dms_unlocked(),
+        apply=None,
+        dry_run=dry_run,
+    )
+    return panel, saved, locked, active, decision
+
+
+def cmd_shadow(args):
+    import dbus
+    import dbus.mainloop.glib
+    from gi.repository import GLib
+
+    dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+    bus = dbus.SystemBus()
+    runtime = runtime_dir()
+    engine = AmbientEngine(latch_file=latch_path(), settings_file=config_path())
+    sensor = SensorProxyClient(bus, lambda: None)
+    claimed = sensor.ensure_claimed()
+    login = None
+    try:
+        login = LogindSession(bus, lambda: None)
+    except Exception as error:
+        log(f"logind session unavailable for shadow: {error}")
+
+    loop = GLib.MainLoop()
+    state = {
+        "sample": 0,
+        "start": time.monotonic(),
+        "samples": args.samples,
+        "duration": args.duration,
+        "interval": max(0.05, float(args.interval)),
+    }
+    source = {"id": None}
+
+    def finish(*_):
+        loop.quit()
+        return False
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        install_unix_signal(GLib, sig, finish)
+
+    def emit():
+        sensor.refresh()
+        panel, saved, locked, active, decision = scene_snapshot(
+            engine, sensor, login, runtime, dry_run=True
+        )
+        state["sample"] += 1
+        lux = None
+        if sensor.usable:
+            lux = round(sensor.lux, 4)
+        record = {
+            "mode": "shadow",
+            "writes": False,
+            "settings": engine.snapshot(),
+            "sample": state["sample"],
+            "t": round(time.time(), 3),
+            "has_ambient_light": bool(sensor.has_light),
+            "claimed": bool(sensor.claimed),
+            "light_fresh": bool(sensor.fresh),
+            "sensor_usable": bool(sensor.usable),
+            "lux": lux,
+            "logind_locked": locked,
+            "session_foreground": bool(active),
+            "cover_saved": bool(saved),
+            "manual_latched": engine.paused,
+            "current_raw": None if panel is None else panel.raw,
+            "max_raw": None if panel is None else panel.maximum,
+            "bl_power": None if panel is None else panel.bl_power,
+            "action": decision["action"],
+            "reason": decision["reason"],
+            "target_percent": decision["target_percent"],
+            "would_set": decision["would_set"],
+            "applied_percent": decision["applied_percent"],
+            "actual_raw": decision["actual_raw"],
+            "dms_unlocked": decision["dms_unlocked"],
+        }
+        print(json.dumps(record, ensure_ascii=False, sort_keys=True), flush=True)
+        elapsed = time.monotonic() - state["start"]
+        if state["samples"] is not None and state["sample"] >= state["samples"]:
+            loop.quit()
+            return False
+        if state["duration"] is not None and elapsed >= state["duration"]:
+            loop.quit()
+            return False
+        return True
+
+    def tick():
+        source["id"] = None
+        try:
+            keep = emit()
+        except Exception as error:
+            log(f"shadow sample failed: {error}")
+            loop.quit()
+            return False
+        if keep:
+            source["id"] = GLib.timeout_add(
+                int(state["interval"] * 1000), tick
+            )
+        return False
+
+    source["id"] = GLib.timeout_add(250, tick)
+    try:
+        loop.run()
+    finally:
+        if source["id"] is not None:
+            try:
+                GLib.source_remove(source["id"])
+            except Exception:
+                pass
+        sensor.release()
+    return 0 if claimed else 1
+
+
+def socket_path(runtime):
+    return runtime / "tb522fu-ambient.sock"
+
+
+def encode(message):
+    return (json.dumps(message, separators=(",", ":")) + "\n").encode()
+
+
+class ControlSocket:
+    """One GLib loop owns the sensor, backlight, CLI and live menu clients."""
+
+    def __init__(self, path, engine, on_change):
+        from gi.repository import GLib
+        self.glib = GLib
+        self.engine = engine
+        self.on_change = on_change
+        self.clients = {}
+        self.path = path
+        self.server = socket.socket(socket.AF_UNIX)
+        # Singleton flock acquired before binding; clean up a crashed instance.
+        path.unlink(missing_ok=True)
+        self.server.bind(str(path))
+        path.chmod(0o600)
+        self.server.listen()
+        self.server.setblocking(False)
+        self.watch = GLib.io_add_watch(self.server.fileno(), GLib.PRIORITY_DEFAULT,
+                                       GLib.IO_IN, self.accept)
+
+    def accept(self, *_):
+        client, _ = self.server.accept()
+        client.setblocking(False)
+        g = self.glib
+        watch = g.io_add_watch(client.fileno(), g.PRIORITY_DEFAULT,
+                               g.IO_IN | g.IO_HUP | g.IO_ERR, self.receive, client)
+        self.clients[client] = (watch, bytearray())
+        self.send(client, self.engine.snapshot())
+        return True
+
+    def drop(self, client):
+        watch, _ = self.clients.pop(client)
+        self.glib.source_remove(watch)
+        client.close()
+
+    def send(self, client, message):
+        try:
+            client.sendall(encode(message))
+        except OSError:
+            # A stalled/disappearing menu must not block the policy loop.
+            self.drop(client)
+
+    def publish(self, requester=None):
+        if not self.clients:
+            return
+        state = self.engine.snapshot()
+        for client in tuple(self.clients):
+            self.send(client, state | {"ack": True} if client is requester else state)
+
+    def receive(self, fd, condition, client):
+        try:
+            part = client.recv(1024)
+        except OSError:
+            part = b""
+        _, buf = self.clients[client]
+        if not part or len(buf) + len(part) > 2048:
+            self.drop(client)
+            return False
+        buf.extend(part)
+        while client in self.clients and b"\n" in buf:
+            end = buf.index(b"\n")
+            line = buf[:end]
+            del buf[:end + 1]
+            before = self.engine.snapshot()
+            try:
+                self.engine.change(json.loads(line))
+            except (OSError, ValueError, RecursionError) as error:
+                log(f"settings rejected: {error}")
+                self.send(client, self.engine.snapshot() | {"ack": False})
+                continue
+            self.on_change(before)
+            self.publish(client)
+        return client in self.clients
+
+    def close(self):
+        for client in tuple(self.clients):
+            self.drop(client)
+        self.glib.source_remove(self.watch)
+        self.server.close()
+        self.path.unlink(missing_ok=True)
+
+
+def cmd_control(args):
+    patch = {}
+    if args.command == "configure":
+        if args.enabled is not None:
+            patch["enabled"] = args.enabled == "on"
+        if args.interval is not None:
+            patch["interval"] = args.interval
+        if args.curve is not None:
+            patch["curve"] = args.curve
+    elif args.command in ("pause", "resume"):
+        patch["paused"] = args.command == "pause"
+    try:
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(10)
+            client.connect(str(socket_path(runtime_dir())))
+            with client.makefile("rb") as replies:
+                state = json.loads(replies.readline())
+                if patch:
+                    client.sendall(encode(patch))
+                    while "ack" not in state:
+                        state = json.loads(replies.readline())
+                    if not state.pop("ack"):
+                        log("change rejected; check the user service journal")
+                        return 1
+    except (OSError, ValueError) as error:
+        log(f"cannot contact tb522fu-ambient.service: {error}")
+        return 1
+    print(json.dumps(state))
+    return 0
+
+
+def cmd_run(args):
+    import dbus
+    import dbus.mainloop.glib
+    import fcntl
+    from gi.repository import GLib
+
+    runtime = runtime_dir()
+    runtime.mkdir(parents=True, exist_ok=True)
+    singleton_path = runtime / "tb522fu-ambient.lock"
+    singleton_fd = os.open(singleton_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(singleton_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        log("another tb522fu-ambient instance is running")
+        os.close(singleton_fd)
+        return 1
+
+    dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+    bus = dbus.SystemBus()
+    engine = AmbientEngine(latch_file=latch_path(), settings_file=config_path())
+    initial_panel = read_panel()
+    if initial_panel is not None:
+        engine.set_baseline(initial_panel.raw)
+
+    loop = GLib.MainLoop()
+    pending = {"id": None}
+    settle_until = time.monotonic() + STARTUP_SETTLE
+    previous_lock = None
+    manual = {"wake_w": None}
+
+    def cancel_pending():
+        if pending["id"] is not None:
+            try:
+                GLib.source_remove(pending["id"])
+            except Exception:
+                pass
+            pending["id"] = None
+
+    def schedule_evaluate(delay=SENSOR_DEBOUNCE):
+        cancel_pending()
+        delay_ms = max(10, math.ceil(max(delay, settle_until - time.monotonic()) * 1000))
+        def timer_cb():
+            pending["id"] = None
+            evaluate_now()
+            return False
+        pending["id"] = GLib.timeout_add(delay_ms, timer_cb)
+
+    def on_light_change():
+        # Continuous ALS events must neither starve evaluation nor shorten
+        # the unlock delay while the cover service restores the panel.
+        if pending["id"] is None:
+            schedule_evaluate()
+
+    def evaluate_now():
+        cover_fd = acquire_cover_lock(runtime)
+        if cover_fd is None:
+            schedule_evaluate(0.5)
+            return
+        try:
+            panel = read_panel()
+            saved = (runtime / "tb522fu-backlight.saved").exists()
+            decision = engine.evaluate(
+                has_light=sensor.usable,
+                lux=sensor.lux if sensor.usable else None,
+                panel=panel,
+                logind_locked=login.locked_hint(),
+                session_foreground=login.foreground(),
+                cover_saved=saved,
+                dms_unlocked_fn=lambda: (query_dms_unlocked() is True and login.refresh()
+                                         and login.foreground() and login.locked_hint() is False),
+                apply=lambda pct: dux_set_brightness(pct, expected_raw=panel.raw),
+                now=time.time(),
+                dry_run=False,
+            )
+        finally:
+            release_cover_lock(cover_fd)
+        if decision["action"] == "set":
+            log(f"set {decision['applied_percent']}% "
+                f"(raw {decision['actual_raw']}, target {decision['target_percent']}%)")
+        elif decision["action"] == "apply-failed":
+            schedule_evaluate(3.0)
+        elif decision["action"] == "deferred":
+            schedule_evaluate(engine.write_delay(time.monotonic()))
+        elif decision["action"] == "manual-override":
+            on_session_change()
+            control.publish()
+
+    def check_manual():
+        # A slider drag need not generate an ALS event. The backlight core
+        # calls sysfs_notify("actual_brightness") on every write, so watch
+        # that POLLPRI event instead of polling every second.
+        try:
+            raw = int((PANEL_DIR / "brightness").read_text())
+        except (OSError, ValueError):
+            return
+        if (raw > 1 and engine.expected_raw is not None and
+                abs(raw - engine.expected_raw) > engine.manual_tolerance):
+            schedule_evaluate(0)
+
+    def manual_event():
+        if manual["wake_w"] is not None:
+            check_manual()
+        return False
+
+    def start_manual_watch():
+        if manual["wake_w"] is not None:
+            return
+        wake_r, wake_w = os.pipe()
+        manual["wake_w"] = wake_w
+
+        def watch():
+            poller = select.poll()
+            panel = None
+            try:
+                panel = open(PANEL_DIR / "actual_brightness", "rb", buffering=0)
+                poller.register(panel.fileno(),
+                                select.POLLPRI | select.POLLERR | select.POLLHUP)
+                poller.register(wake_r, select.POLLIN)
+                while True:
+                    for fd, events in poller.poll():
+                        if fd == wake_r:
+                            return
+                        if fd == panel.fileno():
+                            if events & (select.POLLERR | select.POLLHUP):
+                                return
+                            GLib.idle_add(manual_event)
+            except OSError as error:
+                log(f"manual brightness watch unavailable: {error}")
+            finally:
+                if panel is not None:
+                    panel.close()
+                os.close(wake_r)
+
+        threading.Thread(target=watch, daemon=True,
+                         name="tb522fu-ambient-manual").start()
+
+    def stop_manual_watch():
+        wake_w = manual.get("wake_w")
+        manual["wake_w"] = None
+        if wake_w is not None:
+            try:
+                os.write(wake_w, b"x")
+            except OSError:
+                pass
+            try:
+                os.close(wake_w)
+            except OSError:
+                pass
+
+    def on_session_change():
+        nonlocal previous_lock, settle_until
+        locked = login.locked_hint()
+        if previous_lock is True and locked is False:
+            settle_until = time.monotonic() + UNLOCK_SETTLE
+        previous_lock = locked
+        if (locked is not False or not login.foreground() or
+                not engine.settings["enabled"] or engine.paused):
+            cancel_pending()
+            sensor.release()
+            stop_manual_watch()
+            return
+        start_manual_watch()
+        sensor.ensure_claimed()
+        schedule_evaluate()
+
+    def settings_changed(before):
+        nonlocal initial_panel
+        if before["enabled"] != engine.settings["enabled"]:
+            # Switching off holds the displayed level. A new enabled period
+            # uses the current level as its exit-restore target.
+            engine.expected_raw = None
+            engine.last_applied_percent = None
+            initial_panel = read_panel()
+            if initial_panel is not None:
+                engine.set_baseline(initial_panel.raw)
+        elif before["paused"] and not engine.paused:
+            panel = read_panel()
+            if panel is not None:
+                engine.set_baseline(panel.raw)
+        on_session_change()
+
+    sensor = SensorProxyClient(bus, on_light_change)
+    login = LogindSession(bus, on_session_change)
+    control = ControlSocket(socket_path(runtime), engine, settings_changed)
+
+    def stop(*_):
+        loop.quit()
+        return False
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        install_unix_signal(GLib, sig, stop)
+
+    def restore_panel():
+        if engine.last_applied_percent is None:
+            return
+        fd = acquire_cover_lock(runtime)
+        if fd is None:
+            return
+        try:
+            if ((runtime / "tb522fu-backlight.saved").exists() or
+                    not login.refresh() or not login.foreground() or
+                    login.locked_hint() is not False or query_dms_unlocked() is not True):
+                return
+            value = engine.restore_target(initial_panel, read_panel())
+            if value is not None:
+                # Like tb522fu-power, restore raw counts without rounding a
+                # percentage, granting sysfs access or running as root.
+                session = dbus.Interface(bus.get_object(LOGIN1_NAME, login.path),
+                                         LOGIN1_SESSION_IFACE)
+                session.SetBrightness("backlight", PANEL_DIR.name, dbus.UInt32(value), timeout=3)
+                log(f"requested exit restore to raw {value}")
+        except dbus.DBusException as error:
+            log(f"logind brightness restore failed: {error}")
+        finally:
+            release_cover_lock(fd)
+
+    try:
+        on_session_change()
+        # The listening socket, GLib watches, sensor/session state and stop
+        # handlers must all be in place before systemctl start can return.
+        notify_ready()
+        loop.run()
+    finally:
+        cancel_pending()
+        sensor.release()
+        stop_manual_watch()
+        restore_panel()
+        control.close()
+        try:
+            os.close(singleton_fd)
+        except OSError:
+            pass
+    return 0
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="tb522fu-ambient",
+        description="Y900 ambient-light brightness via SensorProxy + Dux brightness controller",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    run = sub.add_parser(
+        "run", help="run the auto-brightness daemon (systemd user unit)")
+    run.set_defaults(func=cmd_run)
+
+    shadow = sub.add_parser(
+        "shadow",
+        help="read-only sampling mode: claim ambient light, print JSON decisions, never write brightness",
+    )
+    shadow.add_argument("--once", action="store_true",
+                        help="print one sample and exit")
+    shadow.add_argument("--samples", type=int, default=None,
+                        help="stop after N samples (default 1 unless --duration)")
+    shadow.add_argument("--duration", type=float, default=None,
+                        help="stop after S seconds")
+    shadow.add_argument("--interval", type=float, default=1.0,
+                        help="seconds between read-only samples, NOT the write interval")
+    shadow.set_defaults(func=cmd_shadow)
+
+    for command, help_text in (("status", "read live settings and manual latch"),
+                               ("pause", "pause until explicitly resumed"),
+                               ("resume", "clear manual takeover; keep enabled preference")):
+        sub.add_parser(command, help=help_text).set_defaults(func=cmd_control)
+    configure = sub.add_parser("configure", help="persist and apply live settings")
+    configure.add_argument("--enabled", choices=("on", "off"))
+    configure.add_argument("--interval", type=int, choices=INTERVALS,
+                           help="minimum seconds between brightness writes")
+    configure.add_argument("--curve", choices=CURVES)
+    configure.set_defaults(func=cmd_control)
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "configure" and not (args.enabled or args.interval or args.curve):
+        parser.error("configure requires at least one setting")
+    if args.command == "shadow":
+        if args.once:
+            args.samples = 1
+        if args.samples is None and args.duration is None:
+            args.samples = 1
+        if args.samples is not None and args.samples < 1:
+            parser.error("--samples must be >= 1")
+        if args.duration is not None and args.duration < 0:
+            parser.error("--duration must be >= 0")
+        if args.interval <= 0:
+            parser.error("--interval must be > 0")
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,15 @@
+#!/usr/bin/bash
+set -u
+# DMS/QML Quickshell binds org.bluez once at startup. On TB522FU, bluetoothd
+# starts only after tb522fu-bluetooth-address@hci0.service finishes (~60s QCA
+# firmware + stock MAC), which can be just after graphical-session starts DMS.
+# Wait briefly for org.bluez so the ObjectManager exists at startup. Bounded:
+# timeout still lets DMS start, preserving the previous degraded behavior.
+deadline=$((SECONDS + 30))
+while (( SECONDS < deadline )); do
+    if /usr/bin/busctl --system status org.bluez >/dev/null 2>&1; then
+        exit 0
+    fi
+    /usr/bin/sleep 0.2
+done
+exit 0
