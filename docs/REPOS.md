@@ -30,12 +30,12 @@
 | [dux-transfer-shelf](https://github.com/KIDult2226/dux-transfer-shelf) | 自建 Dux 插件 | `main` (`1b6a140`) | DMS 剪贴板浮动侧栏/中转站：拖出/接收 MIME、贴边 peek/把手、弹层/瓦片、设置 |
 | [dms-wifi-qr-scanner](https://github.com/KIDult2226/dms-wifi-qr-scanner) | 自建 Dux 插件 | `main` (`2c5fa56`) | DMS 网络面板 Wi-Fi 二维码扫描：共享内存 GPU 预览、Go 解码、Braun/通用相机 |
 | [Network-Indicator](https://github.com/KIDult2226/Network-Indicator) | fork `gemb0-0/Network-Indicator` | `main` | 网速卡片、排序按钮、轮询、汉化、宽度模式 |
-| [quickshell](https://github.com/KIDult2226/quickshell) | fork `StatIndet/quickshell` | `main` (`6616f95`) | 旧 ClavisShell 1.x DMS 预览异步缩放/纹理缓存（历史；Dux 2.x 用上游 quickshell `9b0f339b`） |
+| [quickshell](https://github.com/KIDult2226/quickshell) | fork `StatIndet/quickshell` | `main` (`0e8b6515`) | 旧 ClavisShell 1.x DMS 预览异步缩放/纹理缓存（已合并 `dms-preview-local`；Dux 2.x 用上游 quickshell `9b0f339b`） |
 | [mark-shot](https://github.com/KIDult2226/mark-shot) | fork `jswysnemc/mark-shot` | `main` (`3c553356`) | Wayland 全触摸截图/钉图/OCR、快速拖拽、matugen/自定义主题 |
-| [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | `main` (`9bae0233`) | Linux ARM64 构建、纯 Wayland 默认、硬解、触摸手势、UI/CSD 修复 |
-| [media-kit](https://github.com/KIDult2226/media-kit) | fork `media-kit/media-kit` | `main` (`dc066668`) | Linux GdkGLContext/EGL 硬件视频渲染修复 |
+| [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | `main` (`71bf9cbf`) | Linux ARM64 构建、纯 Wayland 默认、硬解、触摸手势、UI/CSD 修复（已合并 `linux-arm64`） |
+| [media-kit](https://github.com/KIDult2226/media-kit) | fork `media-kit/media-kit` | `main` (`dc066668`) + `linux-egl-fix` (`147414c`) | main 跟上游 Linux/GdkGLContext 修复（#1288/#1290/#1292）与文档；`linux-egl-fix` 是 PiliPlus ARM64 依赖的 EGL direct-context 分支，保留作构建 pin |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900) | 自建 | `main` (`893aa56e`) | Dux/Material 3 OSD、触控手势、歌词/音轨/字幕菜单（面板 LUT 为 Y900 可选） |
-| [chromium](https://github.com/KIDult2226/chromium) | fork | `y900-arm64` (`84aafabf`) | 构建工具链/补丁；浏览器日用 Thorium |
+| [chromium](https://github.com/KIDult2226/chromium) | fork | `main` (`342ad622`) | 构建工具链/补丁（已合并 `y900-arm64`）；浏览器日用 Thorium |
 
 ## 分类口径
 

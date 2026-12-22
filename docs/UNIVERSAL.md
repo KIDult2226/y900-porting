@@ -22,10 +22,10 @@ Wayland 机器都可以从 release 装包或从源码编译，不需要 Y900 的
 | [dux-transfer-shelf](https://github.com/KIDult2226/dux-transfer-shelf) | `main` `1b6a140` | DMS 剪贴板浮动侧栏（中转站）：浏览/置顶/搜索、拖出/接收 MIME、贴边 peek/把手、弹层/瓦片 | `git clone` 到 `~/.config/dms/plugins/transferShelf`，启用插件 |
 | [dms-wifi-qr-scanner](https://github.com/KIDult2226/dms-wifi-qr-scanner) | `main` `2c5fa56` | DMS 网络面板二维码扫描插件：共享内存 GPU 预览、Go 解码、Braun/通用相机回退 | 复制到 `~/.config/dms/plugins/wifiQRScanner`（需 DMS capability patch） |
 | [Network-Indicator](https://github.com/KIDult2226/Network-Indicator) | `main` | 进程网速卡片、排序按钮、1.2s 轮询、汉化、宽度模式 | 复制到 DMS plugins 或装对应插件包 |
-| [quickshell](https://github.com/KIDult2226/quickshell) | `main` `6616f95` | 旧 ClavisShell 1.x 的 DMS 窗口预览异步缩放/纹理缓存（历史 fork） | 当前 Dux 2.x 栈使用上游 `quickshell-mirror/quickshell` `9b0f339b`，**不要**用本旧 fork 构建 |
+| [quickshell](https://github.com/KIDult2226/quickshell) | `main` `0e8b6515` | 旧 ClavisShell 1.x 的 DMS 窗口预览异步缩放/纹理缓存（已合并 `dms-preview-local`） | 当前 Dux 2.x 栈使用上游 `quickshell-mirror/quickshell` `9b0f339b`，**不要**用本旧 fork 构建 |
 | [mark-shot](https://github.com/KIDult2226/mark-shot) | `main` `3c553356` | Wayland 全触摸截图/钉图/OCR、快速拖拽、原生窗口/钉图、matugen/自定义主题；NPU OCR 分支为 Y900 可选 | release `dux-v0.2.9-3`（aarch64/x86_64）或源码构建 |
-| [PiliPlus](https://github.com/KIDult2226/PiliPlus) | `main` `9bae0233` | Linux ARM64 构建、纯 Wayland 默认、媒体硬解、触摸亮度/音量、UI/CSD 修复 | release `v2.2.1+5705-arm64`；x86_64 用上游 |
-| [media-kit](https://github.com/KIDult2226/media-kit) | `main` `dc066668` | Linux GdkGLContext/EGL direct context 硬件视频渲染修复 | 库补丁，随 PiliPlus/media-kit 构建 |
+| [PiliPlus](https://github.com/KIDult2226/PiliPlus) | `main` `71bf9cbf` | Linux ARM64 构建、纯 Wayland 默认、媒体硬解、触摸亮度/音量、UI/CSD 修复（已合并 `linux-arm64`） | release `v2.2.1+5705-arm64`；x86_64 用上游 |
+| [media-kit](https://github.com/KIDult2226/media-kit) | `main` `dc066668` + `linux-egl-fix` `147414c` | 上游 Linux/GdkGLContext 修复与 fork EGL direct-context 硬件视频渲染 | 库补丁；PiliPlus ARM64 构建 pin `linux-egl-fix` |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900) | `main` `893aa56e` | Dux/Material 3 风格 OSD、触屏手势、歌词/音轨/字幕菜单；面板 LUT 为 Y900 可选 | release `y900-20261218` |
 | [DroidLoom](https://github.com/KIDult2226/droidloom) | `main` `dddf99d` | 通用部分：cell `/dev/hw_random`、CSD 返回键/标题栏 hit-box、触摸路由隔离、10-bit 窗口格式、colour dataspace 测试、host HDR/color capability 上报 | 按上游 `denialwm/droidloom` 安装；Y900 product/identity 在 `contrib/y900` 与 supervisor 的条件分支 |
 | [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | `main` `49f89aa` | 桌面栈 manifest、双架构 PKGBUILD 模板、GitHub Actions 构建、`y900.db` pacman 源、AUR 配方 | `aur/*` 配方或直接取 release 包；`stacks/desktop.json` 为 pin 源 |
