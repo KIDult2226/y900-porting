@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Reinstall
+Type = Package
+Target = wps-office-cn
+
+[Action]
+Description = Reapply WPS Skia GPU wrapper (bwrap + fake DRM + flags)
+When = PostTransaction
+Exec = /usr/local/share/wps-gpu-apply/apply.py

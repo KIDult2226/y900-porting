@@ -83,6 +83,8 @@ systemctl --user restart tb522fu-ambient.service
 | `usr/local/libexec/y900-wait-bluez` | `~/.local/libexec/`（chmod 755） | 上一项调用的等待脚本 |
 | `etc/modprobe.d/90-tb522fu-bluetooth.conf.example` | `/etc/modprobe.d/90-tb522fu-bluetooth.conf`（root:root 0600） | 填自己的原厂蓝牙地址；让 `hci_qca` 首次 setup 即编程地址 |
 | `etc/tb522fu-aon-gaze/settings.json.example` | `~/.config/tb522fu-aon-gaze/settings.json` | 注视释放延迟，默认 3.0 秒；Dux 插件设置页也会写这里 |
+| `wps-gpu/install.sh` | `/usr/local/share/wps-gpu-apply/`、`/etc/pacman.d/hooks/wps-gpu.hook` | 强制 WPS 使用 Skia EGL GPU；WPS 更新后 hook 自动重打；含回滚和 `WPS_NO_GPU=1` |
+| `wps-office-cn/PKGBUILD` | `/home/USER/.cache/y900-daily/apps/wps/` 或本地构建目录 | 官方 365 ARM64 `.deb` 的 aarch64 打包配方（不含 deb 二进制） |
 
 ```bash
 # root

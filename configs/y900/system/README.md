@@ -16,3 +16,8 @@
 - `etc/tb522fu/board`：内容 `lenovo-tb522fu`，服务/脚本的板型门禁文件，装到 `/etc/tb522fu/board`。
 - `etc/greetd/config.toml.example`：可选 Dux greeter 登录页示例（需 greetd + dms-greeter）；
   不用 greeter 时可直接 tty 登录运行 `niri-session`。
+- `wps-gpu/`：WPS Office Adreno Skia-EGL 强制开启脚本、pacman hook、安装脚本和回滚说明；
+  通过 `bwrap` 私有 namespace 暴露假 DRM PCI ID（`1002:1900`）并给 WPS 组件注入
+  `-gfxhardware -forceskia`。需要 `wps-office-cn` 与 `bubblewrap`，以 root 运行 `install.sh`。
+- `wps-office-cn/`：官方 WPS 365 ARM64 `.deb` 的本地 PKGBUILD 与自定义 MIME XML；
+  不随仓库分发 `.deb` 二进制。

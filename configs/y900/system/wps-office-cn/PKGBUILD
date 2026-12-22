@@ -1,0 +1,47 @@
+pkgname=wps-office-cn
+pkgver=12.1.2.30327
+pkgrel=1
+pkgdesc='WPS Office CN for aarch64 (official 365 deb, zh_CN, Writer/Sheets/Slides/PDF)'
+arch=('aarch64')
+license=('LicenseRef-WPS-EULA')
+url='https://365.wps.cn/'
+options=('!strip' '!debug' '!emptydirs')
+depends=('fontconfig' 'xorg-mkfontscale' 'libxrender' 'xdg-utils' 'glu' 'libpulse' 'libxss' 'sqlite' 'libtool' 'libtiff' 'libxslt' 'libjpeg-turbo' 'libpng' 'freetype2' 'hicolor-icon-theme')
+provides=('wps-office' 'wps-office-365')
+conflicts=('wps-office' 'wps-office-365' 'kingsoft-office')
+source=('wps-office_12.1.2.30327.AK.preread.sw.365_873366_arm64.deb' 'custom-wps-office.xml')
+sha256sums=('9f775f9d62f75066df40a4715a7bb52157bfc02c4ccd8af7d3ec6b48854e85d0'
+            '8bab21d00fdf00fb8123c758ff5f8e59f756dcce867cd14597573efd1cf1071e')
+noextract=('wps-office_12.1.2.30327.AK.preread.sw.365_873366_arm64.deb')
+
+prepare() {
+    cd "$srcdir"
+    bsdtar -xf 'wps-office_12.1.2.30327.AK.preread.sw.365_873366_arm64.deb' data.tar.xz
+    bsdtar -xf data.tar.xz
+
+    # Keep Writer/Sheets/Slides/PDF only, matching the previous package.
+    rm -rf opt/xiezuo usr/share/doc/kingsoft-xiezuo usr/share/templates
+    rm -f usr/share/applications/xiezuo.desktop
+    rm -f usr/share/icons/hicolor/*/apps/xiezuo.png
+
+    # Use system libstdc++/jpeg/freetype and avoid old bundled libm.
+    rm -f opt/kingsoft/wps-office/office6/libstdc++.so* \
+          opt/kingsoft/wps-office/office6/libjpeg.so* \
+          opt/kingsoft/wps-office/office6/libfreetype.so* \
+          opt/kingsoft/wps-office/office6/addons/cef/libm.so*
+
+    # WPS on Y900 runs under XWayland with Fcitx5.
+    local f
+    for f in usr/bin/wps usr/bin/et usr/bin/wpp usr/bin/wpspdf; do
+        if [[ -f "$f" ]] && ! grep -q '^export QT_QPA_PLATFORM=xcb$' "$f"; then
+            sed -i '2i export XMODIFIERS=@im=fcitx\nexport QT_IM_MODULE=fcitx\nexport QT_QPA_PLATFORM=xcb\n' "$f"
+        fi
+    done
+
+    install -Dm644 "$srcdir/custom-wps-office.xml" usr/share/mime/packages/custom-wps-office.xml
+}
+
+package() {
+    cd "$srcdir"
+    cp -a etc opt usr "$pkgdir/"
+}
