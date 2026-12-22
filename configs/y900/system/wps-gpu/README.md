@@ -23,7 +23,7 @@ sudo ./configs/y900/system/wps-gpu/install.sh
 The installer:
 
 - installs `/usr/local/share/wps-gpu-apply/apply.py`;
-- installs `/etc/pacman.d/hooks/wps-gpu.hook` (Install/Upgrade/Reinstall on
+- installs `/etc/pacman.d/hooks/wps-gpu.hook` (Install/Upgrade on
   `wps-office-cn` re-applies the wrappers automatically);
 - creates `/usr/local/share/wps-gpu-drm/renderD128/device/{vendor,device,uevent}`;
 - backs up and patches `/usr/bin/{wps,et,wpp,wpspdf}` and
@@ -53,7 +53,7 @@ the first GPU test is `~/.config/Kingsoft/Office.conf.before-wps-gpu` if needed.
 ## After a WPS update
 
 The pacman hook automatically re-applies the wrappers after
-`wps-office-cn` install/upgrade/reinstall. If WPS updates itself outside
+`wps-office-cn` install/upgrade. If WPS updates itself outside
 pacman or the hook does not match a future package layout, run:
 
 ```bash

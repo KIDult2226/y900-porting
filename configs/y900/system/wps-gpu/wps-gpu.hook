@@ -1,7 +1,6 @@
 [Trigger]
 Operation = Install
 Operation = Upgrade
-Operation = Reinstall
 Type = Package
 Target = wps-office-cn
 
