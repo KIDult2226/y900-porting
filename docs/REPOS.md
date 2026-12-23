@@ -3,13 +3,13 @@
 账号：[`KIDult2226`](https://github.com/KIDult2226)  
 规则：每个子仓库 README 顶部列出 **通用（Universal）** 与 **Y900 / 8E（SM8750）专用** 修改；
 所有集成分支统一为 **`main`**（linux 例外：`y900/loom10`），旧实验分支只作历史保留。
-当前基线（2026-12-24）：桌面栈以 `desktop-env-forks/stacks/desktop.json`（`main` `c03ab8e`，发布分支 `release/tablet-ux-20261223` `bc91c94`）为准；各仓库本地 head 与打包映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。活跃相机分支（`dux-camera 1df5c1e`、`linux/y900/rear-main-restore`）仍由相机 session 开发，尚未合入公开主线。
+当前基线（2026-12-24）：桌面栈以 `desktop-env-forks/stacks/desktop.json`（`main` `c03ab8e`，发布分支 `release/tablet-ux-20261223` `bc91c94`）为准；各仓库本地 head 与打包映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。相机内核分支 OV13B10/GT9772B/SC820ACS 已由相机 session 合并到公开 `linux/y900/loom10` head `5d909632b` 并推送；`dux-camera`/`braun` 应用侧继续按 `[y900-local]` 分发。
 
 ## 线 A · Y900 专用仓库
 
 | 仓库 | 上游 / 类型 | 分支 / 提交 | 作用 |
 |---|---|---|---|
-| [linux](https://github.com/KIDult2226/linux) | fork `torvalds/linux` | `y900/loom10` (`d41ea3501`) | Linux 7.4 + TB522FU DT/overlay、MSM Adreno A8xx、NT36536 面板/触控（双击唤醒）、qcom_battmgr、音频 1023/aw88461-group、相机/IRIS/Gaze/AON/SD/QUP、GPUCC/SMMU、NPU CDSP、键盘 RGB/灯环/闪光灯；构建脚本 `y900/build-kernel.sh`、initramfs 打包与 `y900/aon-cam/` |
+| [linux](https://github.com/KIDult2226/linux) | fork `torvalds/linux` | `y900/loom10` (`5d909632b`) | Linux 7.4 + TB522FU DT/overlay、MSM Adreno A8xx、NT36536 面板/触控（双击唤醒）、qcom_battmgr、音频 1023/aw88461-group、相机 OV13B10/GT9772B/SC820ACS（已合并）、IRIS/Gaze/AON/SD/QUP、GPUCC/SMMU、NPU CDSP、键盘 RGB/灯环/闪光灯；构建脚本 `y900/build-kernel.sh`、initramfs 打包与 `y900/aon-cam/` |
 | [dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras) | 自建 Dux 插件 | `main` (`4d91541`) | 键盘 RGB/灯效/速度、AW22127 灯环（颜色/亮度/充电与通知自动化）、PM8550 5 档手电筒、原厂 AON 注视不息屏（开关/释放延迟/实时状态）、Dux 核心补丁（toggle-on-tap、tap-to-sleep、portrait-clock、pinyin-sort）、`power/` 电源策略 |
 | [droidloom](https://github.com/KIDult2226/droidloom) | fork `denialwm/droidloom` | `main` (`0b5a9d8`) | 通用：hwrng、返回键/标题栏 hit-box、触摸路由、10-bit 格式；Y900 专用：tablet 身份/400 dpi/Activity Embedding、平行视界（Settings/微信）、QQ/微信平板登录、Monet bridge/timer 15s、idle-stop、route/tun、PSI memory-pressure、THP madvise、wrapper 校验；运行时配套在 `contrib/y900/` |
 | [y900-porting](https://github.com/KIDult2226/y900-porting) | 自建 hub | `main` (本仓库) | 文档、硬件矩阵、配置模板 `configs/y900/`、`flash/arch/` 刷机套件、`audio/loom10-stock/` StockDAX 用户态源码、[新落地打包标准](PACKAGING-STANDARD.md) |
@@ -38,7 +38,7 @@
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900) | 自建 | `main` (`893aa56e`) | Dux/Material 3 OSD、触控手势、歌词/音轨/字幕菜单（面板 LUT 为 Y900 可选） |
 | [kitty](https://github.com/KIDult2226/kitty) | fork `kovidgoyal/kitty` | `y900/titlebar-tabs` (`4a8e41f`) + release `y900-20261223` | Y900 Wayland CSD 标题栏触控标签页；`[y900-local]` 包 `kitty`，GitHub release 自动更新 |
 | [gnome-clocks](https://gitlab.gnome.org/GNOME/gnome-clocks)（本机 fork `y900`） | fork `GNOME/gnome-clocks` | `y900` (`2d90f96`) | 法定节假日跳过 + s2idle RTC 唤醒；`[y900-local]` 包 `gnome-clocks`（本地源码缓存） |
-| `dux-camera`（本地树） | 自建 | `main` (`1df5c1e`，活跃相机分支) | 原生 Y900 相机（GPU 美颜/多摄/Iris 编码）；`[y900-local]` 包 `dux-camera`，相机 session 合并后再刷新缓存 |
+| `dux-camera`（本地树） | 自建 | `main` (`1df5c1e`) | 原生 Y900 相机(GPU 美颜/多摄/Iris 编码);内核相机分支已合入 `linux/y900/loom10` `5d909632b`;`[y900-local]` 包 `dux-camera`/`braun` |
 | `dux-gallery`（本地树） | 自建 | `master` (`e5fb13a`) | 触控相册、PQ HDR、TinyCLIP 分类；`[y900-local]` 包 `dux-gallery`（本地源码/model 缓存） |
 
 ## 分类口径

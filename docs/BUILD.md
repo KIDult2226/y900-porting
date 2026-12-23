@@ -5,13 +5,18 @@
 ## 1. 内核 + 模块一起构建（强制）
 
 内核源码在 [`KIDult2226/linux`](https://github.com/KIDult2226/linux) 分支 `y900/loom10`
-（2026-12-24 head `d41ea3501`）；`y900/build-kernel.sh` 是一键构建入口。
+（2026-12-24 head `5d909632b`，已合并 OV13B10/GT9772B/SC820ACS 相机分支）；
+`y900/build-kernel.sh` 是一键构建入口。当前 fork 仓库的 GitHub Actions 被禁用，
+推荐在本机/ARM64 构建机直接构建后上传 release：
 
 ```bash
-# GitHub Actions: Y900 loom10 kernel
-#   push y900/loom10 自动触发；或手动 workflow_dispatch
-#   可选输入 root_id=<64位hex>：给自己 rootfs 生成 /etc/y900-root-id
-#   （先在本机用 flash/arch/make-root-id.sh 计算，见 docs/REPRODUCE.md 2.5）
+# 本机完整构建（默认参考机 root fs 身份）
+cd ~/Y900/private/work/consolidate/linux-loom10-update
+OUT=/tmp/y900-kernel-release-$(date +%Y%m%d) bash y900/build-kernel.sh
+# 自定义 rootfs 身份（先在本机用 flash/arch/make-root-id.sh 计算）
+Y900_ROOT_ID_FILE=/tmp/y900-root-id OUT=/tmp/y900-kernel-release-$(date +%Y%m%d) \
+  bash y900/build-kernel.sh
+# 若以后 GitHub Actions 恢复，可 workflow_dispatch 输入 root_id=<64位hex>
 ```
 
 `y900/build-kernel.sh` 关键步骤：
@@ -24,6 +29,8 @@
    - `y900/iris/tb522fu-iris-enable.ko`
    - `y900/gaze/tb522fu_gaze.ko`
    - **`y900/aon-cam/tb522fu_aon_cam.ko`**（每次内核构建自动重新编译）
+   - 相机：`drivers/media/i2c/gt9772b.ko`、`sc820acs.ko` 与
+     `y900/camera/rear-main/tb522fu_rear_capture.ko`（head `5d909632b` 起随主线构建）
 4. `depmod`、生成 `modules.tar.gz`；打包 initramfs（`initramfs-early-gpucc.py` 在内建
    SMMU 依赖处提前加载 GPUCC，再 `mkinitramfs.py` 写入 `init`/`check-root`/`modules.tar.gz`；
    可用 `Y900_ROOT_ID_FILE=<文件路径>` 覆盖 `etc/y900-root-id` 绑定自己的根卷；文件内容为 `make-root-id.sh` 生成的 `PARTUUID ext4-UUID` sha256sum 行）。
@@ -48,8 +55,10 @@ Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kernel.sh
 板端 PARTUUID 可在已启动 Linux 的平板读取：
 `sed -n 's/^PARTUUID=//p' /sys/class/block/sda16/uevent`；首次刷机要直接用最新内核时，
 先在主机从 2.1 的 `gpt-lun0/gpt.primary.bin` 解析 userdata 分区条目（见
-[REPRODUCE.md](REPRODUCE.md) 2.5），或先用旧 release `y900-loom10-20261219-1023-gaze`
-的 `boot_b` 启动一次再升级。旧 release 的 initramfs 没有 root 检查，不要求这一步。
+[REPRODUCE.md](REPRODUCE.md) 2.5），或先用旧 release `arch-kit-20261221` 的
+`boot_b-y900-loom10-20261219-1023-gaze.img` 启动一次再升级（旧 initramfs 没有 root
+检查，不要求这一步）；最新 `arch-kit-20261224` 的 `boot_b` 对应 `5d909632b`，只适用于
+参考 rootfs 或按上面的 `Y900_ROOT_ID_FILE` 重建。
 
 ## 2. 板端部署与回退
 
