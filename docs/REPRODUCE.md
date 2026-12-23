@@ -529,7 +529,7 @@ y900-npu run --json 2>/dev/null | head     # 若已装 NPU helper
 4. 新内核启动后执行 2.9.1 的 NPU/IRIS/相机/AON 安装步骤（每次内核更新都要重建同 release 的模块与 NPU bundle）。
 5. 回退：用上一步备份的 `boot_b-backup-*.img` 同样 `dd` 写回 `boot_b`（或 9008），重启；旧内核的 modules 仍在 initramfs 内嵌包中，旧 root 检查会按旧身份通过。
 
-核对：`uname -r`、`lsmod | grep -E 'tb522fu|aw88461|qcom_iris'`、`activate.loom10 verify`（若已装）、NPU bundle 文件、`/dev/tb522fu-aon-cam`、`systemctl --failed` 为空。
+核对：`uname -r`、`lsmod | grep -E 'tb522fu|aw88461|qcom_iris'`、`/usr/local/libexec/y900-npu/activate.loom10 verify`（若已装）、NPU bundle 文件、`/dev/tb522fu-aon-cam`、`systemctl --failed` 为空。
 
 ### 2.11 恢复原厂 Android
 

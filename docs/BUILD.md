@@ -95,8 +95,9 @@ sudo systemctl enable --now tb522fu-camera-loom10.service tb522fu-iris-loom10.se
   `install-npu-bundle.sh --release REL --dir DIR` 生成 `/var/lib/tb522fu/npu-<tag>/`
   （0600/0700）与 `activate.<tag>`，更新 `/usr/local/lib/y900-npu/INSTALLED.sha256`。
   登录时由 `tb522fu-npu-ready@<user>.service`（参考机 helper）验证模块/固件/DT 后加载
-  一次性模块并给 `/dev/fastrpc-cdsp` 加 ACL。新内核后确认 `activate.<tag> verify`、
-  `tb522fu-npu-ready@<user>` active、`y900-npu run` 两轮 PASS。
+  一次性模块并给 `/dev/fastrpc-cdsp` 加 ACL。新内核后确认
+  `/usr/local/libexec/y900-npu/activate.<tag> verify`、`tb522fu-npu-ready@<user>` active、
+  `y900-npu run` 两轮 PASS。
 - **IRIS**：`tb522fu-iris-loom10.service` 调 `/usr/local/libexec/tb522fu-iris-activate`
   （即 `activate-iris.sh`），加载 `qcom-iris`/`tb522fu-iris-enable` 并等待解码/编码节点。
 - **相机**：`tb522fu-camera-loom10.service` 加载 `camcc/cambistmclkcc/i2c_qcom_cci/
