@@ -20,7 +20,7 @@ Build on aarch64 with a UTF-8 locale:
 
 ```bash
 LC_ALL=C.UTF-8 LANG=C.UTF-8 CARCH=aarch64 makepkg -d -f --nocheck
-LC_ALL=C.UTF-8 sudo pacman -U --noconfirm y900-porting-services-1.0.0-1-aarch64.pkg.tar.zst
+LC_ALL=C.UTF-8 sudo pacman -U --noconfirm y900-porting-services-1.0.0-2-aarch64.pkg.tar.zst
 ```
 
 Compatibility symlinks from the previous home-local paths can point to the

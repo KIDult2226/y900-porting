@@ -5,7 +5,7 @@
 ## 1. 内核 + 模块一起构建（强制）
 
 内核源码在 [`KIDult2226/linux`](https://github.com/KIDult2226/linux) 分支 `y900/loom10`
-（2026-12-22 head `d41ea3501`）；`y900/build-kernel.sh` 是一键构建入口。
+（2026-12-24 head `d41ea3501`）；`y900/build-kernel.sh` 是一键构建入口。
 
 ```bash
 # GitHub Actions: Y900 loom10 kernel
@@ -26,7 +26,7 @@
    - **`y900/aon-cam/tb522fu_aon_cam.ko`**（每次内核构建自动重新编译）
 4. `depmod`、生成 `modules.tar.gz`；打包 initramfs（`initramfs-early-gpucc.py` 在内建
    SMMU 依赖处提前加载 GPUCC，再 `mkinitramfs.py` 写入 `init`/`check-root`/`modules.tar.gz`；
-   可用 `Y900_ROOT_ID_FILE=<sha256sum 行>` 覆盖 `etc/y900-root-id` 绑定自己的根卷）。
+   可用 `Y900_ROOT_ID_FILE=<文件路径>` 覆盖 `etc/y900-root-id` 绑定自己的根卷；文件内容为 `make-root-id.sh` 生成的 `PARTUUID ext4-UUID` sha256sum 行）。
 5. 打包 `Image`/`Image.gz`/DTB/`SHA256SUMS` 与 NPU/IRIS/相机/AON service 及脚本。
 
 **每次更新内核必须遵守**：不得跳过 NPU bundle、IRIS、Gaze、AON 模块的构建与安装。
@@ -42,7 +42,7 @@
 ./flash/arch/make-root-id.sh /tmp/arch.img "<PARTUUID>" > /tmp/y900-root-id
 # 本地构建
 Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kernel.sh
-# GitHub Actions workflow_dispatch 输入 root_id=<第一个字段的 64 位 hex>
+# GitHub Actions workflow_dispatch 输入 root_id=<64 位 hex 哈希>（workflow 自己生成 sha256sum 行文件）
 ```
 
 板端 PARTUUID 可在已启动 Linux 的平板读取：

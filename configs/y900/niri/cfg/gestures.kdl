@@ -7,20 +7,20 @@ gestures {
     touchscreen-swipe {
         fingers 3
         horizontal-swipe "resize-column"
-        tap { spawn-sh "'/home/USER/.local/bin/niri-gesture' '最大化列' 'open_in_full' '' 'maximize-column'"; }
-        tap-more { spawn-sh "'/home/USER/.local/bin/niri-gesture' '切换概览' 'grid_view' '' 'toggle-overview'"; }
-        swipe-more-down { spawn-sh "'/home/USER/.local/bin/niri-gesture' '关闭窗口' 'close' '' 'close-window'"; }
-        swipe-more-up { spawn-sh "'/home/USER/.local/bin/niri-gesture' '全屏' 'fullscreen' '' 'fullscreen-window'"; }
+        tap { spawn-sh "'/usr/bin/niri-gesture' '最大化列' 'open_in_full' '' 'maximize-column'"; }
+        tap-more { spawn-sh "'/usr/bin/niri-gesture' '切换概览' 'grid_view' '' 'toggle-overview'"; }
+        swipe-more-down { spawn-sh "'/usr/bin/niri-gesture' '关闭窗口' 'close' '' 'close-window'"; }
+        swipe-more-up { spawn-sh "'/usr/bin/niri-gesture' '全屏' 'fullscreen' '' 'fullscreen-window'"; }
         hold {
-            left { spawn-sh "'/home/USER/.local/bin/niri-gesture' '列左移' 'arrow_back' '' 'move-column-left'"; }
-            right { spawn-sh "'/home/USER/.local/bin/niri-gesture' '列右移' 'arrow_forward' '' 'move-column-right'"; }
-            up { spawn-sh "'/home/USER/.local/bin/niri-gesture' '移到上方工作区' 'arrow_upward' '' 'move-window-to-workspace-up'"; }
-            down { spawn-sh "'/home/USER/.local/bin/niri-gesture' '移到下方工作区' 'arrow_downward' '' 'move-window-to-workspace-down'"; }
+            left { spawn-sh "'/usr/bin/niri-gesture' '列左移' 'arrow_back' '' 'move-column-left'"; }
+            right { spawn-sh "'/usr/bin/niri-gesture' '列右移' 'arrow_forward' '' 'move-column-right'"; }
+            up { spawn-sh "'/usr/bin/niri-gesture' '移到上方工作区' 'arrow_upward' '' 'move-window-to-workspace-up'"; }
+            down { spawn-sh "'/usr/bin/niri-gesture' '移到下方工作区' 'arrow_downward' '' 'move-window-to-workspace-down'"; }
         }
     }
     touchscreen-edge-swipe {
-        left { spawn-sh "'/home/USER/.local/bin/niri-gesture' '列左移' 'arrow_back' '' 'move-column-left'"; }
-        right { spawn-sh "'/home/USER/.local/bin/niri-gesture' '列右移' 'arrow_forward' '' 'move-column-right'"; }
+        left { spawn-sh "'/usr/bin/niri-gesture' '列左移' 'arrow_back' '' 'move-column-left'"; }
+        right { spawn-sh "'/usr/bin/niri-gesture' '列右移' 'arrow_forward' '' 'move-column-right'"; }
     }
 }
 

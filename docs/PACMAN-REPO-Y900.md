@@ -6,7 +6,7 @@ Y900 的软件通过两个 pacman 源分发，职责不重复：
 
 | 源 | 仓库 / 构建 | 内容 | 前端 |
 |---|---|---|---|
-| `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) 官方双架构 GitHub Release | niri、Dux Shell/Files/qml-common/qt-runtime、Quickshell、Zones、虚拟键盘、qcom-va-driver、dux-greeter | `Server = .../releases/latest/download`，`y900.db` 索引 |
+| `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) 官方双架构 GitHub Release（最新 `desktop-2026.12.23.1`） | 7 个栈包:niri、Dux Shell/Files/qml-common/qt-runtime、Quickshell、Zones、虚拟键盘（qcom-va-driver 与 dux-greeter 不在 release 内，按 `aur/`/外部安装） | `Server = .../releases/latest/download`，`y900.db` 索引 |
 | `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs) 在 Y900 自托管 ARM64 runner 原生构建 | 新应用落地、本地 repack、源码/fork 包、硬件 overlay、系统 helper | `Server = file:///srv/y900-local-repo`，`y900-local.db.tar.gz` |
 
 ## 板端 `/etc/pacman.conf`

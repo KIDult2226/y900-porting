@@ -7,7 +7,7 @@
 
 | 源 | 仓库 | 配置 | 内容 |
 |---|---|---|---|
-| `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) Release（`releases/latest/download`） | 双架构桌面栈的 `y900.db` | niri / Dux Shell / Dux Files / qml-common / qt-runtime / Quickshell / Zones / 虚拟键盘 / qcom-va-driver / dux-greeter |
+| `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) Release（`releases/latest/download`） | 双架构桌面栈的 `y900.db` | 7 个栈包:niri-dux-touch / dux-shell-touch / dux-files-touch / dux-qt-runtime-git / quickshell-git / dux-plugin-zones / dux-plugin-virtualkeyboard |
 | `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs)（Y900 自托管 runner 构建） | 板端 `/srv/y900-local-repo`，`y900-local-sync.path` 事件刷新 | 所有 Y900 新应用落地、本地 repack、源码/fork 包、硬件 overlay 与更新 |
 
 > `y900-porting` 负责文档、配置模板、刷机套件与内核/固件；内核与刷机镜像不进 pacman。`y900-local-pkgs` 的 `inventory.json` 是本地包唯一清单，`packages/<pkg>/` 是唯一配方。不要在临时目录维护只在某台机器上存在的 PKGBUILD。
@@ -19,15 +19,15 @@
 | 组件 | 源仓库 | 栈 pin（`stacks/desktop.json`） | 包名 | 更新方式 |
 |---|---|---|---|---|
 | niri | `KIDult2226/niri` | `04c58655` | `niri-dux-touch` | 改 pin/合并后手动 `build-all.yml`（`arch=both|arm64`，传 `release_tag`）或本地构建；板端 `pacman -Syu` 从 `[y900]` 拉最新 release |
-| Dux Shell | `KIDult2226/DankMaterialShell` | `433abc6a` | `dux-shell-touch` | 同上；本地仓库 head `e43448b` 可在后续 pin 更新时纳入 |
+| Dux Shell | `KIDult2226/DankMaterialShell` | `433abc6a` | `dux-shell-touch` | 同上；远端 main 已到 `3345b6e`，后续发布时更新栈 pin |
 | Dux Files | `KIDult2226/dux-files` | `4fd25caf` | `dux-files-touch` | 同上 |
 | Dux qml-common | `KIDult2226/dux-qml-common` | `bcbf9733` | 由 Dux Shell/Files 构建时嵌入 | 同上（随依赖包） |
 | Dux Qt Runtime | `KIDult2226/dux-qt-runtime` | `9de26830` | `dux-qt-runtime-git` | 同上 |
 | Quickshell | `quickshell-mirror/quickshell` | `9b0f339b` | `quickshell-git` | 上游 pin；随桌面栈构建 |
 | Dux Zones | `KIDult2226/dux-zones` | `8c16a423` | `dux-plugin-zones` | 同上 |
 | Dux 虚拟键盘 | `KIDult2226/dux-virtualkeyboard` | `e09d36d3` | `dux-plugin-virtualkeyboard` | 同上 |
-| VAAPI 驱动 | `radxa-pkg/qcom-va-driver` | `1.2.0` | `qcom-va-driver` | 随 `[y900]` release；`IgnorePkg` 保护本地 ABI |
-| Greeter | `duxlabs-dev/dux-greeter` | 外部 | `dux-greeter-git` | 继续外部；见 `tb522fu.conf` IgnorePkg |
+| VAAPI 驱动 | `radxa-pkg/qcom-va-driver` | `1.2.0` | `qcom-va-driver` | 源码配方在 `desktop-env-forks/aur/qcom-va-driver`，**不在 `[y900]` release**；按需从 AUR 配方构建/本地安装，`IgnorePkg` 保护本地 ABI |
+| Greeter | `duxlabs-dev/dux-greeter` | 外部 | `dux-greeter-git` | 继续外部（`desktop-env-forks/aur/dux-greeter-git` 或上游包）；不在 `[y900]` release；见 `tb522fu.conf` IgnorePkg |
 
 `build-all.yml` 仍为手动 `workflow_dispatch`（遵循“不擅自触发公开 fork CI”）；`publish-pacman-repo.yml` 可在已有 release 上重建 `y900.db`。板端 `[y900]` 的 `Server = .../releases/latest/download` 直接以最新 release 作为更新源。
 
@@ -39,7 +39,7 @@
 
 | 包 | 源 | 更新机制 | 备注 |
 |---|---|---|---|
-| `kitty` | `KIDult2226/kitty` GitHub Release | `update.type=github-release`，匹配 `y900-*` tag 与 `kitty-*.tar.xz` 资产 | 改 `_release_tag`/`_release_asset`/sha256、自动 bump pkgrel；缓存 `~/.cache/y900-daily/apps/kitty` |
+| `kitty` | `KIDult2226/kitty` GitHub Release | `update.type=github-release`，匹配 `y900-*` tag 与 `kitty-<ver>-y900.<n>.tar.xz` 源码资产（忽略 `.pkg.tar.*`） | 改 `_release_tag`/`_release_asset`/sha256、自动 bump pkgrel；缓存 `~/.cache/y900-daily/apps/kitty` |
 | `niri-screenshare` | `pantarune/niri-screenshare` GitHub tag archive | `update.type=github-tag-archive`，匹配 `vX.Y.Z` | 原生 aarch64 构建；上游 release 预编译仅 x86_64 |
 | `wps-office-cn` | AUR `wps-office-365` + WPS CDN ARM64 deb | `update_wps` 查 AUR RPC；版本不变不 clone | 含 `wps-gpu` overlay（pkgrel≥2） |
 | `todesk-bin` | AUR `todesk-bin` + ToDesk ARM64 deb | `update_todesk` 查 AUR 版本、下载并算 SHA-256 | AUR 无 aarch64 时由本仓库 repack |
@@ -53,7 +53,7 @@
 |---|---|---|---|
 | `gnome-clocks` | 本地 `gnome-clocks` fork（`y900` 分支） | 刷新 `gnome-clocks-src.tar.zst` 缓存 | 法定节假日跳过 + RTC alarm 唤醒 |
 | `dux-gallery` | 本地 `dux-gallery`（当前 `r20`） | 刷新 src/models 缓存 | QNN HTP 文件夹由系统提供 |
-| `dux-camera` | 本地 `dux-camera`（相机 session 仍在开发，当前 r29/r13 配方需同步） | 相机 session 合并后刷新 src 缓存 | 私有原厂美颜库/许可证不随包分发 |
+| `dux-camera` | 本地 `dux-camera`（r29 已合并入 `y900-local-pkgs` main；相机 session 持续迭代时以 `origin/main` 为准） | 刷新 src 缓存并 bump pkgver | 私有原厂美颜库/许可证不随包分发 |
 | `mark-shot-dux` | `KIDult2226/mark-shot` fork + 本地硬件编码补丁 | 刷新 src 缓存 + patch | VAAPI H.264/GIF/尺寸回退修复 |
 | `cmb-firmbank` | 本地缓存 app tar + `denial-wine`/`denial-fex-wine` repack | 刷新 app tar 缓存 | 需内核 `CONFIG_HIDRAW=y`；无后台服务 |
 | `dux-handwriting`、`dux-imefocus`、`y900-porting-services` | 配方目录内 vendored 源码/脚本 | 直接改配方目录并 bump pkgrel | `y900-porting-services` 含 SD 挂载/侧键/键盘灯等 helper |
@@ -95,12 +95,15 @@
 ## 4. 复核命令（维护者）
 
 ```bash
-# 配方与 inventory 对齐
-python3 -c 'import json,pathlib; d=json.load(open("inventory.json")); ...'
-# 可重复验证 updater（不联网）
-Y900_GITHUB_API=http://127.0.0.1:PORT python3 scripts/update_upstream.py
+# 在私有配方仓库本机/板端检查
+cd ~/Y900/repos/y900-local-pkgs
+python3 scripts/validate_inventory.py
+python3 -m py_compile scripts/build_local.py scripts/update_upstream.py
 # 只构建一个 auto 包（Y900 上）
 python3 scripts/build_local.py --package kitty
-# 板端 sync 日志
-journalctl -u y900-local-sync.service -n 20 --no-pager -o cat
+# 板端 sync 日志与待更新
+systemctl is-active y900-local-sync.path
+pacman -Sl y900-local
+pacman -Qu
 ```
+更新脚本的离线验证用本地 mock HTTP 服务指向 `Y900_GITHUB_API=http://127.0.0.1:<port>`，调用 `update_github_recipes(inv)`；不要在真实 API 不可达时改配方。

@@ -35,15 +35,15 @@
 
 | ID | 能力 | 设备 | 状态 | 优先 | 实测与边界 | 下一步或重开条件 | 证据 |
 |---|---|---|---|---|---|---|---|
-| C1 | 后主摄与 AF | 在机 | 🟡 | P2 | TXD OV13B10 4208×3120，经 PHY2 共存；纠正 BGGR 排列和偏紫，预览、照片和 libcamera 正向。 | 复核新驱动重启、AF、EEPROM 及逐机色彩。 | CP101 |
-| C2 | 后副摄 OV02B10 | 在机 | 🟡 | P2 | 已接白平衡与校色矩阵，1600×1200 成片、预览、libcamera 有色且方向与 RAW 一致。 | 补暗场、色卡及逐机标定。 | CP101 |
-| C3 | 前摄 SC820ACS | 在机 | 🟡 | P2 | CP101 的横屏、镜像及色彩保留；Thorium 独立配置本地 WebRTC 两轮各 60 帧，无丢帧或额外翻转，停流后原生接手。 | 默认入口下次自然启动核对网站选摄、文字方向与长稳；不代替冷启或刷脸。 | CP125 |
-| C4 | AON 注视不息屏 | 原厂 | ⛔ | P2 | 实机 SSC 查询有 camera_face_detect 和 presence，无公开 gaze 语义，未启保活。 | 取得可信实时注视事件后验注视、移开、失活与超时；不借接近或常开前摄代替。 | R/cp91/ssc-attention/board-touch.json |
+| C1 | 后主摄与 AF | 在机 | 🟡 | P2 | CP349/CP359/CP361:OV13B10 + GT9772B AF 在参考机 `y900/rear-main-restore` 内核/相机栈部署,预览/照片/多摄通过;公开 `y900/loom10` 主线尚未合并该相机分支。 | 相机 session 收口后合入主线并复验冷启、AF、EEPROM 与逐机色彩。 | CP349/CP361 |
+| C2 | 后副摄 OV02B10 | 在机 | 🟡 | P2 | 已接白平衡与校色矩阵,1600×1200 成片、预览、libcamera 有色且方向与 RAW 一致;CP359/CP361 由 `y900-camera-broker`/`braun` 统一宿主。 | 补暗场、色卡及逐机标定。 | CP101/CP361 |
+| C3 | 前摄 SC820ACS | 在机 | 🟡 | P2 | CP101 的横屏、镜像及色彩保留;Thorium 独立配置本地 WebRTC 两轮各 60 帧无丢帧;CP359/CP361 原厂美颜 helper 接入 broker。 | 合入公开内核后复验冷启/长稳;不代替刷脸。 | CP125/CP361 |
+| C4 | AON 注视不息屏 | 原厂 | 🟡 | P2 | CP299–301:`tb522fu_aon_cam` 按需上电 + SSC `camera_gaze` 有效注视持有 inhibitor,1/2/3/5/10s 释放;依赖参考机私有 `tb522fu-hexagonrpcd`/SSC 配置(未随公开仓库分发),未做重启自启验收。 | 公开 SSC/hexagonrpcd 依赖后复验冷启/自启;不借接近或常开前摄代替。 | CP299–301 |
 | A1 | AW88461 六路外放发声 | 在机 | ✅ | — | 逐路复验：两路高频、四路中低频均有声学响应，最低同频余量 20.09 dB，已恢复六路 767。 | 不代表原厂响度，保护见 A3。 | CP102 |
 | A2 | WCD939x 双麦与 USB-C 音频 | 在机 | 🟡 | P1 | CP180 原始第二路起录前 64 帧满幅，PipeWire 也有尖峰。分路解静音 v3 已编译，分析器 11 例通过，未加载。 | 独立启动对比两路从第 0 帧起的峰值、快速重开及停流恢复。USB-C 音频另待实物。 | CP182 |
 | A3 | 原厂六路动态保护及声压 | 在机 | 🟡 | 等待 | 日用静音直入 1023，首次短超时回 767，三份新反馈后同流渐升，实测约 4.09 秒；再断或手动联锁不升。相同输入两档双麦差 23.89–24.30 dB。 | 自然复发时查首次过期的有效轮数、采样间隔、总线与 DSP 耗时。独立验证各路音圈热限幅、恢复与标定声压。 | CP198 |
 | A4 | 3.5 mm 接口 | 未见 | ➖ | — | 本 SKU 无独立耳机孔。 | 外接走 A2。 | R/factory-gap-audit/inventory.tsv |
-| N1 | WCN7861 Wi-Fi | 在机 | ✅ | — | 5 GHz 关联、DHCP、SSH 与重连有实测；不保证 6 GHz 或峰值速率。 | 更换 WLAN 固件或监管配置再测。 | R/factory-gap-audit/LOOM9-DELTA.md |
+| N1 | WCN7861 Wi-Fi | 在机 | ✅ | — | 5 GHz 关联、DHCP、SSH 与重连有实测;CP360 修正 PEACH hw2.0 固件布局(`board.bin` 由 `bdwlan.elf` `.data` 段提取)后 `wlp1s0` 正常;不保证 6 GHz 或峰值速率。 | 更换 WLAN 固件或监管配置再测。 | CP360 |
 | N2 | 蓝牙控制、配对及 A2DP | 在机 | ✅ | — | 实体接收端 aptX HD 双声道 96000 帧，断开后内放效果恢复。 | HFP、休眠后恢复不在本次范围。 | CP74 |
 | N3 | NFC | 未见 | ➖ | — | 最终覆盖禁用，未见本 SKU 支持。 | 出现新硬件证据再判。 | R/factory-gap-audit/inventory.tsv |
 | N4 | 蜂窝与物理 GNSS | 未见 | ➖ | — | 原厂未列，不等于 Android 虚拟 provider 能定位。 | 网络定位见 DL6。 | R/factory-gap-audit/inventory.tsv |
@@ -51,8 +51,8 @@
 | S1 | microSD 自动挂载、用户读写 | 在机 | ✅ | — | exFAT，前台用户 UID/GID 1001 可读写；中文路径写入、同步、读回和删除有记录。 | 补物理热插与长写时单列，不对 UFS 做卡测试。 | R/loom7/sd/ |
 | S2 | UFS 根卷及普通启动 | 在机 | ✅ | — | 根卷为 userdata 上的 sda16 ext4，556fd978 普通启动离线检查和错误计数均 0。 | 不按其它发行版分区示例切槽或重建；异常断电后先查一致性。 | CP75 |
 | S3 | USB 外设模式与调试 | 在机 | ✅ | — | UDC configured、high-speed，ACM 传输有回执。 | 改 Type-C 前保留独立回程。 | E/usb-display/runtime77.log |
-| S4 | USB Host/OTG | 在机 | ⛔ | 等待 | 实载 peripheral，device/sink，ACM 正在用。USB2 双角色候选已离线编译。 | 确认独立回程与 VBUS 供电后验证真实外设枚举、移除及切回。 | R/cp85/usb/check.log |
-| S5 | USB-C DP 外屏 | 待定 | ⛔ | 等待 | 原厂 WCD939x AUX 与 QMP 供电有依据，两个高速补偿器候选都禁用，未启用 DP。 | 先确认焊装、方向切换和供电，再接外屏测热插回退；不能由 OTG 推断。 | R/cp85/usb/check.log |
+| S4 | USB Host/OTG | 在机 | 🟡 | P1 | CP317 USB2 OTG 候选枚举 Hub/PD/1TB USB 存储;/CP322 修复 USB3 冷启动竞态后冷启即枚举 VIA USB3 Hub 5000M 与 JMicron 5000M;物理拔出/热插回退与 USB HID 长稳仍待补。 | 补热插/拔出/键鼠与 HIDRAW 回归;保留 Type-C 调试回程。 | CP317/CP322 |
+| S5 | USB-C DP 外屏 | 在机 | 🟡 | P1 | CP317/CP322 在参考机 `#61/#84` 内核(含 `a65e30568` DP altmode + `ab2f65cc0` USB3/DP)上报 DP-1 4K60 与内置 DSI 120Hz 同亮,正常回退;公开 `y900/loom10` 当前 `d41ea3501` 含该提交,热插/长稳/多屏边界按矩阵继续复验。 | 补外屏热插/冷插、HDR/音频、回退与长稳测试。 | CP317/CP322 |
 | S6 | 无线充电 | 待定 | ⏳ | 等待 | 仅 CPS8601 配置线索，wls 节点不证明硬件存在。 | 先取得原厂本 SKU 能力或配件证据。 | R/factory-gap-audit/inventory.tsv |
 | S7 | 电量、充放电方向与有线充电 | 在机 | ✅ | — | battmgr 与 UPower 有线充电已验。CP187 用户确认充电头拔下，掉电期间固件 auto、无旁路，临时监听已停。 | 不按功率符号单独判定；旁路带载重插另见 PM5。 | CP187 |
 | S8 | 断电后硬件 RTC | 在机 | 🟡 | 等待 | 实机 RTC 连续走时但日历仍在 1970。HCTOSYS/SYSTOHC 未编入，DT 未给偏移存储或直写许可。 | 核实原厂偏移来源和无网冷启对照，不能把 NTP 校时算作硬件持久。 | R/cp85/power-live.log |

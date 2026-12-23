@@ -16,17 +16,23 @@ niri validate
 
 要点：
 
-- `cfg/y900-output.kdl`：`DSI-1` 3840×2560@120、`scale 2.5`、`max-bpc 10`、HDR auto；
-  DMS 还会生成 `dms/outputs.kdl`（设备名 `Lenovo Group Limited Y900 13 Unknown`，scale 3）。
-  两份都来自基线；以 DMS 输出配置页保存的值为准，改完用 `niri msg outputs` 核对。
+- `cfg/y900-output.kdl` 是参考基线(3840×2560@120、scale 2.5、max-bpc 10、HDR auto);
+  `config.kdl` 实际**不 include** 它,当前由 DMS 输出配置页生成 `dms/outputs.kdl`
+  (设备名 `Lenovo Group Limited Y900 13 Unknown`,scale 3)。两者不要同时 include;
+  以 DMS 保存的值为准,改完用 `niri msg outputs` 核对。
 - `cfg/y900-grips.kdl` 开启 niri `touch-resize-handles` 角抓柄。
-- `cfg/gestures.kdl` 由 DMS「设置 → 触摸手势」根据 `dms/touch-gestures.json` 生成；
-  `niri-gesture` 由 `dux-shell-touch` 包安装到 `~/.local/bin/niri-gesture`。
+- `cfg/gestures.kdl` 由 DMS「设置 → 触摸手势」根据 `dms/touch-gestures.json` 生成;
+  `niri-gesture` 由 `dux-shell-touch` 包安装到 `/usr/bin/niri-gesture`(模板已改为该路径)。
 - `config.kdl` 末尾的电源键/音量键绑定调用
-  `~/.local/libexec/tb522fu-media-key`、合盖调用 `tb522fu-power`，来自
-  [`dux-lenovo-extras/power/`](https://github.com/KIDult2226/dux-lenovo-extras/tree/main/power)，
-  按该目录 `README.md` 安装并合并 Dux 补丁。
-- `dms/binds.kdl` 里的 `random-anime-wallpaper-dms` 是可选脚本；没有该脚本不影响其它绑定。
+  `~/.local/libexec/tb522fu-media-key`、合盖调用 `tb522fu-power`,并触发
+  `tb522fu-keyboard-rescan.service`;这些 helper/unit 来自
+  [`dux-lenovo-extras`](https://github.com/KIDult2226/dux-lenovo-extras) 的 `power/` 与
+  `configs/y900/system/etc/systemd/user/tb522fu-keyboard-rescan.service`。按
+  `REPRODUCE.md` 2.8 安装 helper、合并 `power/niri-user-binds.kdl`(若不用本模板)并应用 Dux 的
+  tap-to-sleep 补丁;`niri-rotate.service` 由 `niri-dux-touch`/桌面栈提供,用
+  `systemctl --user enable --now niri-rotate.service` 启用(锁屏旋转依赖它)。
+- `dms/binds.kdl` 依赖 `random-anime-wallpaper-dms`、`toggle-overview` 等可选脚本/命令;
+  `random-anime-wallpaper-dms` 缺失不影响其它绑定,其它 helper 由桌面栈包提供。
 
 ## DMS（Dux Shell 2.x）
 
@@ -95,18 +101,26 @@ systemctl --user restart tb522fu-ambient.service
 
 ```bash
 # root
-install -Dm644 configs/y900/system/etc/systemd/system/tb522fu-aon-cam.service /etc/systemd/system/
-install -Dm644 configs/y900/system/etc/udev/rules.d/70-tb522fu-aon-cam.rules /etc/udev/rules.d/
-install -Dm644 configs/y900/system/etc/udev/rules.d/70-tb522fu-dma-heap.rules /etc/udev/rules.d/
-install -Dm644 configs/y900/system/etc/udev/rules.d/81-mojito-ssc-accel.rules /etc/udev/rules.d/
-install -Dm644 configs/y900/system/etc/udev/rules.d/90-y900-charge.rules /etc/udev/rules.d/
-systemctl daemon-reload && udevadm control --reload && udevadm trigger
+sudo install -Dm644 configs/y900/system/etc/tb522fu/board /etc/tb522fu/board
+sudo install -Dm644 configs/y900/system/etc/pacman.d/tb522fu.conf /etc/pacman.d/tb522fu.conf
+sudo install -Dm644 configs/y900/system/etc/y900-local-sync.conf /etc/y900-local-sync.conf
+sudo install -Dm644 configs/y900/system/etc/systemd/system/y900-local-sync.path /etc/systemd/system/
+sudo install -Dm644 configs/y900/system/etc/systemd/system/y900-local-sync.service /etc/systemd/system/
+sudo install -Dm644 configs/y900/system/etc/systemd/system/tb522fu-aon-cam.service /etc/systemd/system/
+sudo install -Dm644 configs/y900/system/etc/udev/rules.d/70-tb522fu-aon-cam.rules /etc/udev/rules.d/
+sudo install -Dm644 configs/y900/system/etc/udev/rules.d/70-tb522fu-dma-heap.rules /etc/udev/rules.d/
+sudo install -Dm644 configs/y900/system/etc/udev/rules.d/81-mojito-ssc-accel.rules /etc/udev/rules.d/
+sudo install -Dm644 configs/y900/system/etc/udev/rules.d/90-y900-charge.rules /etc/udev/rules.d/
+sudo systemctl daemon-reload && sudo udevadm control --reload && sudo udevadm trigger
+sudo systemctl enable --now y900-local-sync.path
 # desktop user
 install -Dm755 configs/y900/system/usr/local/libexec/y900-wait-bluez ~/.local/libexec/y900-wait-bluez
 install -Dm644 configs/y900/system/etc/systemd/user/dms.service.d/90-y900-bluetooth-wait.conf \
   ~/.config/systemd/user/dms.service.d/90-y900-bluetooth-wait.conf
+install -Dm644 configs/y900/system/etc/systemd/user/tb522fu-keyboard-rescan.service \
+  ~/.config/systemd/user/tb522fu-keyboard-rescan.service
 systemctl --user daemon-reload
-# 可选：greetd + Dux greeter
+# 可选：greetd + Dux greeter（先按 system/README.md 创建 greeter 用户）
 sudo install -Dm644 configs/y900/system/etc/greetd/config.toml.example /etc/greetd/config.toml
 sudo install -Dm644 configs/y900/system/etc/greetd/niri/config.kdl /etc/greetd/niri/config.kdl
 sudo install -Dm644 configs/y900/system/etc/greetd/niri/dms.kdl /etc/greetd/niri/dms.kdl

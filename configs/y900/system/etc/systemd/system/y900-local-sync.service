@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh y900-local pacman sync database
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c "for i in 1 2 3 4 5; do /usr/bin/pacman --config /etc/y900-local-sync.conf -Sy --noconfirm && exit 0; sleep 2; done; exit 1"
+TimeoutStartSec=30
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

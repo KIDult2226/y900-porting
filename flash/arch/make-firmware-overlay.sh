@@ -70,4 +70,32 @@ copy "$vendor/firmware/aw882xx_acf.bin" usr/lib/firmware/qcom/sm8750/lenovo/tb52
 copy "$vendor/firmware/vpu35_4v.mbn" usr/lib/firmware/qcom/vpu/vpu35_p4.mbn
 
 echo "firmware overlay: $out"
-find "$out/usr/lib/firmware" -type f | wc -l
+count=$(find "$out/usr/lib/firmware" -type f | wc -l)
+echo "$count firmware files generated"
+
+# Verify the generated tree against firmware-manifest.tsv (size + SHA-256).
+# The manifest lives next to this script; the generated tree is authoritative.
+manifest=${MANIFEST:-$(cd "$(dirname "$0")" && pwd)/firmware-manifest.tsv}
+[[ -f $manifest ]] || { echo "missing manifest: $manifest" >&2; exit 1; }
+expected=0
+while IFS=$'\t' read -r target bytes sha source; do
+    [[ -z $target || $target == target ]] && continue
+    expected=$((expected + 1))
+    file="$out/usr/lib/firmware/$target"
+    [[ -f $file ]] || { echo "manifest target missing: $file" >&2; exit 1; }
+    actual_bytes=$(stat -c %s "$file")
+    [[ $actual_bytes == "$bytes" ]] || {
+        echo "size mismatch for $target: got $actual_bytes expected $bytes" >&2
+        exit 1
+    }
+    actual_sha=$(sha256sum "$file" | awk '{print $1}')
+    [[ $actual_sha == "$sha" ]] || {
+        echo "sha256 mismatch for $target: got $actual_sha expected $sha" >&2
+        exit 1
+    }
+done < "$manifest"
+[[ $count -eq $expected ]] || {
+    echo "firmware file count mismatch: generated $count, manifest $expected" >&2
+    exit 1
+}
+echo "firmware manifest verified: $expected files (bytes + sha256)"

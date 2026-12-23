@@ -8,7 +8,7 @@
 
 | 源 | 仓库 / 分支 | 内容 | 更新路径 |
 |---|---|---|---|
-| `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs) `main` `100d455` | `packages/` + `inventory.json`；Y900 ARM64 runner 原生构建 `repo-add --remove` 到 `/srv/y900-local-repo`；已含 cmb-firmbank/denial-wine 配方、GitHub release/tag 自动更新（kitty/niri-screenshare）与 `scripts/validate_inventory.py` | `build-local.yml`（每日 schedule + 手动 dispatch）；`scripts/update_upstream.py` 自动更新 WPS/ToDesk/GitHub release/tag；板端 `y900-local-sync.path` 事件刷新；GUI Update all |
+| `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs) `main` `540fa21`(含相机分支合并 `456605d`、GitHub release 修复与校验加固) | `packages/` + `inventory.json`;Y900 ARM64 runner 原生构建 `repo-add --remove` 到 `/srv/y900-local-repo`;含 `cmb-firmbank`/`denial-wine`、`dux-camera r29`/`braun r19`、GitHub release/tag 自动更新(kitty/niri-screenshare)、`scripts/validate_inventory.py` | `build-local.yml`(每日 schedule + 手动 dispatch,concurrency 串行);`scripts/update_upstream.py` 自动更新 WPS/ToDesk/GitHub release/tag,失败跳过;板端 `y900-local-sync.path` 事件刷新;GUI Update all |
 | `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) `main` `c03ab8e`；发布分支 `release/tablet-ux-20261223` `bc91c94`；最新 release `desktop-2026.12.23.1` | 双架构桌面栈；`stacks/desktop.json` pin：niri `04c58655`、Dux Shell `433abc6a`、qml-common `bcbf973`、dux-files `4fd25ca`、qt-runtime `9de2683`、Quickshell `9b0f339b`、Zones `8c16a42`、虚拟键盘 `e09d36d3`；release 含 7 个 aarch64 包、`y900.db`、`stack.json`、`SHA256SUMS` | `build-all.yml` 手动 dispatch 后发布 GitHub Release；板端 `[y900]` 指向 `releases/latest/download`；`publish-pacman-repo.yml` 重建 `y900.db` |
 | `y900-porting` | `main`（本仓库） | `flash/arch` 刷机脚本/overlay、`configs/y900/` 模板、文档；release `arch-kit-20261221` 为旧快照 | 以 `main` 为准；附件中的 `flash/arch` 早于 2026-12-24 修正（Wi-Fi PEACH/BT `qca/`/UCM 1023/panel+SD 配置），复现用 `main` 的 `flash/arch/` |
 | [`linux`](https://github.com/KIDult2226/linux) | `y900/loom10`（当前本地 head `d41ea3501`，含 USB DP/RTC/HIDRAW；主动相机分支 `y900/rear-main-restore` 未合并） | CI artifact `loom10-kernel`：Image/initramfs、modules、DTB、NPU/IRIS/Gaze/AON 模块与服务；最近 release `y900-loom10-20261219-1023-gaze` 较旧 | push `y900/loom10` / 手动 workflow；新安装按 `flash/arch/make-root-id.sh` + workflow `root_id` 生成自己的 root-id；相机/尾部模块以 `docs/Y900.md` 边界为准 |
@@ -22,12 +22,12 @@
 | `wemeet-bin` | `3.26.10.401-9` | 腾讯会议 ARM64 deb repack（含 niri 缩放/屏幕共享补丁）；版本升级需更新 `pkgver`/哈希/patch |
 | `mark-shot-dux` | `0.2.9.r433.g2763594c-1` | `mark-shot` fork 缓存源码 + VAAPI H.264 补丁；更新缓存后手动重建 |
 | `dux-gallery` | `0.0.0.r20.g2c2e1a33-1` | 本地源码/model 缓存；按 `packages/dux-gallery/BUILD.md` 刷新 |
-| `dux-camera` / `braun` | `0.1.0.r29.g1df5c1e-1` / `2026.12.23.r19-1`（活跃相机 session） | 相机分支合并后同步 `inventory`/缓存；`braun` 目前 `build: manual` |
+| `dux-camera` / `braun` | `0.1.0.r29.g1df5c1e-1` / `2026.12.23.r19-1`（相机分支已合入 `y900-local-pkgs` main，内核相机分支仍由相机 session 推进） | 改源码后刷新缓存/`pkgver`；`braun` 为 `build: manual` |
 | `gnome-clocks` | `51.0-10` | 本地 fork 源码缓存（节假日跳过 + RTC 唤醒） |
 | `dux-plugin-transfer-shelf` | `1.0.0.r19.gdc5c344e-1` | GitHub `main` git source，每日调度重建 |
 | `cmb-firmbank` / `denial-wine` / `denial-fex-wine` | `12.0.0.7-1` / `12.0.rc1-1` / `2612-1` | 本地缓存 repack；`cmb-firmbank` 需内核 `CONFIG_HIDRAW=y` |
-| `wps-office-cn` / `todesk-bin` | `12.1.2.30327-2` / `5.2.5.0-3` | AUR/CDN 自动刷新（`update_wps`/`update_todesk`）；板端当前仍为 pending `-1` / `-3` 旧版 |
-| `y900-porting-services` | `1.0.0-2` | 本地 helper 包；板端当前 pending `1.0.0-1 -> 2`（不自动升级） |
+| `wps-office-cn` / `todesk-bin` | `12.1.2.30327-2` / `5.2.5.0-3` | AUR/CDN 自动刷新（`update_wps`/`update_todesk`）；板端当前待更新:`wps 12.1.2.30327-1 -> 2`、`todesk 5.2.4.0-3 -> 5.2.5.0-3` |
+| `y900-porting-services` | `1.0.0-2` | 本地 helper 包；板端当前待更新:`1.0.0-1 -> 2`（不自动升级，GUI Update all 处理） |
 | `v4l2loopback-y900` | `0.15.4-2` | 预编译内核模块；内核更新后按同内核树重建（`manual`，需 `allow_manual=true`） |
 | `niri-screenshare` / `dux-handwriting` / `dux-imefocus` | 已发布 | 本地/上游源码配方 |
 

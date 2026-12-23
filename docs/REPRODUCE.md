@@ -6,7 +6,7 @@
 
 本教程是 **Y900 线** 的端到端步骤：刷入、硬件与 Y900 专用软件（[Y900.md](Y900.md)）；通用桌面软件线与各仓库修改见 [UNIVERSAL.md](UNIVERSAL.md)。逐项验收边界在 [HARDWARE-MATRIX.md](HARDWARE-MATRIX.md)。原始实机证据保存在作者本机，不随仓库分发。
 
-当前成果（2026-12-22）：
+当前成果（2026-12-24）：
 
 | 层 | 最终状态 |
 |---|---|
@@ -175,7 +175,7 @@ userdata-start=51590464
 userdata-start-4k=6448808
 ```
 
-然后 `truncate -s 32G` + `mke2fs -t ext4 -L arch -d rootfs.tar.gz arch.img`。记录 ext4 UUID（后面算 `root-id` 用）：
+`make-rootfs.sh` 已经在 fakeroot 内完成 `truncate -s 32G`、`mke2fs -t ext4 -L arch -d rootfs.tar.gz arch.img`，并校验 `LABEL=arch`、`/etc/y900-arch-root` 与 userdata 起点；`rootfs.tar.gz` 是临时文件，不会留在当前目录。只需记录生成的 `/tmp/arch.img` 的 ext4 UUID（后面算 `root-id` 用）：
 
 ```bash
 blkid -p -o value -s UUID /tmp/arch.img
@@ -307,12 +307,21 @@ SigLevel = Optional TrustAll
 Server = file:///srv/y900-local-repo
 ```
 `[y900]` 是 `desktop-env-forks` 双架构桌面栈；`[y900-local]` 是本机/参考机上的私有 `y900-local-pkgs` 构建产物（由 Y900 自托管 runner 用 `repo-add` 写入 `/srv/y900-local-repo`，`y900-local-sync.path` 事件刷新）。没有该本地源的全新机器可先跳过 `[y900-local]`，按各仓库 `PKGBUILD` 构建或从各自 GitHub Release 安装；不要从临时目录找旧包。
-并参考 [PACMAN-REPO-Y900.md](PACMAN-REPO-Y900.md) 安装 `base-devel git` 与 `yay`（或直接 `pacman -U` 下载的包）。安装桌面栈：
+并参考 [PACMAN-REPO-Y900.md](PACMAN-REPO-Y900.md) 安装 `base-devel git` 与 `yay`（或直接 `pacman -U` 下载的包）：
 
 ```bash
-pacman -Sy
+sudo pacman -S --needed base-devel git
+git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin
+(cd /tmp/yay-bin && makepkg -sir --noconfirm)
+```
+
+安装桌面栈：
+
+```bash
+sudo pacman -Sy
 yay -S --needed niri-dux-touch dux-shell-touch dux-files-touch \
   dux-qt-runtime-git quickshell-git dux-plugin-zones dux-plugin-virtualkeyboard
+systemctl --user enable --now niri-rotate.service
 # 若当前 release/本地 AUR 含独立 dux-qml-common-touch 包可另行安装；
 # 旧 release 的 dux-qt-base-git 与 dux-qt-runtime-git 提供同一依赖
 
@@ -336,6 +345,19 @@ yay -S --needed fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
 # 1) 联想附加功能（键盘 RGB/灯环/手电筒/AON 注视）+ 电源策略
 git clone https://github.com/KIDult2226/dux-lenovo-extras /tmp/dux-lenovo-extras
 cd /tmp/dux-lenovo-extras && sudo ./install.sh --system && ./install.sh && cd -
+# 1b) 电源策略 helper（config.kdl 的 sidekey/cover 绑定与 porting-services 都依赖）
+POWER=/tmp/dux-lenovo-extras/power
+install -Dm755 "$POWER/tb522fu-power" ~/.local/libexec/tb522fu-power
+install -Dm755 "$POWER/tb522fu-media-key" ~/.local/libexec/tb522fu-media-key
+sudo install -Dm755 "$POWER/tb522fu_display.py" /usr/local/libexec/tb522fu_display.py
+ln -sf /usr/local/libexec/tb522fu_display.py ~/.local/libexec/tb522fu_display.py
+sudo install -Dm755 "$POWER/tb522fu-greeter-light" /usr/local/libexec/tb522fu-greeter-light
+sudo install -Dm644 "$POWER/niri_overrides.kdl" /etc/greetd/niri_overrides.kdl
+install -Dm644 "$POWER/tb522fu-lock-idle.service" ~/.config/systemd/user/tb522fu-lock-idle.service
+install -Dm644 "$POWER/tb522fu-blank.service" ~/.config/systemd/user/tb522fu-blank.service
+systemctl --user daemon-reload
+systemctl --user enable tb522fu-lock-idle.service
+# 若未使用本仓库的 configs/y900/niri/config.kdl，则把 power/niri-user-binds.kdl 合并到自己的 config.kdl
 
 # 2) 中转站（复合插件目录，直接复制）
 git clone https://github.com/KIDult2226/dux-transfer-shelf ~/.config/dms/plugins/transferShelf
@@ -368,36 +390,47 @@ niri validate
 cd ~/Y900/repos/y900-porting
 # root: 板型文件 + 系统服务/udev（AON 模块与服务在 2.10 安装后 enable）
 sudo install -Dm644 configs/y900/system/etc/tb522fu/board /etc/tb522fu/board
+sudo install -Dm644 configs/y900/system/etc/pacman.d/tb522fu.conf /etc/pacman.d/tb522fu.conf
+sudo install -Dm644 configs/y900/system/etc/y900-local-sync.conf /etc/y900-local-sync.conf
+sudo install -Dm644 configs/y900/system/etc/systemd/system/y900-local-sync.path /etc/systemd/system/
+sudo install -Dm644 configs/y900/system/etc/systemd/system/y900-local-sync.service /etc/systemd/system/
 sudo install -Dm644 configs/y900/system/etc/systemd/system/tb522fu-aon-cam.service /etc/systemd/system/
 sudo install -Dm644 configs/y900/system/etc/udev/rules.d/70-tb522fu-aon-cam.rules /etc/udev/rules.d/
 sudo install -Dm644 configs/y900/system/etc/udev/rules.d/70-tb522fu-dma-heap.rules /etc/udev/rules.d/
 sudo install -Dm644 configs/y900/system/etc/udev/rules.d/81-mojito-ssc-accel.rules /etc/udev/rules.d/
 sudo install -Dm644 configs/y900/system/etc/udev/rules.d/90-y900-charge.rules /etc/udev/rules.d/
 sudo systemctl daemon-reload && sudo udevadm control --reload && sudo udevadm trigger
-# user: DMS 等待 BlueZ（可选，CP284），以及 ambient/easyeffects 模板
+sudo systemctl enable --now y900-local-sync.path
+# user: DMS 等待 BlueZ（可选，CP284）、键盘重扫与 ambient/easyeffects 模板
 install -Dm755 configs/y900/system/usr/local/libexec/y900-wait-bluez ~/.local/libexec/y900-wait-bluez
 install -Dm644 configs/y900/system/etc/systemd/user/dms.service.d/90-y900-bluetooth-wait.conf \
   ~/.config/systemd/user/dms.service.d/90-y900-bluetooth-wait.conf
+install -Dm644 configs/y900/system/etc/systemd/user/tb522fu-keyboard-rescan.service \
+  ~/.config/systemd/user/tb522fu-keyboard-rescan.service
 systemctl --user daemon-reload
-# 移植辅助服务包（SD 自动挂载、键盘灯、侧键、y900-sound 等；按需启用 user units）
+# 移植辅助服务包（SD 自动挂载、键盘灯、侧键、y900-sound 等；按需启用 units）
 # 已配置 [y900-local] 时优先从本地源安装（当前 1.0.0-2）：
 sudo pacman -S --needed y900-porting-services
-# 仅在本地源不可用时按模板构建（版本以 y900-local-pkgs 的 packages/y900-porting-services 为准）：
-# (cd configs/y900/system/porting-services && \
-#   LC_ALL=C.UTF-8 LANG=C.UTF-8 CARCH=aarch64 makepkg -d -f --nocheck && \
-#   sudo pacman -U --noconfirm y900-porting-services-1.0.0-2-aarch64.pkg.tar.zst)
+# 仅本地源不可用时才按 configs/y900/system/porting-services 模板构建；正式配方以 y900-local-pkgs 为准
+sudo systemctl enable --now tb522fu-keyboard-light.service
 systemctl --user enable tb522fu-sd-mount.service tb522fu-sidekeys.service
+# y900-lid-accept.service 在物理验收后保持 disabled；y900-cinema.service 按需手动启用
 ./configs/y900/ambient/install.sh --enable
 # EasyEffects 见 configs/y900/easyeffects/README.md（替换耳机 MAC 后复制）
 ```
 
-如需在登录页使用 Dux greeter：安装 `greetd` 与 dms-greeter（`duxlabs-dev/dux-greeter`），并安装模板（`config.toml.example` 引用 `/etc/greetd/niri/config.kdl`，该文件及其 `dms.kdl` 在 `configs/y900/system/etc/greetd/niri/`）：
+如需使用 Dux greeter 登录页：安装 `greetd` 与 Dux greeter（`duxlabs-dev/dux-greeter`，或 `desktop-env-forks/aur/dux-greeter-git` 构建的包），创建 greeter 用户并启用 greetd（模板 `config.toml.example` 引用 `/etc/greetd/niri/config.kdl`，该文件及其 `dms.kdl` 在 `configs/y900/system/etc/greetd/niri/`）：
 
 ```bash
+sudo pacman -S --needed greetd
+sudo groupadd -f greeter
+sudo useradd --system --gid greeter --home-dir /var/lib/greeter --shell /usr/bin/nologin greeter 2>/dev/null || true
+sudo install -d -m755 -o greeter -g greeter /var/lib/greeter /var/cache/dms-greeter
 sudo install -Dm644 configs/y900/system/etc/greetd/config.toml.example /etc/greetd/config.toml
 sudo install -Dm644 configs/y900/system/etc/greetd/niri/config.kdl /etc/greetd/niri/config.kdl
 sudo install -Dm644 configs/y900/system/etc/greetd/niri/dms.kdl /etc/greetd/niri/dms.kdl
-sudo install -Dm644 ~/path/to/dux-lenovo-extras/power/niri_overrides.kdl /etc/greetd/niri_overrides.kdl
+sudo install -Dm644 /tmp/dux-lenovo-extras/power/niri_overrides.kdl /etc/greetd/niri_overrides.kdl
+sudo systemctl enable --now greetd.service
 ```
 
 没有 greeter 时也可以直接 tty 登录后运行 `niri-session`：
@@ -450,7 +483,7 @@ sudo systemctl daemon-reload && sudo udevadm control --reload && sudo udevadm tr
 sudo systemctl enable --now tb522fu-camera-loom10.service tb522fu-iris-loom10.service tb522fu-aon-cam.service
 ```
 
-`dux-lenovo-extras` 的 `install.sh --system` 已安装 AON daemon 与 user unit；在 Dux 设置页或命令行启用注视不息屏（1/2/3/5/10 秒延迟；与 `[y900-local]` 的 `y900-porting-services` 的 `tb522fu-gaze-awake` 为同一文件，安装后用 `pacman -Qo /usr/local/libexec/tb522fu-gaze-awake` 核对归属，避免版本漂移）：
+> **边界**：AON 注视依赖参考机私有的 SSC `tb522fu-hexagonrpcd` 与传感器配置（未随公开仓库分发）；仅按公开仓库/本教程无法保证 AON 验收通过。装好这些私有组件后，`dux-lenovo-extras` 的 `install.sh --system` 安装 AON daemon 与 user unit；在 Dux 设置页或命令行启用注视不息屏（1/2/3/5/10 秒延迟；与 `[y900-local]` 的 `y900-porting-services` 的 `tb522fu-gaze-awake` 为同一文件，安装后用 `pacman -Qo /usr/local/libexec/tb522fu-gaze-awake` 核对归属，避免版本漂移）：
 
 ```bash
 lenovo-extras-ctl status
@@ -502,7 +535,7 @@ Gaze 锁屏（可选）：Gaze/PAM 包（`gaze-y900`、`gaze-y900-camera-gui`）
 #### 2.9.4 应用（可选）
 
 - 浏览器：Thorium（包/源按当前 Arch ARM64 取得）。
-- 截图/OCR：`mark-shot` release `dux-v0.2.9-3`（aarch64/x86_64）。
+- 截图/OCR：优先 `[y900-local]` 的 `mark-shot-dux`（含 Y900 VAAPI/GIF/尺寸修复；`sudo pacman -S mark-shot-dux`）；上游 release `mark-shot` `dux-v0.2.9-3` 仅作 x86_64/兼容回退。
 - 视频：`PiliPlus` release `v2.2.1+5705-arm64`（纯 Wayland + IRIS 硬解）；`mpv-dux-y900` release（mpv 配置 + Dux OSD + 面板 LUT）。
 - 参考机本地包：SPlayer-Next 1.2.1 aarch64、WPS、Miyu 等不随仓库分发；WPS 崩溃修复见第 5 节。
 - 音频调音：EasyEffects 模板；STAX AutoEq 已在 `configs/y900/easyeffects/`。
@@ -611,8 +644,8 @@ y900-npu run --json 2>/dev/null | head     # 若已装 NPU helper
 ## 7. 链接汇总
 
 - 本 hub：<https://github.com/KIDult2226/y900-porting>
-- Y900 线：<docs/Y900.md> · Universal 线：<docs/UNIVERSAL.md> · 配置模板：<configs/y900/README.md>
-- 内核：<https://github.com/KIDult2226/linux>（`y900/loom10`）· 最近发布：<https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze>
+- Y900 线：[docs/Y900.md](Y900.md) · Universal 线：[docs/UNIVERSAL.md](UNIVERSAL.md) · 配置模板：[configs/y900/README.md](../configs/y900/README.md)
+- 内核：<https://github.com/KIDult2226/linux>（`y900/loom10`，当前 `d41ea3501`）· 最近发布：<https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze>
 - 桌面构建/仓库：<https://github.com/KIDult2226/desktop-env-forks> · 最新发布（pacman 源）：<https://github.com/KIDult2226/desktop-env-forks/releases/latest>
 - 桌面组件：<https://github.com/KIDult2226/niri>、<https://github.com/KIDult2226/DankMaterialShell>、<https://github.com/KIDult2226/dux-files>、<https://github.com/KIDult2226/dux-qml-common>、<https://github.com/KIDult2226/dux-qt-runtime>、<https://github.com/KIDult2226/dux-zones>、<https://github.com/KIDult2226/dux-virtualkeyboard>、<https://github.com/KIDult2226/dux-transfer-shelf>、<https://github.com/KIDult2226/dms-wifi-qr-scanner>、<https://github.com/KIDult2226/dux-lenovo-extras>、<https://github.com/KIDult2226/Network-Indicator>、<https://github.com/KIDult2226/quickshell>、<https://github.com/KIDult2226/smithay>
 - 应用：<https://github.com/KIDult2226/droidloom>、<https://github.com/KIDult2226/mark-shot>、<https://github.com/KIDult2226/PiliPlus>、<https://github.com/KIDult2226/media-kit>、<https://github.com/KIDult2226/mpv-dux-y900>

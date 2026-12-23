@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh Dux keyboard presence after a keyboard cover change
+After=dms.service
+Requisite=dms.service
+PartOf=dms.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/dms ipc call virtualKeyboard rescanKeyboards

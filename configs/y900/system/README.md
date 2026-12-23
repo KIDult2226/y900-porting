@@ -20,8 +20,14 @@
   需填原厂蓝牙地址并设为 `root:root 0600`（CP294）。
 - `etc/tb522fu-aon-gaze/settings.json.example`：注视不息屏释放延迟示例。
 - `etc/tb522fu/board`：内容 `lenovo-tb522fu`，服务/脚本的板型门禁文件，装到 `/etc/tb522fu/board`。
-- `etc/greetd/config.toml.example`：可选 Dux greeter 登录页示例（需 greetd + dms-greeter）；
-  不用 greeter 时可直接 tty 登录运行 `niri-session`。
+- `etc/greetd/config.toml.example`：可选 Dux greeter 登录页示例（需 greetd + dms-greeter，
+  并先创建 `greeter` 系统用户/组；不用 greeter 时可直接 tty 登录运行 `niri-session`）。
+- `etc/systemd/user/tb522fu-keyboard-rescan.service`：键盘保护盖开关切换时由 niri
+  `switch-events` 触发，调用 `dms ipc call virtualKeyboard rescanKeyboards`。
+- `etc/pacman.d/tb522fu.conf`：板端 `IgnorePkg` 保护清单，装到 `/etc/pacman.d/tb522fu.conf`
+  并在 `/etc/pacman.conf` 的 `[options]` 加入 `Include = /etc/pacman.d/tb522fu.conf`。
+- `etc/y900-local-sync.conf`、`etc/systemd/system/y900-local-sync.{path,service}`：
+  `[y900-local]` 事件驱动 sync DB 刷新（inotify 监听 `y900-local.db.tar.gz`，只刷新本地源）。
 - `wps-gpu/`：WPS Office Adreno Skia-EGL 强制开启脚本、pacman hook、回滚说明与
   参考实现；正式落地/更新走私有仓库 `KIDult2226/y900-local-pkgs` 的
   `packages/wps-office-cn`（pkgrel 2+ 内置 overlay，`build-local` 在 Y900 原生
@@ -37,5 +43,6 @@
   进程无需修改 homepage 辅助脚本 `tb522fu-media-key`/`tb522fu-power`。
 - `dux-handwriting/`：Zinnia 手写识别 D-Bus 服务源码和配方；默认空闲 120 秒退出并卸载模型，
   下次 D-Bus 调用自动重启。
-- `wps-office-cn/`：官方 WPS 365 ARM64 `.deb` 的本地 PKGBUILD 与自定义 MIME XML；
-  不随仓库分发 `.deb` 二进制。
+- `wps-office-cn/`：官方 WPS 365 ARM64 `.deb` 的历史参考副本（当前 `pkgrel=1`，**不是**最新配方）；
+  唯一正式配方在私有 `KIDult2226/y900-local-pkgs` 的 `packages/wps-office-cn`（`pkgrel=2+`
+  含 `wps-gpu` overlay，由 `[y900-local]` 构建发布）；不随仓库分发 `.deb` 二进制。

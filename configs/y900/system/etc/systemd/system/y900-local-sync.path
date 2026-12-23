@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch y900-local repository database
+
+[Path]
+PathModified=/srv/y900-local-repo/y900-local.db.tar.gz
+Unit=y900-local-sync.service
+
+[Install]
+WantedBy=multi-user.target
