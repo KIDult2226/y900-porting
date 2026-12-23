@@ -6,6 +6,12 @@
 - `etc/systemd/system/tb522fu-aon-cam.service`、`etc/udev/rules.d/70-tb522fu-aon-cam.rules`：
   原厂 AON 相机按需上电模块的服务与权限；模块本身由 [linux](https://github.com/KIDult2226/linux)
   `y900/aon-cam/` 构建。
+- `etc/udev/rules.d/70-tb522fu-dma-heap.rules`、`81-mojito-ssc-accel.rules`、
+  `90-y900-charge.rules`：非 root `/dev/dma_heap/system`、SSC 加速度/接近传感器标记与
+  IMU 安装矩阵、Type-C/充电器 systemd alias 生命周期；对应 libcamera/VAAPI、
+  iio-sensor-proxy 与 UPower/充电状态。
+- `etc/greetd/niri/config.kdl`、`etc/greetd/niri/dms.kdl`：Dux greeter 的 niri 配置，
+  被 `config.toml.example` 的 `-C /etc/greetd/niri/config.kdl` 引用。
 - `etc/systemd/user/tb522fu-gaze-awake.service`：注视不息屏 daemon 的 user unit；
   daemon/安装由 [dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras) 提供。
 - `etc/systemd/user/dms.service.d/90-y900-bluetooth-wait.conf` + `usr/local/libexec/y900-wait-bluez`：

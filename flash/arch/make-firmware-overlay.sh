@@ -36,10 +36,14 @@ for f in "$vendor"/firmware_mnt/image/adsp.* "$vendor"/firmware_mnt/image/adsp_d
     copy "$f" "usr/lib/firmware/qcom/sm8750/lenovo/tb522fu/$(basename "$f")"
 done
 
-# Bluetooth
-for f in brhbtfw20.tlv brhbtnv20.bin; do
-    copy "$vendor/bt_firmware/image/$f" "usr/lib/firmware/lenovo/tb522fu/$f"
-done
+# Bluetooth: btqca/hci_qca prefix the DTS firmware-name entries with "qca/",
+# so the main patch and NVM must live under qca/. WCN7861 also loads the
+# peripheral firmware/NVM and TME image from qca/ before the main firmware.
+copy "$vendor/bt_firmware/image/brhbtfw20.tlv" usr/lib/firmware/qca/brhbtfw20.tlv
+copy "$vendor/bt_firmware/image/brhbtnv20.bin" usr/lib/firmware/qca/lenovo/tb522fu/brhbtnv20.bin
+copy "$vendor/bt_firmware/image/brhperifw20.tlv" usr/lib/firmware/qca/brhperifw20.tlv
+copy "$vendor/bt_firmware/image/brhperinv20.bin" usr/lib/firmware/qca/brhperinv20.bin
+copy "$vendor/firmware_mnt/image/tmel_peach_20.elf" usr/lib/firmware/qca/tmel_peach_20.elf
 
 # Wi-Fi: the y900/loom10 ath12k peach hw2.0 entry uses .dir = "PEACH/hw2.0"
 # and .board_api1_only = true, so it loads board.bin (never board-2.bin)

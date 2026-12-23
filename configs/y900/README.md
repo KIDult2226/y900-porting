@@ -78,9 +78,14 @@ systemctl --user restart tb522fu-ambient.service
 |---|---|---|
 | `etc/systemd/system/tb522fu-aon-cam.service` | `/etc/systemd/system/` | 启动时 modprobe `camcc_sm8750 cambistmclkcc_sm8750 qcom_camss` 与 `tb522fu_aon_cam`；来自内核 `y900/aon-cam/` |
 | `etc/udev/rules.d/70-tb522fu-aon-cam.rules` | `/etc/udev/rules.d/` | `/dev/tb522fu-aon-cam` `root:video 0660` |
+| `etc/udev/rules.d/70-tb522fu-dma-heap.rules` | `/etc/udev/rules.d/` | `/dev/dma_heap/system` `root:render 0660`（libcamera/媒体编解码非 root 访问） |
+| `etc/udev/rules.d/81-mojito-ssc-accel.rules` | `/etc/udev/rules.d/` | 标记 fastrpc SSC 加速度/接近传感器及 IMU 安装矩阵（配合 iio-sensor-proxy） |
+| `etc/udev/rules.d/90-y900-charge.rules` | `/etc/udev/rules.d/` | Type-C partner 与 `qcom-battmgr-usb` 的 systemd alias/online 生命周期 |
 | `etc/systemd/user/tb522fu-gaze-awake.service` | `~/.config/systemd/user/`（或插件 `install.sh` 装到系统 user 目录） | 原厂 AON 注视不息屏 daemon；由 `dux-lenovo-extras` 提供 |
 | `etc/systemd/user/dms.service.d/90-y900-bluetooth-wait.conf` | `~/.config/systemd/user/dms.service.d/` | DMS 启动前等待 `org.bluez`（最多 30 s，超时仍继续） |
-| `usr/local/libexec/y900-wait-bluez` | `~/.local/libexec/`（chmod 755） | 上一项调用的等待脚本 |
+| `usr/local/libexec/y900-wait-bluez` | `~/.local/libexec/`（chmod 755；unit 的 `ExecStartPre=%h/.local/libexec/y900-wait-bluez`） | 上一项调用的等待脚本 |
+| `etc/greetd/config.toml.example` | `/etc/greetd/config.toml` | Dux greeter 的 greetd 配置示例 |
+| `etc/greetd/niri/config.kdl`、`etc/greetd/niri/dms.kdl` | `/etc/greetd/niri/` | 上面 `config.toml` 的 `-C /etc/greetd/niri/config.kdl` 实际引用的文件 |
 | `etc/modprobe.d/90-tb522fu-bluetooth.conf.example` | `/etc/modprobe.d/90-tb522fu-bluetooth.conf`（root:root 0600） | 填自己的原厂蓝牙地址；让 `hci_qca` 首次 setup 即编程地址 |
 | `etc/tb522fu-aon-gaze/settings.json.example` | `~/.config/tb522fu-aon-gaze/settings.json` | 注视释放延迟，默认 3.0 秒；Dux 插件设置页也会写这里 |
 | `wps-gpu/install.sh` | `/usr/local/share/wps-gpu-apply/`、`/etc/pacman.d/hooks/wps-gpu.hook` | 强制 WPS 使用 Skia EGL GPU；WPS 更新后 hook 自动重打；含回滚和 `WPS_NO_GPU=1` |
@@ -92,12 +97,19 @@ systemctl --user restart tb522fu-ambient.service
 # root
 install -Dm644 configs/y900/system/etc/systemd/system/tb522fu-aon-cam.service /etc/systemd/system/
 install -Dm644 configs/y900/system/etc/udev/rules.d/70-tb522fu-aon-cam.rules /etc/udev/rules.d/
-install -Dm755 configs/y900/system/usr/local/libexec/y900-wait-bluez /usr/local/libexec/
+install -Dm644 configs/y900/system/etc/udev/rules.d/70-tb522fu-dma-heap.rules /etc/udev/rules.d/
+install -Dm644 configs/y900/system/etc/udev/rules.d/81-mojito-ssc-accel.rules /etc/udev/rules.d/
+install -Dm644 configs/y900/system/etc/udev/rules.d/90-y900-charge.rules /etc/udev/rules.d/
 systemctl daemon-reload && udevadm control --reload && udevadm trigger
 # desktop user
+install -Dm755 configs/y900/system/usr/local/libexec/y900-wait-bluez ~/.local/libexec/y900-wait-bluez
 install -Dm644 configs/y900/system/etc/systemd/user/dms.service.d/90-y900-bluetooth-wait.conf \
   ~/.config/systemd/user/dms.service.d/90-y900-bluetooth-wait.conf
 systemctl --user daemon-reload
+# 可选：greetd + Dux greeter
+sudo install -Dm644 configs/y900/system/etc/greetd/config.toml.example /etc/greetd/config.toml
+sudo install -Dm644 configs/y900/system/etc/greetd/niri/config.kdl /etc/greetd/niri/config.kdl
+sudo install -Dm644 configs/y900/system/etc/greetd/niri/dms.kdl /etc/greetd/niri/dms.kdl
 ```
 
 AON 注视还需要内核 `y900/aon-cam` 构建出的 `tb522fu_aon_cam.ko`（见

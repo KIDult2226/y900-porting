@@ -1,0 +1,6 @@
+# Arch/Fedora 80-iio-sensor-proxy.rules only tags fastrpc with ssc-light/ssc-compass.
+# mojito SSC also exposes accelerometer and proximity. Vendor ICM4X6XA orient is
+# x=-y, y=+x, z=+z; the 180-degree Z rotation below is the top/bottom-correct form
+# verified on TB522FU. Rows are separated by ';', columns by ','.
+SUBSYSTEM=="misc", KERNEL=="fastrpc-adsp*", ENV{IIO_SENSOR_PROXY_TYPE}+="ssc-accel ssc-proximity", ENV{ACCEL_MOUNT_MATRIX}="0,1,0;-1,0,0;0,0,1"
+SUBSYSTEM=="misc", KERNEL=="fastrpc-sdsp*", ENV{IIO_SENSOR_PROXY_TYPE}+="ssc-accel ssc-proximity", ENV{ACCEL_MOUNT_MATRIX}="0,1,0;-1,0,0;0,0,1"

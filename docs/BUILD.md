@@ -45,9 +45,11 @@ Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kernel.sh
 # GitHub Actions workflow_dispatch 输入 root_id=<第一个字段的 64 位 hex>
 ```
 
-板端 PARTUUID 可在首次启动的串口 shell 读取：
-`sed -n 's/^PARTUUID=//p' /sys/class/block/sda16/uevent`。旧 release
-`y900-loom10-20261219-1023-gaze` 的 initramfs 没有 root 检查，不要求这一步。
+板端 PARTUUID 可在已启动 Linux 的平板读取：
+`sed -n 's/^PARTUUID=//p' /sys/class/block/sda16/uevent`；首次刷机要直接用最新内核时，
+先在主机从 2.1 的 `gpt-lun0/gpt.primary.bin` 解析 userdata 分区条目（见
+[REPRODUCE.md](REPRODUCE.md) 2.5），或先用旧 release `y900-loom10-20261219-1023-gaze`
+的 `boot_b` 启动一次再升级。旧 release 的 initramfs 没有 root 检查，不要求这一步。
 
 ## 2. 板端部署与回退
 

@@ -1,0 +1,2 @@
+# The non-secure system heap backs libcamera's software ISP and media codecs.
+SUBSYSTEM=="dma_heap", KERNEL=="system", GROUP="render", MODE="0660"

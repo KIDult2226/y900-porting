@@ -1,0 +1,40 @@
+input {
+    disable-power-key-handling
+    keyboard {
+        xkb
+        repeat-delay 250
+        repeat-rate 35
+    }
+    touchpad {
+        tap
+        accel-speed 0.0
+        natural-scroll
+        dwt
+        drag-lock
+    }
+    mouse {
+        accel-speed 0.0
+        accel-profile "adaptive"
+    }
+    trackpoint
+    touch {
+        map-to-output "DSI-1"
+    }
+}
+
+cursor {
+    xcursor-theme "Bibata-Modern-Classic"
+    xcursor-size 24
+}
+
+output "Unknown Unknown Unknown" {
+    mode "3840x2560@120.000"
+    scale 2.5
+    position x=0 y=0
+}
+
+debug {
+    honor-xdg-activation-with-invalid-serial
+    keep-laptop-panel-on-when-lid-is-closed
+}
+
