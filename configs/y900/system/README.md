@@ -32,8 +32,9 @@
   成功的 MIME/桌面关联检查，跳过每次组件启动的约 200 个 `gio/grep/awk` 子进程。
   需要 `wps-office-cn`、`bubblewrap`、`python`；本目录 `install.sh` 仅作应急修复。
 - `porting-services/`：上述 6 个 Y900 移植 Python 服务脚本与其 systemd 单元统一打包为
-  `y900-porting-services` 的源码/PKGBUILD；当前运行进程无需修改 homepage 辅助脚本
-  `tb522fu-media-key`/`tb522fu-power`。
+  `y900-porting-services` 的源码/PKGBUILD（当前 `[y900-local]` 1.0.0-2；优先
+  `sudo pacman -S y900-porting-services`，仅本地源不可用时按此目录构建）；当前运行
+  进程无需修改 homepage 辅助脚本 `tb522fu-media-key`/`tb522fu-power`。
 - `dux-handwriting/`：Zinnia 手写识别 D-Bus 服务源码和配方；默认空闲 120 秒退出并卸载模型，
   下次 D-Bus 调用自动重启。
 - `wps-office-cn/`：官方 WPS 365 ARM64 `.deb` 的本地 PKGBUILD 与自定义 MIME XML；

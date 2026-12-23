@@ -14,7 +14,7 @@
 - **[docs/HARDWARE-MATRIX.md](docs/HARDWARE-MATRIX.md)** — 45 项硬件 + 跨组件逐项实测状态、边界与未通过项。
 - **[docs/REPRODUCE.md](docs/REPRODUCE.md)** — 最短路径复现教程：从原厂 Android 2.5.10.076 刷入、建 rootfs/boot 镜像、更新内核到可日用系统。
 - **[configs/y900/](configs/y900/)** — 实机脱敏配置模板：niri、Dux/DMS、EasyEffects、自动亮度 daemon、systemd/udev/modprobe。
-- **[docs/DUX-LENOVO-EXTRAS.md](docs/DUX-LENOVO-EXTRAS.md)** · **[docs/DROIDLOOM-Y900.md](docs/DROIDLOOM-Y900.md)** · **[docs/ANDROID-HARDWARE-EVIDENCE.md](docs/ANDROID-HARDWARE-EVIDENCE.md)** · **[docs/BUILD.md](docs/BUILD.md)** · **[docs/PACMAN-REPO-Y900.md](docs/PACMAN-REPO-Y900.md)** · **[docs/PACKAGING-STANDARD.md](docs/PACKAGING-STANDARD.md)** · **[docs/RELEASES.md](docs/RELEASES.md)**
+- **[docs/DUX-LENOVO-EXTRAS.md](docs/DUX-LENOVO-EXTRAS.md)** · **[docs/DROIDLOOM-Y900.md](docs/DROIDLOOM-Y900.md)** · **[docs/ANDROID-HARDWARE-EVIDENCE.md](docs/ANDROID-HARDWARE-EVIDENCE.md)** · **[docs/BUILD.md](docs/BUILD.md)** · **[docs/PACMAN-REPO-Y900.md](docs/PACMAN-REPO-Y900.md)** · **[docs/PACKAGING-STANDARD.md](docs/PACKAGING-STANDARD.md)** · **[docs/PACKAGING-MATRIX.md](docs/PACKAGING-MATRIX.md)** · **[docs/RELEASES.md](docs/RELEASES.md)**
 - 仓库：[linux](https://github.com/KIDult2226/linux)（`y900/loom10`）、[dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras)、[droidloom](https://github.com/KIDult2226/droidloom)（Y900 部分）、[y900-porting](https://github.com/KIDult2226/y900-porting)（本仓库，含 `flash/arch/` 与 `audio/loom10-stock/`）、私有 `y900-local-pkgs`（所有新落地包与本地方案唯一来源）。
 
 ### 线 B · Universal 通用软件
@@ -38,17 +38,17 @@
 
 ![Y900 系统摘要 — Dux Shell 系统监视器（系统页）](assets/system-summary.png)
 
-## 当前状态（2026-12-22）
+## 当前状态（2026-12-24）
 
 | 项目 | 状态 |
 |---|---|
 | 启动 | 解锁 BL；原厂 `boot_a` 留 Android；`boot_b` 跑 Linux；整个 `userdata` 为 ext4 根卷（441 GiB） |
-| 内核 | `7.4.0-rc7-tb522fu-loom10`；[linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` head `4f35b394b`（AON 相机模块、root 检查 initramfs、GPUCC 提前加载、蓝牙单次初始化、EAS 容量权重）；CI 工作流 `loom10-build.yml` 构建最新分支；最近 release 仍为 [`y900-loom10-20261219-1023-gaze`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze) |
+| 内核 | `7.4.0-rc7-tb522fu-loom10`；[linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` 当前本地 head `d41ea3501`（含 USB DP/RTC/HIDRAW 提交；AON 相机模块、root 检查 initramfs、GPUCC 提前加载、蓝牙单次初始化、EAS 容量权重）；CI 工作流 `loom10-build.yml` 构建最新分支；最近 release 仍为 [`y900-loom10-20261219-1023-gaze`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze)；后端相机 `y900/rear-main-restore` 仍由活跃相机分支开发 |
 | NPU / 视频 | CDSP HTP 按需启用与撤权；IRIS H.264/HEVC/VP9/AV1 硬解；Gaze HWKM 驱动、AON 相机模块随内核构建 |
-| 桌面（线 B） | 栈清单 `desktop-env-forks` `main` `49f89aa`：niri `56eec22e`、Smithay `9d669a11`、Dux Shell `8a010c8b`、Dux Files `4fd25ca`、dux-qml-common `77f1316`、dux-qt-runtime `9de2683`、Zones `8c16a42`、虚拟键盘 `915693f`；发布包见 [`desktop-2026.12.19.3`](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.19.3)（构建早于最新 `main` 基线，可用手动 workflow 或源码构建最新） |
-| Y900 定制 | 联想附加功能（键盘 RGB、灯环、手电筒、原厂 AON 注视不息屏）、自动亮度、电源策略、配置模板；`dux-transfer-shelf` 已发布到 GitHub |
+| 桌面（线 B） | 栈清单 `desktop-env-forks` `main` `c03ab8e`（发布分支 `release/tablet-ux-20261223` `bc91c94`）：niri `04c58655`、Smithay `9d669a11`、Dux Shell `433abc6a`、Dux Files `4fd25ca`、dux-qml-common `bcbf973`、dux-qt-runtime `9de2683`、Zones `8c16a42`、虚拟键盘 `e09d36d3`；`[y900]` 消费 GitHub Release `releases/latest/download`，`build-all.yml` 手动触发 |
+| Y900 定制 | 联想附加功能（键盘 RGB、灯环、手电筒、原厂 AON 注视不息屏）、自动亮度、电源策略、配置模板；本地包与 PWA 类应用统一走私有 `[y900-local]` 源（见 [PACKAGING-MATRIX.md](docs/PACKAGING-MATRIX.md)） |
 | 音频 | 六路 AW88461 上限 1023 + Awinic 监测回退；内核 `y900/audio` + `audio/loom10-stock` 用户态；参考机运行 `y900-stockdax.service` landscape profile（私有输入构建），`y900-studio2` 保留回退；EasyEffects STAX AutoEq 预设模板 |
-| Android 应用 | [DroidLoom](https://github.com/KIDult2226/droidloom) `main` `dddf99d`（上游 release 67 基线）：平板身份、Activity Embedding、微信分栏、Monet、App Freezer、内存压力策略；UnifiedPush 由 phonewave-pushd 提供 |
+| Android 应用 | [DroidLoom](https://github.com/KIDult2226/droidloom) `main` `0b5a9d8`（上游 release 67 基线）：平板身份、Activity Embedding、微信分栏、Monet、App Freezer、内存压力策略；UnifiedPush 由 phonewave-pushd 提供 |
 | 锁屏 | Gaze 前摄刷脸（仅 Dux 锁屏，HWKM 封存），首次登录仍用密码；AON 眼动注视不息屏按需供电 |
 | 待办 / 边界 | TPM、USB Host/DP、无线充电、触觉等仍阻塞或待验；内核模块每次更新需与 release 同步构建；私有固件/Dolby/IR/Gaze 包不随仓库分发 |
 
@@ -65,7 +65,9 @@
 │   ├── REPOS.md              两条线的子仓库与修改索引
 │   ├── RELEASES.md           当前发布清单
 │   ├── BUILD.md              内核、桌面栈构建与更新
-│   ├── PACMAN-REPO-Y900.md   [y900] pacman 源使用
+│   ├── PACMAN-REPO-Y900.md   [y900] / [y900-local] pacman 源使用与自动更新
+│   ├── PACKAGING-STANDARD.md 新落地打包标准
+│   ├── PACKAGING-MATRIX.md   各仓库/应用到包与更新路径矩阵
 │   ├── DROIDLOOM-Y900.md     DroidLoom Y900 修改汇总
 │   ├── DUX-LENOVO-EXTRAS.md  联想附加功能插件
 │   └── ANDROID-HARDWARE-EVIDENCE.md  原厂硬件证据
@@ -86,7 +88,9 @@
 - [全部子仓库与修改索引](docs/REPOS.md)
 - [当前发布清单](docs/RELEASES.md)
 - [构建、内核更新与发布流程](docs/BUILD.md)
-- [Y900 免板端构建更新渠道](docs/PACMAN-REPO-Y900.md)
+- [Y900 pacman 源与自动更新渠道](docs/PACMAN-REPO-Y900.md)
+- [Y900 打包标准](docs/PACKAGING-STANDARD.md)
+- [打包矩阵与更新路径](docs/PACKAGING-MATRIX.md)
 - [DroidLoom Y900 修改汇总](docs/DROIDLOOM-Y900.md)
 - [联想附加功能插件](docs/DUX-LENOVO-EXTRAS.md)
 - [Android 原厂硬件证据](docs/ANDROID-HARDWARE-EVIDENCE.md)

@@ -1,7 +1,7 @@
 # DroidLoom Y900 / TB522FU 修改汇总
 
 Fork: [`KIDult2226/droidloom`](https://github.com/KIDult2226/droidloom)（fork 自 `denialwm/droidloom`，
-当前 `main` `dddf99d`，基于上游 release 67 `7fc42b5`；上游已有更新的 0.1.0-68/69 预览包，Y900 的
+当前 `main` `0b5a9d8`，基于上游 release 67 `7fc42b5`；上游已有更新的 0.1.0-68/69 预览包，Y900 的
 `contrib/y900` 运行时配套按 67 基线验证）。
 
 ## 源码修改（已提交到 fork）
@@ -17,6 +17,7 @@ Fork: [`KIDult2226/droidloom`](https://github.com/KIDult2226/droidloom)（fork �
 | `ee5bcc5` | `contrib/y900/` | 运行时配套：校验哈希 wrapper（`tb522fu-droidloomd`/`tb522fu-droidloom-window`）、Monet bridge、idle-stop、systemd drop-in、font config、网络 route/tun、audit/acceptance 工具及说明。 |
 | `9678fad` | `contrib/y900/` | 持久 THP madvise 服务与 host 侧 PSI memory-pressure 策略脚本/unit。 |
 | `dddf99d` | `graphics/droidloom-wayland/` | presenter 上报 host HDR/颜色能力；标题栏图标 R/B 修复（CP295）。 |
+| `0b5a9d8` | `contrib/y900/monet/` | 扩展 Monet overlay 调色板与圆形启动器图标（CP 最新）。 |
 
 主目录文档见 fork 的 `contrib/y900/README.md`；平行视界/分栏触摸补丁细节见 `contrib/y900/wechat-split/README.md`。
 

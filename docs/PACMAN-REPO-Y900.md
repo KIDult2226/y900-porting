@@ -1,56 +1,87 @@
-# Y900 免板端构建更新渠道（GitHub Release pacman repo）
+# Y900 pacman 分发与自动更新渠道
 
-> **2026-12-23 起的新落地标准**：所有 Y900 新应用落地、本地打包、ARM64 repack、源码/fork 包与后续更新统一走私有仓库 `KIDult2226/y900-local-pkgs`，流程见 [PACKAGING-STANDARD.md](PACKAGING-STANDARD.md)。本页的 `[y900]` 仅保留为 `desktop-env-forks` 双架构桌面栈的既有发布源；新本地包进入 `[y900-local]`。
+[返回 Hub](../README.md) · [打包标准](PACKAGING-STANDARD.md) · [打包矩阵](PACKAGING-MATRIX.md)
 
-目标：编译只在 GitHub Actions / 主机完成；平板只 `yay`/`pacman` 同步并安装预编译 `.pkg.tar.zst`。
+Y900 的软件通过两个 pacman 源分发，职责不重复：
 
-## 自动流水线
+| 源 | 仓库 / 构建 | 内容 | 前端 |
+|---|---|---|---|
+| `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) 官方双架构 GitHub Release | niri、Dux Shell/Files/qml-common/qt-runtime、Quickshell、Zones、虚拟键盘、qcom-va-driver、dux-greeter | `Server = .../releases/latest/download`，`y900.db` 索引 |
+| `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs) 在 Y900 自托管 ARM64 runner 原生构建 | 新应用落地、本地 repack、源码/fork 包、硬件 overlay、系统 helper | `Server = file:///srv/y900-local-repo`，`y900-local.db.tar.gz` |
 
-仓库：`KIDult2226/desktop-env-forks`（`main` `49f89aa`）
-
-1. `build-all.yml`（手动 `workflow_dispatch`）接受 `stack`、`arch`、`project`、`release_tag`：
-   - `arch=both`/`arm64` 时构建 x86_64/aarch64 包；
-   - 传非空 `release_tag` 时在 Actions 内用 Arch 容器 `repo-add` 生成 `y900.db`，创建/更新 GitHub Release 并上传所有包、`stack.json`、`SHA256SUMS`、`y900.db`；
-   - 例（仅在自己 fork / 有权限时手动触发，不要日常触发）：
-     ```bash
-     gh workflow run build-all.yml -R KIDult2226/desktop-env-forks \
-       -f stack=desktop -f arch=both -f project=all \
-       -f release_tag=desktop-2026.12.22.1
-     ```
-2. `publish-pacman-repo.yml` 可在不重编译的情况下重建已有 Release 的 `y900.db`（手动 `workflow_dispatch -f tag=...`，或 `release: published` 自动触发）。
-3. 已发布 `desktop-2026.12.19.3` 附 `y900.db`；当前 `main` pin（`49f89aa`）已更新到 Dux `8a010c8b` 等，需最新包时按上面手动构建。
-
-## Y900 板端配置
-
-`/etc/pacman.conf`（在 `[core]` 前）：
+## 板端 `/etc/pacman.conf`
 
 ```ini
 [y900]
 SigLevel = Optional TrustAll
 Server = https://github.com/KIDult2226/desktop-env-forks/releases/latest/download
+
+[y900-local]
+SigLevel = Optional TrustAll
+Server = file:///srv/y900-local-repo
 ```
 
-更新/查询：
+> `/etc/pacman.d/tb522fu.conf` 的 `IgnorePkg` 用于保护定制内核、Mesa/PPD、greeter ABI、vendor IME、DroidLoom 与私有 ISP/VA 驱动；显式安装时按提示确认即可。不要为了更新而随意删掉这些保护。
+
+## 安装与更新
 
 ```bash
-pacman -Sy
-yay -Ss niri-dux-touch  # 查看仓库版本（当前 release 为 26.04.r3249.g862eabef-1）
-yay -Si niri-dux-touch
-```
+# 同步两个源的数据库（只刷新元数据）
+sudo pacman -Sy
 
-安装/升级预编译包（优先用当前栈包名；旧 release 的 `dux-qt-base-git` 与 `dux-qt-runtime-git` 提供同一依赖）：
-
-```bash
-yay -S niri-dux-touch dux-shell-touch dux-files-touch \
+# 桌面栈（[y900]）
+sudo pacman -S --needed niri-dux-touch dux-shell-touch dux-files-touch \
   dux-qt-runtime-git quickshell-git dux-plugin-zones dux-plugin-virtualkeyboard
-# 若当前仓库包含独立 qml-common 包：
-# yay -S dux-qml-common-touch
+
+# 本地包示例（[y900-local]，按需）
+sudo pacman -S --needed kitty niri-screenshare wemeet-bin gnome-clocks \
+  dux-gallery dux-camera mark-shot-dux dux-plugin-transfer-shelf \
+  dux-handwriting dux-imefocus y900-porting-services \
+  cmb-firmbank denial-wine denial-fex-wine wps-office-cn todesk-bin
+
+# 查询/更新
+pacman -Sl y900
+pacman -Sl y900-local
+pacman -Qu                    # 待更新（含 y900 / y900-local）
+yay -Syu                      # 或 CachyOS Package Installer → Updates → Update all
 ```
 
-说明：
+`yay -Sy` 只同步数据库；真正升级用 `yay -Syu`/`pacman -Syu` 或 GUI 的 **Update all**。按照标准，维护者/代理不替用户自动执行升级，只准备好 pending 更新。
 
-- `yay -Sy` 只同步数据库；真正安装用 `yay -S <包名>`（或 `pacman -S`；`yay -Syu` 更新全系统）。
-- 板端 `/etc/pacman.d/tb522fu.conf` 的 `IgnorePkg` 如保留，用于保护定制桌面栈不被官方源覆盖；显式 `yay -S <包名>` 出现 IgnorePkg 提示按确认即可。
-- 当前发布未签名：`SigLevel = Optional TrustAll`；要改 `Required` 需要签名密钥与 `.db.sig`/包签名。
-- 本地 AUR 风格配方在 `desktop-env-forks/aur/`（`niri-dux-desktop-bin` 只下载并解包预编译 release；`yay -Bi .` 不编译源码）；日常更新直接用 `[y900]` 仓库即可。
-- release `desktop-2026.12.19.3` 的包基于较早 main；当前 `stacks/desktop.json` pin 见 [UNIVERSAL.md](UNIVERSAL.md) 与 [BUILD.md](BUILD.md)。
+## 自动更新流水线（`[y900-local]`）
+
+仓库：`KIDult2226/y900-local-pkgs`，workflow `.github/workflows/build-local.yml`（Y900 自托管 runner）。
+
+- **手动**：Actions → `build-local` → `package=<name>` 或 `auto`，可选 `rebuild=true`/`allow_manual=true`。
+- **定时**：每日 `17 3 * * *` UTC 运行 `package=auto`。
+- **步骤**：
+  1. `scripts/update_upstream.py` 刷新 AUR/官方 deb（WPS/ToDesk）以及 `inventory.json` 中带 `update.type=github-release` / `github-tag-archive` 的 GitHub release/tag 配方（如 `kitty`、`niri-screenshare`）；网络失败保留旧配方。
+  2. 若配方/inventory 变化，机器人提交回 `main`（仅 `packages/` 与 `inventory.json`）。
+  3. `scripts/build_local.py` 在 Y900 原生 `makepkg` 构建版本有变化的包（静态 `pkgver/pkgrel` 精确匹配已发布文件；动态 `pkgver()` 的 git 配方每次重建），`repo-add --remove` 写入 `/srv/y900-local-repo`。
+  4. 板端 `y900-local-sync.path` 用 inotify 监听 `y900-local.db.tar.gz`，变化即执行 `y900-local-sync.service`（`pacman --config /etc/y900-local-sync.conf -Sy --noconfirm`），只刷新 `[y900-local]`，不是轮询。
+- **失败保护**：更新/构建失败时旧包仍在 `/srv/y900-local-repo`；不要手工替换 `/var/lib/pacman/sync`。
+
+```bash
+# 触发一次指定包重构（用户明确要求后才 dispatch）
+gh workflow run build-local.yml -R KIDult2226/y900-local-pkgs \
+  -f package=kitty -f rebuild=true
+
+# 板端核查
+systemctl is-active y900-local-sync.path
+journalctl -u y900-local-sync.service -n 20 --no-pager -o cat
+pacman -Sl y900-local
+pacman -Qu
+```
+
+## 桌面栈 `[y900]` 发布（`desktop-env-forks`）
+
+`stacks/desktop.json` 是 pin 源（当前 `main` `c03ab8e`，发布分支 `release/tablet-ux-20261223` `bc91c94`）。`build-all.yml` 为手动 `workflow_dispatch`，接受 `stack`/`arch`/`project`/`release_tag`；传非空 `release_tag` 时在 Actions 内 `repo-add` 生成 `y900.db` 并上传 GitHub Release（包、`stack.json`、`SHA256SUMS`、`y900.db`）。`publish-pacman-repo.yml` 可为已有 release 重建 `y900.db`。
+
+板端 `[y900]` 通过 `releases/latest/download` 直接消费最新 release；板端当前可见 `niri-dux-touch 26.04.r3181.g04c58655`、`dux-shell-touch 2.2.0.r6395.g433abc6a`、`dux-plugin-virtualkeyboard y900.20261218.r9.ge09d36d3` 等。更新 pin 后需要维护者手动 dispatch/本地构建并上传 release，不因普通 push 触发公开 fork CI。
+
+## AUR / 外部边界
+
+- 本地 AUR-ready 配方在 [`desktop-env-forks/aur/`](https://github.com/KIDult2226/desktop-env-forks/tree/main/aur)；尚未推送到 AUR。
+- 仅当 AUR PKGBUILD 明确支持 aarch64 时直接 `yay`；x86_64-only AUR 配方（如 WPS 主包）必须改配方/repack 并登记到 `y900-local-pkgs`。
+- release 包未签名（`SigLevel = Optional TrustAll`），必要时先校验 release 的 `SHA256SUMS`；后续可接签名密钥。
+- `inventory.json` 的完整类别、缓存源/手工包和映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。

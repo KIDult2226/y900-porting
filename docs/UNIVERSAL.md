@@ -7,29 +7,29 @@ Dux Files / 共享 QML / 运行时、Dux 插件、quickshell、应用与打包�
 为 `main`（`desktop-env-forks/stacks/desktop.json` 是当前 pin 源）。任何满足依赖的
 Wayland 机器都可以从 release 装包或从源码编译，不需要 Y900 的内核、固件或设备树。
 
-## 仓库与改动（2026-12-22 基线）
+## 仓库与改动（2026-12-24 基线）
 
 | 仓库 | 分支 / 提交 | 通用改动 | 装到其它机器 |
 |---|---|---|---|
-| [niri](https://github.com/KIDult2226/niri) | `main` `56eec22e` | 触摸手势与触点归属、手势取消、OpenMorph/Genie 启动/关闭、原生最小化、整屏旋转与锁屏旋转动画、HDR 状态同步、10-bit SDR、text-input-v3 重触、触摸 DnD、`touch-resize-handles` 角抓柄、`scroll-column-left/right`、DSI handoff（仅 `lenovo,y900` 节点生效） | 依赖 [Smithay fork](https://github.com/KIDult2226/smithay)；直接 `cargo build --release`，或装 `niri-dux-touch` 包；非 Y900 可忽略 Y900 输出/手势配置 |
+| [niri](https://github.com/KIDult2226/niri) | `main` `04c58655` | 触摸手势与触点归属、手势取消、OpenMorph/Genie 启动/关闭、原生最小化、整屏旋转与锁屏旋转动画、HDR 状态同步、10-bit SDR、text-input-v3 重触、触摸 DnD、`touch-resize-handles` 角抓柄、`scroll-column-left/right`、DSI handoff（仅 `lenovo,y900` 节点生效） | 依赖 [Smithay fork](https://github.com/KIDult2226/smithay)；直接 `cargo build --release`，或装 `niri-dux-touch` 包；非 Y900 可忽略 Y900 输出/手势配置 |
 | [smithay](https://github.com/KIDult2226/smithay) | `main` `9d669a11` | 嵌套输出触控坐标归一化、截图旧帧防护、HDR 状态、text-input 几何/光标、`libdisplay-info 0.4` 支持 | 作为 niri 的依赖 pin，无独立可执行包 |
-| [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) | `main` `8a010c8b` | Dock/托盘触控、启动动画、手势设置、锁屏（含 Gaze 可选 lane、竖屏时钟）、ICC/色温与逐输出 3D LUT、网络弹层、Fcitx5 候选、拼音排序、插件 capability 路由（`PluginService.invokeCapability`）、Wi-Fi QR 扫描 | `dux-shell-touch` 包或源码构建；DMS 插件宿主本身 |
+| [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) | `main` `433abc6a` | Dock/托盘触控、启动动画、手势设置、锁屏（含 Gaze 可选 lane、竖屏时钟）、ICC/色温与逐输出 3D LUT、网络弹层、Fcitx5 候选、拼音排序、插件 capability 路由（`PluginService.invokeCapability`）、Wi-Fi QR 扫描 | `dux-shell-touch` 包或源码构建；DMS 插件宿主本身 |
 | [dux-files](https://github.com/KIDult2226/dux-files) | `main` `4fd25ca` | 触摸/鼠标统一选择与滚动、无长按菜单、双指手势菜单、触摸选择栏、中文 689/689、QML CI、中转站拖拽/ghost | `dux-files-touch` 包或 `PKGBUILD.in` 构建 |
-| [dux-qml-common](https://github.com/KIDult2226/dux-qml-common) | `main` `77f1316` | 共享 QML 文件浏览器统一触摸/鼠标/键盘选择、StateLayer 拖拽、Flickable 接管、中文补全 | `dux-qml-common-touch` 包 / 子模块 pin |
+| [dux-qml-common](https://github.com/KIDult2226/dux-qml-common) | `main` `bcbf973` | 共享 QML 文件浏览器统一触摸/鼠标/键盘选择、StateLayer 拖拽、Flickable 接管、中文补全 | `dux-qml-common-touch` 包 / 子模块 pin |
 | [dux-qt-runtime](https://github.com/KIDult2226/dux-qt-runtime) | `main` `9de2683` | Dux 应用内嵌 Qt/Quickshell 运行时（`libdux-qt-runtime`），图标主题索引修复 | `dux-qt-runtime-git` 包 |
 | [dux-zones](https://github.com/KIDult2226/dux-zones) | `main` `8c16a42` | niri 比例窗口分区、跨输出拖动预览、取消清理、指向门控、Dux 插件 | 复制到 `~/.config/dms/plugins/duxZones` 或装 `dux-plugin-zones` |
-| [dux-virtualkeyboard](https://github.com/KIDult2226/dux-virtualkeyboard) | `main` `915693f` | 停靠/悬浮键盘、分离数字行、拖拽缩放、5 页符号、Fcitx5 候选/翻页、WeTypeX Shift、实体键盘检测与被动保护盖识别、niri text-input 几何/trusted input | 装 `dux-plugin-virtualkeyboard` 或复制插件目录 |
-| [dux-transfer-shelf](https://github.com/KIDult2226/dux-transfer-shelf) | `main` `1b6a140` | DMS 剪贴板浮动侧栏（中转站）：浏览/置顶/搜索、拖出/接收 MIME、贴边 peek/把手、弹层/瓦片 | `git clone` 到 `~/.config/dms/plugins/transferShelf`，启用插件 |
-| [dms-wifi-qr-scanner](https://github.com/KIDult2226/dms-wifi-qr-scanner) | `main` `2c5fa56` | DMS 网络面板二维码扫描插件：共享内存 GPU 预览、Go 解码、Braun/通用相机回退 | 复制到 `~/.config/dms/plugins/wifiQRScanner`（需 DMS capability patch） |
+| [dux-virtualkeyboard](https://github.com/KIDult2226/dux-virtualkeyboard) | `main` `e09d36d` | 停靠/悬浮键盘、分离数字行、拖拽缩放、5 页符号、Fcitx5 候选/翻页、WeTypeX Shift、实体键盘检测与被动保护盖识别、niri text-input 几何/trusted input | 装 `dux-plugin-virtualkeyboard` 或复制插件目录 |
+| [dux-transfer-shelf](https://github.com/KIDult2226/dux-transfer-shelf) | `main` `dc5c344` | DMS 剪贴板浮动侧栏（中转站）：浏览/置顶/搜索、拖出/接收 MIME、贴边 peek/把手、弹层/瓦片 | `git clone` 到 `~/.config/dms/plugins/transferShelf`，启用插件 |
+| [dms-wifi-qr-scanner](https://github.com/KIDult2226/dms-wifi-qr-scanner) | `main` `ef8c4b4` | DMS 网络面板二维码扫描插件：共享内存 GPU 预览、Go 解码、Braun/通用相机回退 | 复制到 `~/.config/dms/plugins/wifiQRScanner`（需 DMS capability patch） |
 | [Network-Indicator](https://github.com/KIDult2226/Network-Indicator) | `main` | 进程网速卡片、排序按钮、1.2s 轮询、汉化、宽度模式 | 复制到 DMS plugins 或装对应插件包 |
 | [quickshell](https://github.com/KIDult2226/quickshell) | `main` `0e8b6515` | 旧 ClavisShell 1.x 的 DMS 窗口预览异步缩放/纹理缓存（已合并 `dms-preview-local`） | 当前 Dux 2.x 栈使用上游 `quickshell-mirror/quickshell` `9b0f339b`，**不要**用本旧 fork 构建 |
 | [mark-shot](https://github.com/KIDult2226/mark-shot) | `main` `3c553356` | Wayland 全触摸截图/钉图/OCR、快速拖拽、原生窗口/钉图、matugen/自定义主题；NPU OCR 分支为 Y900 可选 | release `dux-v0.2.9-3`（aarch64/x86_64）或源码构建 |
 | [PiliPlus](https://github.com/KIDult2226/PiliPlus) | `main` `71bf9cbf` | Linux ARM64 构建、纯 Wayland 默认、媒体硬解、触摸亮度/音量、UI/CSD 修复（已合并 `linux-arm64`） | release `v2.2.1+5705-arm64`；x86_64 用上游 |
 | [media-kit](https://github.com/KIDult2226/media-kit) | `main` `9703a21`（上游 + 文档）· `linux-egl-fix` `ef118a1` | 上游 main Linux 修复（#1275/#1288/#1290/#1292、`efd7256`）已合入/对齐到 PiliPlus `native` 基线的隔离 EGL direct-context 渲染分支 | 库补丁；PiliPlus ARM64 构建 pin `linux-egl-fix` |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900) | `main` `893aa56e` | Dux/Material 3 风格 OSD、触屏手势、歌词/音轨/字幕菜单；面板 LUT 为 Y900 可选 | release `y900-20261218` |
-| [DroidLoom](https://github.com/KIDult2226/droidloom) | `main` `dddf99d` | 通用部分：cell `/dev/hw_random`、CSD 返回键/标题栏 hit-box、触摸路由隔离、10-bit 窗口格式、colour dataspace 测试、host HDR/color capability 上报 | 按上游 `denialwm/droidloom` 安装；Y900 product/identity 在 `contrib/y900` 与 supervisor 的条件分支 |
-| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | `main` `49f89aa` | 桌面栈 manifest、双架构 PKGBUILD 模板、GitHub Actions 构建、`y900.db` pacman 源、AUR 配方 | `aur/*` 配方或直接取 release 包；`stacks/desktop.json` 为 pin 源 |
-| [linux](https://github.com/KIDult2226/linux) | `y900/loom10` `4f35b394b` | 可 cherry-pick 的通用修复：Linux 7.4、Rust binder PID-ns freezer、ZRAM/UCLAMP/MGLRU/PROC_CHILDREN、EAS 容量权重思路 | 从对应 commit 取补丁；Y900 DT/驱动在 `y900/` 与 TB522FU commit |
+| [DroidLoom](https://github.com/KIDult2226/droidloom) | `main` `0b5a9d8` | 通用部分：cell `/dev/hw_random`、CSD 返回键/标题栏 hit-box、触摸路由隔离、10-bit 窗口格式、colour dataspace 测试、host HDR/color capability 上报 | 按上游 `denialwm/droidloom` 安装；Y900 product/identity 在 `contrib/y900` 与 supervisor 的条件分支 |
+| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | `main` `c03ab8e` | 桌面栈 manifest、双架构 PKGBUILD 模板、GitHub Actions 构建、`y900.db` pacman 源、AUR 配方 | `aur/*` 配方或直接取 release 包；`stacks/desktop.json` 为 pin 源 |
+| [linux](https://github.com/KIDult2226/linux) | `y900/loom10` `d41ea3501` | 可 cherry-pick 的通用修复：Linux 7.4、Rust binder PID-ns freezer、ZRAM/UCLAMP/MGLRU/PROC_CHILDREN、EAS 容量权重思路 | 从对应 commit 取补丁；Y900 DT/驱动在 `y900/` 与 TB522FU commit |
 
 完整改动摘要与历史分支见 [REPOS.md](REPOS.md)；每个仓库 README 顶部也分列
 **通用（Universal）** 与 **Y900 / 8E 专用** 两部分。
@@ -50,9 +50,7 @@ sudo pacman -U niri-dux-touch-*.pkg.tar.zst dux-shell-touch-*.pkg.tar.zst \
   dux-plugin-zones-*.pkg.tar.zst dux-plugin-virtualkeyboard-*.pkg.tar.zst
 ```
 
-当前 `main`（`49f89aa`）比 release `desktop-2026.12.19.3` 新：可用
-`desktop-env-forks` 的手动 `workflow_dispatch`（`build-all.yml`，需自己 fork/有权限）
-或本地按 `packages/*/PKGBUILD.in` 构建；AUR-style 配方在 `aur/`。
+`[y900]` 的 `releases/latest/download` 已随 `release-20261223` 更新（niri `04c58655`、Dux `433abc6a`、虚拟键盘 `e09d36d3` 等）；旧 `desktop-2026.12.19.3` 只作留档。需要改 pin 时用 `desktop-env-forks` 的手动 `workflow_dispatch`（`build-all.yml`，需自己 fork/有权限）或本地按 `packages/*/PKGBUILD.in` 构建；AUR-style 配方在 `aur/`。
 
 ### 2. 其它发行版 / 从源码
 
@@ -60,10 +58,10 @@ sudo pacman -U niri-dux-touch-*.pkg.tar.zst dux-shell-touch-*.pkg.tar.zst \
 `libdisplay-info`、Meson/Ninja（Quickshell）、Fcitx5（虚拟键盘候选/中文）。推荐顺序：
 
 1. 编译/安装 [smithay](https://github.com/KIDult2226/smithay) `main` `9d669a11`；
-2. 用该 Smithay pin 编译 [niri](https://github.com/KIDult2226/niri) `main` `56eec22e`；
+2. 用该 Smithay pin 编译 [niri](https://github.com/KIDult2226/niri) `main` `04c58655`；
 3. 构建 [dux-qt-runtime](https://github.com/KIDult2226/dux-qt-runtime) `9de2683` 与上游
    [quickshell](https://github.com/quickshell-mirror/quickshell) `9b0f339b`；
-4. 构建 [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) `8a010c8b`
+4. 构建 [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) `433abc6a`
    （Dux Shell）；准备 [dux-qml-common](https://github.com/KIDult2226/dux-qml-common)
    与 [dux-files](https://github.com/KIDult2226/dux-files) 的 submodule pin；
 5. 安装 Dux 插件：`dux-zones`、`dux-virtualkeyboard`、`dux-transfer-shelf`

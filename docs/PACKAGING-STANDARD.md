@@ -1,13 +1,33 @@
-# Y900 新落地打包标准（2026-12-23 起强制）
+# Y900 打包标准（2026-12-24 起持续适用）
 
-适用于 Y900 / TB522FU 所有新的应用落地、本地打包、ARM64 `.deb`/AUR repack、源码/fork 包、硬件 overlay 与后续更新。详细操作手册在私有仓库 `KIDult2226/y900-local-pkgs` 的 `STANDARD.md` 及 managed skill `y900-local-pkgs-standard`。
+适用于 Y900 / TB522FU 所有新的应用落地、本地打包、ARM64 `.deb`/AUR repack、源码/fork 包、硬件 overlay 与后续更新。详细操作手册在私有仓库 `KIDult2226/y900-local-pkgs` 的 `STANDARD.md` 及 managed skill `y900-local-pkgs-standard`；每个仓库/应用到包的映射与更新路径见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。
 
 ## 边界
 
 - 私有配方/构建仓库：`KIDult2226/y900-local-pkgs`（`main`）；清单 `inventory.json`；配方 `packages/<pkg>/`；脚本 `scripts/`；workflow `.github/workflows/build-local.yml`。
-- 板端发布源：`/srv/y900-local-repo`，`[y900-local]`，数据库 `y900-local.db.tar.gz`。
+- 板端发布源：`/srv/y900-local-repo`，`[y900-local]`，数据库 `y900-local.db.tar.gz`；桌面栈 `[y900]` 继续由 `desktop-env-forks` 双架构 release 提供。
 - `KIDult2226/desktop-env-forks` 的 `[y900]` 继续只作为双架构桌面栈的既有发布源，不重复搬移；新落地包仍登记到私有仓库。
 - x86_64-only AUR 配方不得直接作为 Y900 aarch64 更新配方；必须改配方/repack 后进私有仓库。
+
+## 自动更新约定
+
+- AUR/官方 `.deb` repack 走 `scripts/update_upstream.py` 的既有逻辑。
+- 指向 GitHub release 资产的配方，在 `inventory.json` 条目加：
+  ```json
+  "update": {
+    "type": "github-release",
+    "repo": "KIDult2226/<repo>",
+    "tag_regex": "^y900-.*",
+    "asset_regex": "^<asset>-.*\\.tar\\.xz$",
+    "pkgver_group": 1,
+    "tag_var": "_release_tag",
+    "asset_var": "_release_asset"
+  }
+  ```
+  并在 PKGBUILD 用 `_release_tag`/`_release_asset` 构造 release URL；更新器下载到 `~/.cache/y900-daily/apps/<pkg>/`、算 SHA-256、更新 PKGBUILD/`inventory.json`。当前模板：`kitty`。
+- 跟随 GitHub tag 源码包的配方用 `"type": "github-tag-archive"`（模板：`niri-screenshare`）。
+- 缓存源/私有硬件包（`local_sources`、`build: manual`）不能伪装自动更新；按各 `BUILD.md` 刷新缓存、版本和 hash 后手工/带 `allow_manual` 构建。
+- 网络操作必须带超时/有限重试；网络失败保留旧配方和旧包；更新器失败不能让 workflow 发布半更新。
 
 ## 标准流程
 

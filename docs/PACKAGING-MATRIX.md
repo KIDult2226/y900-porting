@@ -1,0 +1,106 @@
+# Y900 / Universal 打包矩阵与更新路径
+
+[返回 Hub](../README.md) · [打包标准](PACKAGING-STANDARD.md) · [复现教程](REPRODUCE.md) · [子仓库](REPOS.md)
+
+这份矩阵把**每个仓库/应用**映射到实际分发路径，避免“源码在 repo、安装靠手工、更新靠记忆”的断层。
+两条 pacman 源并存，职责不同：
+
+| 源 | 仓库 | 配置 | 内容 |
+|---|---|---|---|
+| `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) Release（`releases/latest/download`） | 双架构桌面栈的 `y900.db` | niri / Dux Shell / Dux Files / qml-common / qt-runtime / Quickshell / Zones / 虚拟键盘 / qcom-va-driver / dux-greeter |
+| `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs)（Y900 自托管 runner 构建） | 板端 `/srv/y900-local-repo`，`y900-local-sync.path` 事件刷新 | 所有 Y900 新应用落地、本地 repack、源码/fork 包、硬件 overlay 与更新 |
+
+> `y900-porting` 负责文档、配置模板、刷机套件与内核/固件；内核与刷机镜像不进 pacman。`y900-local-pkgs` 的 `inventory.json` 是本地包唯一清单，`packages/<pkg>/` 是唯一配方。不要在临时目录维护只在某台机器上存在的 PKGBUILD。
+
+## 1. 桌面栈（`[y900]`，`desktop-env-forks`）
+
+`desktop-env-forks/stacks/desktop.json` 是 pin 源；当前 `main` `c03ab8e`，发布分支 `release/tablet-ux-20261223` `bc91c94`，release 资产带 `y900.db`。
+
+| 组件 | 源仓库 | 栈 pin（`stacks/desktop.json`） | 包名 | 更新方式 |
+|---|---|---|---|---|
+| niri | `KIDult2226/niri` | `04c58655` | `niri-dux-touch` | 改 pin/合并后手动 `build-all.yml`（`arch=both|arm64`，传 `release_tag`）或本地构建；板端 `pacman -Syu` 从 `[y900]` 拉最新 release |
+| Dux Shell | `KIDult2226/DankMaterialShell` | `433abc6a` | `dux-shell-touch` | 同上；本地仓库 head `e43448b` 可在后续 pin 更新时纳入 |
+| Dux Files | `KIDult2226/dux-files` | `4fd25caf` | `dux-files-touch` | 同上 |
+| Dux qml-common | `KIDult2226/dux-qml-common` | `bcbf9733` | 由 Dux Shell/Files 构建时嵌入 | 同上（随依赖包） |
+| Dux Qt Runtime | `KIDult2226/dux-qt-runtime` | `9de26830` | `dux-qt-runtime-git` | 同上 |
+| Quickshell | `quickshell-mirror/quickshell` | `9b0f339b` | `quickshell-git` | 上游 pin；随桌面栈构建 |
+| Dux Zones | `KIDult2226/dux-zones` | `8c16a423` | `dux-plugin-zones` | 同上 |
+| Dux 虚拟键盘 | `KIDult2226/dux-virtualkeyboard` | `e09d36d3` | `dux-plugin-virtualkeyboard` | 同上 |
+| VAAPI 驱动 | `radxa-pkg/qcom-va-driver` | `1.2.0` | `qcom-va-driver` | 随 `[y900]` release；`IgnorePkg` 保护本地 ABI |
+| Greeter | `duxlabs-dev/dux-greeter` | 外部 | `dux-greeter-git` | 继续外部；见 `tb522fu.conf` IgnorePkg |
+
+`build-all.yml` 仍为手动 `workflow_dispatch`（遵循“不擅自触发公开 fork CI”）；`publish-pacman-repo.yml` 可在已有 release 上重建 `y900.db`。板端 `[y900]` 的 `Server = .../releases/latest/download` 直接以最新 release 作为更新源。
+
+## 2. 本地包（`[y900-local]`，`y900-local-pkgs`）
+
+类别、`build` 与 `recipe` 定义见私有仓库 `inventory.json` 与 `STANDARD.md`。自动更新在 `build-local.yml` 的每日 schedule 或手动 dispatch 前执行 `scripts/update_upstream.py`，失败保留旧配方与旧包。
+
+### 2.1 自动跟踪（已接入 `update` 元数据）
+
+| 包 | 源 | 更新机制 | 备注 |
+|---|---|---|---|
+| `kitty` | `KIDult2226/kitty` GitHub Release | `update.type=github-release`，匹配 `y900-*` tag 与 `kitty-*.tar.xz` 资产 | 改 `_release_tag`/`_release_asset`/sha256、自动 bump pkgrel；缓存 `~/.cache/y900-daily/apps/kitty` |
+| `niri-screenshare` | `pantarune/niri-screenshare` GitHub tag archive | `update.type=github-tag-archive`，匹配 `vX.Y.Z` | 原生 aarch64 构建；上游 release 预编译仅 x86_64 |
+| `wps-office-cn` | AUR `wps-office-365` + WPS CDN ARM64 deb | `update_wps` 查 AUR RPC；版本不变不 clone | 含 `wps-gpu` overlay（pkgrel≥2） |
+| `todesk-bin` | AUR `todesk-bin` + ToDesk ARM64 deb | `update_todesk` 查 AUR 版本、下载并算 SHA-256 | AUR 无 aarch64 时由本仓库 repack |
+| `dux-plugin-transfer-shelf` | `KIDult2226/dux-transfer-shelf` main | git source；动态 `pkgver()`，每日自动重建 | 代理或 runner 拉取 GitHub main |
+
+### 2.2 需刷新本地缓存/手工触发的配方
+
+这些配方已登记并可从 `[y900-local]` 安装，但源是本地缓存或私有硬件产物（`inventory.json` 的 `local_sources` / `build` 明确标注）。改源码后按对应 `BUILD.md` 更新缓存、`pkgver`、`sha256sums`、`inventory.json`，再 `build_local.py --package <pkg> --rebuild` 或手动 dispatch：
+
+| 包 | 来源/状态 | 更新触发 | 说明 |
+|---|---|---|---|
+| `gnome-clocks` | 本地 `gnome-clocks` fork（`y900` 分支） | 刷新 `gnome-clocks-src.tar.zst` 缓存 | 法定节假日跳过 + RTC alarm 唤醒 |
+| `dux-gallery` | 本地 `dux-gallery`（当前 `r20`） | 刷新 src/models 缓存 | QNN HTP 文件夹由系统提供 |
+| `dux-camera` | 本地 `dux-camera`（相机 session 仍在开发，当前 r29/r13 配方需同步） | 相机 session 合并后刷新 src 缓存 | 私有原厂美颜库/许可证不随包分发 |
+| `mark-shot-dux` | `KIDult2226/mark-shot` fork + 本地硬件编码补丁 | 刷新 src 缓存 + patch | VAAPI H.264/GIF/尺寸回退修复 |
+| `cmb-firmbank` | 本地缓存 app tar + `denial-wine`/`denial-fex-wine` repack | 刷新 app tar 缓存 | 需内核 `CONFIG_HIDRAW=y`；无后台服务 |
+| `dux-handwriting`、`dux-imefocus`、`y900-porting-services` | 配方目录内 vendored 源码/脚本 | 直接改配方目录并 bump pkgrel | `y900-porting-services` 含 SD 挂载/侧键/键盘灯等 helper |
+| `v4l2loopback-y900` | 本地预编译模块（对应当前内核） | 内核更新后用同一内核树重建模块并更新配方 | `build: manual`，workflow 需 `allow_manual=true` |
+| `tb522fu-camera-isp`、`braun`、`gaze-y900`、`gaze-y900-camera-gui`、`wowtype-npu` | 私有 ISP/Gaze/QNN 产物或本地 overlay | 相机/Gaze session 产出后刷新 | 不在公开仓库分发私有二进制；按 `BUILD.md` 本地构建 |
+
+### 2.3 上游 release / 外部源
+
+| 项目 | 分发方式 | 更新方式 |
+|---|---|---|
+| DroidLoom（`droidloom-base/gapps/image/runtime`） | 上游 `denialwm/droidloom` release 仓库（外部源，`inventory` 标 `upstream-release`/`external`） | 按上游 install.sh/仓库更新；升级后恢复 Y900 `cell.json` 覆盖与自定义 IME/AndroidX jar |
+| Dux 插件（`dms-wifi-qr-scanner`、`Network-Indicator` 等） | 复制到 `~/.config/dms/plugins/`（`dux-transfer-shelf` 已有本地包；`dux-lenovo-extras` 用 `install.sh --system`） | 仓库 main 更新后复制；后续新包按 `[y900-local]` 标准补配方 |
+| `PiliPlus`、`mpv-dux-y900`、`media-kit` | 各自 GitHub Release 资产（手动 `pacman -U`/解包配置） | 从 Release 下载最新资产；需要纳入自动更新时补 `[y900-local]` 配方与 `update` 元数据 |
+| AUR 包（`dux-edit-bin`、`splayer-next`、`thorium-browser-beta-bin`、`yay-bin` 等） | AUR/yay（仅当 PKGBUILD 声明 aarch64） | `yay -Syu`；禁止把 x86_64-only AUR 配方直接当 Y900 源 |
+| 内核 `linux`（`y900/loom10`）+ `y900-porting` 刷机套件 | GitHub Actions artifact / `arch-kit` Release；不是 pacman 包 | 见 [BUILD.md](BUILD.md) / [REPRODUCE.md](REPRODUCE.md) |
+
+## 3. 板端标准安装顺序（复现本机）
+
+1. 按 [REPRODUCE.md](REPRODUCE.md) 刷入、扩盘、联网、建用户；
+2. `/etc/pacman.conf` 同时配置 `[y900]`（以上 `/releases/latest/download`）与 `[y900-local]`（`file:///srv/y900-local-repo`）；
+3. 安装桌面栈 `[y900]` 包与 `yay`/常用依赖；
+4. 安装本地包（按需）：
+   ```bash
+   sudo pacman -Sy
+   sudo pacman -S --needed kitty niri-screenshare wemeet-bin gnome-clocks \
+     dux-gallery dux-camera mark-shot-dux dux-plugin-transfer-shelf \
+     dux-handwriting dux-imefocus y900-porting-services \
+     cmb-firmbank denial-wine denial-fex-wine wps-office-cn todesk-bin
+   ```
+   `y900-porting-services` 的版本以 `[y900-local]` 为准，不要再从 `configs/.../porting-services` 手工 `makepkg`；
+5. 启用板端服务、`y900-local-sync.path`（安装脚本/包自带）与模板；验证：
+   ```bash
+   systemctl is-active y900-local-sync.path
+   pacman -Sl y900-local
+   pacman -Qu
+   ```
+6. 日常更新：CachyOS Package Installer → Updates → **Update all**（或 `yay -Syu`）；不自动替用户升级。自动更新流水线只刷新配方/包并写入 `/srv/y900-local-repo`，不同步即不覆盖用户已装包。
+
+## 4. 复核命令（维护者）
+
+```bash
+# 配方与 inventory 对齐
+python3 -c 'import json,pathlib; d=json.load(open("inventory.json")); ...'
+# 可重复验证 updater（不联网）
+Y900_GITHUB_API=http://127.0.0.1:PORT python3 scripts/update_upstream.py
+# 只构建一个 auto 包（Y900 上）
+python3 scripts/build_local.py --package kitty
+# 板端 sync 日志
+journalctl -u y900-local-sync.service -n 20 --no-pager -o cat
+```

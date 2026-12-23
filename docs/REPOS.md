@@ -3,39 +3,43 @@
 账号：[`KIDult2226`](https://github.com/KIDult2226)  
 规则：每个子仓库 README 顶部列出 **通用（Universal）** 与 **Y900 / 8E（SM8750）专用** 修改；
 所有集成分支统一为 **`main`**（linux 例外：`y900/loom10`），旧实验分支只作历史保留。
-当前基线（2026-12-22）与 [UNIVERSAL.md](UNIVERSAL.md) / [Y900.md](Y900.md) 一致。
+当前基线（2026-12-24）：桌面栈以 `desktop-env-forks/stacks/desktop.json`（`main` `c03ab8e`，发布分支 `release/tablet-ux-20261223` `bc91c94`）为准；各仓库本地 head 与打包映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。活跃相机分支（`dux-camera 1df5c1e`、`linux/y900/rear-main-restore`）仍由相机 session 开发，尚未合入公开主线。
 
 ## 线 A · Y900 专用仓库
 
 | 仓库 | 上游 / 类型 | 分支 / 提交 | 作用 |
 |---|---|---|---|
-| [linux](https://github.com/KIDult2226/linux) | fork `torvalds/linux` | `y900/loom10` (`4f35b394b`) | Linux 7.4 + TB522FU DT/overlay、MSM Adreno A8xx、NT36536 面板/触控（双击唤醒）、qcom_battmgr、音频 1023/aw88461-group、相机/IRIS/Gaze/AON/SD/QUP、GPUCC/SMMU、NPU CDSP、键盘 RGB/灯环/闪光灯；构建脚本 `y900/build-kernel.sh`、initramfs 打包与 `y900/aon-cam/` |
-| [dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras) | 自建 Dux 插件 | `main` (`08dbebd`) | 键盘 RGB/灯效/速度、AW22127 灯环（颜色/亮度/充电与通知自动化）、PM8550 5 档手电筒、原厂 AON 注视不息屏（开关/释放延迟/实时状态）、Dux 核心补丁（toggle-on-tap、tap-to-sleep、portrait-clock、pinyin-sort）、`power/` 电源策略 |
-| [droidloom](https://github.com/KIDult2226/droidloom) | fork `denialwm/droidloom` | `main` (`dddf99d`) | 通用：hwrng、返回键/标题栏 hit-box、触摸路由、10-bit 格式；Y900 专用：tablet 身份/400 dpi/Activity Embedding、平行视界（Settings/微信）、QQ/微信平板登录、Monet bridge/timer 15s、idle-stop、route/tun、PSI memory-pressure、THP madvise、wrapper 校验；运行时配套在 `contrib/y900/` |
+| [linux](https://github.com/KIDult2226/linux) | fork `torvalds/linux` | `y900/loom10` (`d41ea3501`) | Linux 7.4 + TB522FU DT/overlay、MSM Adreno A8xx、NT36536 面板/触控（双击唤醒）、qcom_battmgr、音频 1023/aw88461-group、相机/IRIS/Gaze/AON/SD/QUP、GPUCC/SMMU、NPU CDSP、键盘 RGB/灯环/闪光灯；构建脚本 `y900/build-kernel.sh`、initramfs 打包与 `y900/aon-cam/` |
+| [dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras) | 自建 Dux 插件 | `main` (`4d91541`) | 键盘 RGB/灯效/速度、AW22127 灯环（颜色/亮度/充电与通知自动化）、PM8550 5 档手电筒、原厂 AON 注视不息屏（开关/释放延迟/实时状态）、Dux 核心补丁（toggle-on-tap、tap-to-sleep、portrait-clock、pinyin-sort）、`power/` 电源策略 |
+| [droidloom](https://github.com/KIDult2226/droidloom) | fork `denialwm/droidloom` | `main` (`0b5a9d8`) | 通用：hwrng、返回键/标题栏 hit-box、触摸路由、10-bit 格式；Y900 专用：tablet 身份/400 dpi/Activity Embedding、平行视界（Settings/微信）、QQ/微信平板登录、Monet bridge/timer 15s、idle-stop、route/tun、PSI memory-pressure、THP madvise、wrapper 校验；运行时配套在 `contrib/y900/` |
 | [y900-porting](https://github.com/KIDult2226/y900-porting) | 自建 hub | `main` (本仓库) | 文档、硬件矩阵、配置模板 `configs/y900/`、`flash/arch/` 刷机套件、`audio/loom10-stock/` StockDAX 用户态源码、[新落地打包标准](PACKAGING-STANDARD.md) |
 | `y900-local-pkgs`（私有） | 自建本地打包/更新仓库 | `main` | `inventory.json`、本地 PKGBUILD/补丁、Y900 自托管 ARM64 runner 构建、`[y900-local]` 发布；所有 Y900 新应用落地的唯一来源 |
-| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | `main` (`49f89aa`) | 桌面栈 manifest、PKGBUILD、双架构构建 workflow、AUR 配方、`[y900]` pacman 源；`stacks/desktop.json` 同时服务两条线 |
+| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | `main` (`c03ab8e`) + `release/tablet-ux-20261223` (`bc91c94`) | 桌面栈 manifest、PKGBUILD、双架构构建 workflow、AUR 配方、`[y900]` pacman 源；`stacks/desktop.json` 同时服务两条线；`build-all.yml` 手动发布 release |
 
 ## 线 B · Universal 通用仓库
 
 | 仓库 | 上游 / 类型 | 分支 / 提交 | 通用修改 |
 |---|---|---|---|
-| [niri](https://github.com/KIDult2226/niri) | fork `niri-wm/niri` | `main` (`56eec22e`) | 触控手势/取消/触控 DnD、OpenMorph/Genie、最小化、整屏/锁屏旋转、HDR/10-bit SDR、text-input-v3 重触、角抓柄、`scroll-column-*`；DSI handoff 仅在 `lenovo,y900` 生效 |
+| [niri](https://github.com/KIDult2226/niri) | fork `niri-wm/niri` | `main` (`04c58655`) | 触控手势/取消/触控 DnD、OpenMorph/Genie、最小化、整屏/锁屏旋转、HDR/10-bit SDR、text-input-v3 重触、角抓柄、`scroll-column-*`；DSI handoff 仅在 `lenovo,y900` 生效 |
 | [smithay](https://github.com/KIDult2226/smithay) | fork `Smithay/smithay` | `main` (`9d669a11`) | 嵌套输出触控坐标、截图旧帧防护、HDR 状态、text-input 几何、libdisplay-info 0.4 |
-| [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) | fork `duxlabs-dev/dux-shell` | `main` (`8a010c8b`) | Dux Shell 2.x：Dock/托盘触控、启动动画、手势、锁屏（Gaze 可选、竖屏时钟）、ICC/色温/3D LUT、网络弹层、Fcitx5 候选、拼音排序、Wi-Fi QR capability |
+| [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) | fork `duxlabs-dev/dux-shell` | `main` (`433abc6a`) | Dux Shell 2.x：Dock/托盘触控、启动动画、手势、锁屏（Gaze 可选、竖屏时钟）、ICC/色温/3D LUT、网络弹层、Fcitx5 候选、拼音排序、Wi-Fi QR capability |
 | [dux-files](https://github.com/KIDult2226/dux-files) | fork `duxlabs-dev/dux-files` | `main` (`4fd25ca`) | 触摸/鼠标统一选择与滚动、双指菜单、触摸选择栏、中文、QML CI、拖拽/ghost/中转站 |
-| [dux-qml-common](https://github.com/KIDult2226/dux-qml-common) | fork `duxlabs-dev/dux-qml-common` | `main` (`77f1316`) | 共享 QML 文件浏览器触摸/鼠标/键盘选择、StateLayer 拖拽、Flickable 接管、中文 |
+| [dux-qml-common](https://github.com/KIDult2226/dux-qml-common) | fork `duxlabs-dev/dux-qml-common` | `main` (`bcbf973`) | 共享 QML 文件浏览器触摸/鼠标/键盘选择、StateLayer 拖拽、Flickable 接管、中文 |
 | [dux-qt-runtime](https://github.com/KIDult2226/dux-qt-runtime) | fork `duxlabs-dev/dux-qt-runtime` | `main` (`9de2683`) | Dux 应用内嵌 Quickshell 运行时、图标主题索引修复 |
 | [dux-zones](https://github.com/KIDult2226/dux-zones) | 自建 Dux 插件 | `main` (`8c16a42`) | niri 比例窗口分区、跨输出拖动预览、取消清理、指向门控 |
-| [dux-virtualkeyboard](https://github.com/KIDult2226/dux-virtualkeyboard) | 自建 Dux 插件 | `main` (`915693f`) | 停靠/悬浮键盘、分离数字行、拖拽缩放、5 页、Fcitx5 候选、WeTypeX Shift、实体键盘/保护盖识别、niri text-input 几何 |
-| [dux-transfer-shelf](https://github.com/KIDult2226/dux-transfer-shelf) | 自建 Dux 插件 | `main` (`1b6a140`) | DMS 剪贴板浮动侧栏/中转站：拖出/接收 MIME、贴边 peek/把手、弹层/瓦片、设置 |
-| [dms-wifi-qr-scanner](https://github.com/KIDult2226/dms-wifi-qr-scanner) | 自建 Dux 插件 | `main` (`2c5fa56`) | DMS 网络面板 Wi-Fi 二维码扫描：共享内存 GPU 预览、Go 解码、Braun/通用相机 |
+| [dux-virtualkeyboard](https://github.com/KIDult2226/dux-virtualkeyboard) | 自建 Dux 插件 | `main` (`e09d36d`) | 停靠/悬浮键盘、分离数字行、拖拽缩放、5 页、Fcitx5 候选、WeTypeX Shift、实体键盘/保护盖识别、niri text-input 几何 |
+| [dux-transfer-shelf](https://github.com/KIDult2226/dux-transfer-shelf) | 自建 Dux 插件 | `main` (`dc5c344`) | DMS 剪贴板浮动侧栏/中转站：拖出/接收 MIME、贴边 peek/把手、弹层/瓦片、设置 |
+| [dms-wifi-qr-scanner](https://github.com/KIDult2226/dms-wifi-qr-scanner) | 自建 Dux 插件 | `main` (`ef8c4b4`) | DMS 网络面板 Wi-Fi 二维码扫描：共享内存 GPU 预览、Go 解码、Braun/通用相机 |
 | [Network-Indicator](https://github.com/KIDult2226/Network-Indicator) | fork `gemb0-0/Network-Indicator` | `main` | 网速卡片、排序按钮、轮询、汉化、宽度模式 |
 | [quickshell](https://github.com/KIDult2226/quickshell) | fork `StatIndet/quickshell` | `main` (`0e8b6515`) | 旧 ClavisShell 1.x DMS 预览异步缩放/纹理缓存（已合并 `dms-preview-local`；Dux 2.x 用上游 quickshell `9b0f339b`） |
 | [mark-shot](https://github.com/KIDult2226/mark-shot) | fork `jswysnemc/mark-shot` | `main` (`3c553356`) | Wayland 全触摸截图/钉图/OCR、快速拖拽、matugen/自定义主题 |
 | [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | `main` (`71bf9cbf`) | Linux ARM64 构建、纯 Wayland 默认、硬解、触摸手势、UI/CSD 修复（已合并 `linux-arm64`） |
 | [media-kit](https://github.com/KIDult2226/media-kit) | fork `media-kit/media-kit` | `main` (`9703a21`) + `linux-egl-fix` (`ef118a1`) | `main` 跟踪上游并放 Y900 文档；`linux-egl-fix` 基于 PiliPlus `native`（`85f0a69`，保留 media_kit_video 1.2.5 Dart API）+ 隔离 EGL direct-context 渲染，已合入/对齐上游 main Linux 修复（#1275/#1288/#1290/#1292、`efd7256`），作 PiliPlus ARM64 构建 pin |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900) | 自建 | `main` (`893aa56e`) | Dux/Material 3 OSD、触控手势、歌词/音轨/字幕菜单（面板 LUT 为 Y900 可选） |
+| [kitty](https://github.com/KIDult2226/kitty) | fork `kovidgoyal/kitty` | `y900/titlebar-tabs` (`4a8e41f`) + release `y900-20261223` | Y900 Wayland CSD 标题栏触控标签页；`[y900-local]` 包 `kitty`，GitHub release 自动更新 |
+| [gnome-clocks](https://gitlab.gnome.org/GNOME/gnome-clocks)（本机 fork `y900`） | fork `GNOME/gnome-clocks` | `y900` (`2d90f96`) | 法定节假日跳过 + s2idle RTC 唤醒；`[y900-local]` 包 `gnome-clocks`（本地源码缓存） |
+| `dux-camera`（本地树） | 自建 | `main` (`1df5c1e`，活跃相机分支) | 原生 Y900 相机（GPU 美颜/多摄/Iris 编码）；`[y900-local]` 包 `dux-camera`，相机 session 合并后再刷新缓存 |
+| `dux-gallery`（本地树） | 自建 | `master` (`e5fb13a`) | 触控相册、PQ HDR、TinyCLIP 分类；`[y900-local]` 包 `dux-gallery`（本地源码/model 缓存） |
 
 ## 分类口径
 

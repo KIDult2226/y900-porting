@@ -11,10 +11,10 @@
 | 层 | 最终状态 |
 |---|---|
 | 启动 | 解锁 BL，原厂 `boot_a` 留 Android，`boot_b` 跑 Linux；`userdata` 全盘 ext4（441 GiB）挂 `/`；原厂 `init_boot` 可回退 |
-| 内核 | `7.4.0-rc7-tb522fu-loom10`，分支 `y900/loom10` head `4f35b394b`（AON 相机模块、root 检查 initramfs、GPUCC 提前加载、蓝牙单次初始化、EAS 容量权重）；最近 release 为 `y900-loom10-20261219-1023-gaze`，最新改动由 `loom10-build.yml` artifact 提供 |
-| 桌面 | 线 B 栈：niri `56eec22e` + Dux Shell `8a010c8b` + Dux Files `4fd25ca` + qml-common `77f1316` + qt-runtime `9de2683` + Zones `8c16a42` + 虚拟键盘 `915693f`；3840×2560@120，3× HiDPI；实机配置模板在 `configs/y900/` |
-| 硬件 | 显示、触控、磁吸键盘（含 RGB）、触控板、GPU、六路扬声器、三摄、Wi-Fi、蓝牙、SD、传感器、NPU、IRIS 硬解、手电筒、灯环、AON 注视可用；TPM、USB Host/DP、无线充电、触觉等仍未通过 |
-| Android | DroidLoom `main` `dddf99d`（上游 release 67 基线）运行 Android 17 cell；平板身份、Activity Embedding、微信分栏、Monet、App Freezer、内存压力策略、UnifiedPush 配套已落地 |
+| 内核 | `7.4.0-rc7-tb522fu-loom10`，分支 `y900/loom10` 当前本地 head `d41ea3501`（在 4f35b394b 的 AON/root 检查/GPUCC/蓝牙/EAS 基础上增加 USB-C DP/PHY/RTC/HIDRAW 提交）；最近 release 为 `y900-loom10-20261219-1023-gaze`，最新改动由 `loom10-build.yml` artifact 提供；后端相机 `y900/rear-main-restore` 仍由活跃相机 session 开发 |
+| 桌面 | 线 B 栈：niri `04c58655` + Dux Shell `433abc6a` + Dux Files `4fd25ca` + qml-common `bcbf973` + qt-runtime `9de2683` + Zones `8c16a42` + 虚拟键盘 `e09d36d`；3840×2560@120，3× HiDPI；实机配置模板在 `configs/y900/` |
+| 硬件 | 显示、触控、磁吸键盘（含 RGB）、触控板、GPU、六路扬声器、三摄（相机分支见 `Y900.md`）、Wi-Fi、蓝牙、SD、传感器、NPU、IRIS 硬解、手电筒、灯环、AON 注视可用；TPM/无线充电/触觉等仍未通过；USB-C DP 已有提交待相机会话收口/实机长验 |
+| Android | DroidLoom `main` `0b5a9d8`（上游 release 67 基线）运行 Android 17 cell；平板身份、Activity Embedding、微信分栏、Monet、App Freezer、内存压力策略、UnifiedPush 配套已落地 |
 | 音频 | 内核 1023 硬件上限 + Awinic 监测（`awgroup-battery-fix`）；参考机 `y900-stockdax.service` landscape profile，`y900-studio2` 回退；EasyEffects STAX SPIRIT S3 AutoEq 模板 |
 | 安全/锁屏 | Gaze 前摄刷脸（仅 Dux 锁屏，HWKM 封存），首次密码登录；AON 眼动注视不息屏按需供电；Passkey/TPM 阻塞 |
 
@@ -63,13 +63,13 @@
 | `ArchLinuxARM-aarch64-latest.tar.gz` + `.sig` | [Arch Linux ARM 官方](https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz)，用 `archlinuxarm.gpg` 验签 | `~/Y900/private/build/ArchLinuxARM-aarch64-latest.tar.gz` | 否（官方源，829 MB） |
 | UBL 解锁包（`TB522_xbl_s_devprg_ns.melf`、`B_GPT_main4.bin`、`Unlock_8E_UEFI.img` 等） | 酷安 [74842401](https://www.coolapk.com/feed/74842401)（作者 `@啊对对对6`）；哈希见 `~/Y900/private/ubl-restore/README.md` | `~/Y900/TB522_UBL_酷安@啊对对对6/` | 否（第三方文件，按哈希核对） |
 | 原厂固件包 | ZUI 全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（仅作恢复/参考，别拿它的 GPT 当 2.5.10.076）；设备实际运行 2.5.10.076 | `~/Y900/TB522_ZUXOS_2.0.15.026_Tool.7z` | 否（13 GB，超过 GitHub 限制） |
-| 内核 Image / 模块 / 脚本 | [linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10`（head `4f35b394b`）的 CI artifact `loom10-kernel`，或 [release](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze)（旧一版） | `~/Y900/private/work/.../kernel-1023-artifacts/` | 源在 linux repo；最新 head 的 artifact 需从 Actions/自己构建取 |
-| 桌面栈包 | [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) release [`desktop-2026.12.19.3`](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.19.3)（14 个 aarch64/x86_64 包）或按 `stacks/desktop.json` `main` `49f89aa` 构建 | 下载后 `pacman -U` | 已在 desktop-env-forks release；最新 `main` 可用手动 Actions/本地构建 |
-| 刷机套件 | 本仓库 [`flash/arch/`](../flash/arch/) 与 release `arch-kit-20261221`；含 `flash/arch/make-root-id.sh` | `~/Y900/repos/y900-porting/flash/arch/` | 是 |
+| 内核 Image / 模块 / 脚本 | [linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10`（head `d41ea3501`）的 CI artifact `loom10-kernel`，或 [release](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze)（旧一版） | `~/Y900/private/work/.../kernel-1023-artifacts/` | 源在 linux repo；最新 head 的 artifact 需从 Actions/自己构建取 |
+| 桌面栈包 | [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) `releases/latest/download`（`y900.db`；本地对应 `release-20261223` 的 7 个 aarch64 包）或按 `stacks/desktop.json` 当前 pin（`main` `c03ab8e` / `release/tablet-ux-20261223` `bc91c94`）构建 | 配 `[y900]` 后 `pacman -S`，或下载后 `pacman -U` | 最新版已进 release；需要更新栈时手动 `workflow_dispatch` 或本地构建 |
+| 刷机套件 | 本仓库 [`flash/arch/`](../flash/arch/)（以 `main` 为准）；旧 release `arch-kit-20261221` 仅 `boot_b` 仍可首启，附件脚本已过时；含 `flash/arch/make-root-id.sh` | `~/Y900/repos/y900-porting/flash/arch/` | 是 |
 | 配置模板 | 本仓库 [`configs/y900/`](../configs/y900/README.md)：niri/DMS/EasyEffects/ambient/system | 同上 | 是 |
 | vendor 固件（87 个文件） | 从**自己的**设备 dump（`y900-fw.tar`，提取到 `~/Y900/private/firmware/extracted/vendor`）或官方全量包提取；目标清单与 SHA-256 见 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) | `~/Y900/private/firmware/`、`~/Y900/private/build/arch-overlay/` | **不随仓库分发**（厂商二进制），用脚本从自己的转储生成；音频拓扑 `TB522FU-tplg.bin` 与 UCM 已随 `flash/arch/overlay` 提供 |
 | Magisk v30.7 APK | [topjohnwu/Magisk](https://github.com/topjohnwu/Magisk/releases/tag/v30.7) | `~/Y900/private/magisk/Magisk-v30.7.apk` | 否（第三方） |
-| `dux-lenovo-extras` | <https://github.com/KIDult2226/dux-lenovo-extras> `main` `08dbebd` | git clone | 是 |
+| `dux-lenovo-extras` | <https://github.com/KIDult2226/dux-lenovo-extras> `main` `4d91541` | git clone | 是 |
 | 其它应用包 | `mark-shot` / `PiliPlus` / `mpv-dux-y900` / `media-kit` release；SPlayer-Next、Thorium、WPS、Gaze 等 | 按第 2.9 节 | 部分在各自 release；Gaze/SPlayer 等为参考机本地包 |
 
 > `arch-kit-20261221` release 附件中的 `flash/arch` 脚本是 2026-12-21 的旧版（`WCN7850`/`WCN7861` Wi-Fi、旧 BT 路径、UCM 767、缺少 panel/SD 配置）。复现请以本仓库 `main` 的 `flash/arch/` 为准；该 release 里的 `boot_b-y900-loom10-20261219-1023-gaze.img` 仍可用于首启（见 2.5）。
@@ -187,9 +187,9 @@ blkid -p -o value -s UUID /tmp/arch.img
 
 **目的**：把内核 `Image` 装进 bootloader 认识的 96 MiB `boot_b` 分区格式。loom10 `Image` 已内嵌 initramfs 和匹配的 `modules.tar.gz`，不用另配 ramdisk；保留原厂 `boot_b` 的 AVB 元数据只是维持布局，不是厂商签名。
 
-**首启最省事**：用 release `arch-kit-20261221` 的 `boot_b-y900-loom10-20261219-1023-gaze.img`（由公开内核 release `1023-gaze` Image 生成）。这个旧 Image 的 initramfs 早于 CP277 root 检查，可配合任何自己生成的 rootfs 首次启动；启动后从 `/sys/class/block/sda16/uevent` 读出 PARTUUID，再按 2.10 升级最新内核。
+**首启最省事**：用 release `arch-kit-20261221` 的 `boot_b-y900-loom10-20261219-1023-gaze.img`（由旧内核 release `1023-gaze` Image 生成；附件里的 `flash/arch` 脚本已过时，仅该 boot_b 仍可用于首启）。这个旧 Image 的 initramfs 早于 CP277 root 检查，可配合任何自己生成的 rootfs 首次启动；启动后从 `/sys/class/block/sda16/uevent` 读出 PARTUUID，再按 2.10 升级最新内核。
 
-**或直接用最新内核**（head `4f35b394b`，含 AON/GPUCC/蓝牙修复）：最新 `y900/check-root` 会把根卷绑定到 `/etc/y900-root-id`（`PARTUUID + ext4-UUID` 的 sha256sum 行），所以必须在**刷机前**先拿到 userdata 的 PARTUUID。可在主机从 2.1 的 LUN0 GPT 备份解析（`gpt-lun0/gpt.primary.bin` 是 qdl-rs 的 4096 字节扇区 dump；路径换成你自己的备份）：
+**或直接用最新内核**（`y900/loom10` 当前本地 head `d41ea3501`，含 AON/GPUCC/蓝牙/DP/USB/HIDRAW 提交；相机分支 `y900/rear-main-restore` 另由活跃 session 开发）：最新 `y900/check-root` 会把根卷绑定到 `/etc/y900-root-id`（`PARTUUID + ext4-UUID` 的 sha256sum 行），所以必须在**刷机前**先拿到 userdata 的 PARTUUID。可在主机从 2.1 的 LUN0 GPT 备份解析（`gpt-lun0/gpt.primary.bin` 是 qdl-rs 的 4096 字节扇区 dump；路径换成你自己的备份）：
 
 ```bash
 python3 - <<'PY'
@@ -296,12 +296,17 @@ passwd y900
 # 需要 sudo 时编辑 visudo 给 wheel 组；串口仍可用 root 恢复
 ```
 
-`/etc/pacman.conf` 在 `[core]` 前加 `[y900]`（`SigLevel = Optional TrustAll`）：
+`/etc/pacman.conf` 在 `[core]` 前加两个源（`SigLevel = Optional TrustAll`）：
 ```ini
 [y900]
 SigLevel = Optional TrustAll
 Server = https://github.com/KIDult2226/desktop-env-forks/releases/latest/download
+
+[y900-local]
+SigLevel = Optional TrustAll
+Server = file:///srv/y900-local-repo
 ```
+`[y900]` 是 `desktop-env-forks` 双架构桌面栈；`[y900-local]` 是本机/参考机上的私有 `y900-local-pkgs` 构建产物（由 Y900 自托管 runner 用 `repo-add` 写入 `/srv/y900-local-repo`，`y900-local-sync.path` 事件刷新）。没有该本地源的全新机器可先跳过 `[y900-local]`，按各仓库 `PKGBUILD` 构建或从各自 GitHub Release 安装；不要从临时目录找旧包。
 并参考 [PACMAN-REPO-Y900.md](PACMAN-REPO-Y900.md) 安装 `base-devel git` 与 `yay`（或直接 `pacman -U` 下载的包）。安装桌面栈：
 
 ```bash
@@ -311,12 +316,19 @@ yay -S --needed niri-dux-touch dux-shell-touch dux-files-touch \
 # 若当前 release/本地 AUR 含独立 dux-qml-common-touch 包可另行安装；
 # 旧 release 的 dux-qt-base-git 与 dux-qt-runtime-git 提供同一依赖
 
+# [y900-local] 常用本地包（按你的本地源实际可用的包安装）
+sudo pacman -S --needed kitty niri-screenshare wemeet-bin gnome-clocks \
+  dux-gallery dux-plugin-transfer-shelf dux-handwriting dux-imefocus \
+  y900-porting-services cmb-firmbank denial-wine denial-fex-wine \
+  wps-office-cn todesk-bin
+# 相机/其它本地缓存包：dux-camera mark-shot-dux（相机 session 合并/缓存刷新后）
+
 # 中文输入、音频/主题/系统服务等常用依赖
 yay -S --needed fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
   easyeffects python3-dbus python3-gobject power-profiles-daemon
 ```
 
-> release `desktop-2026.12.19.3` 的包基于较早的 `main`；当前栈 pin 是 `49f89aa`（Dux `8a010c8b` 等）。要复刻本机最新功能（拼音、Wi-Fi QR、最新键盘/触摸修复），用 `desktop-env-forks` 手动 `workflow_dispatch`（`build-all.yml`）或按 `packages/*/PKGBUILD.in` 自行构建 aarch64/x86_64 包后 `pacman -U`。AUR 配方在 `desktop-env-forks/aur/`。
+> 桌面栈的 pin 以 `desktop-env-forks/stacks/desktop.json`（当前 `main` `c03ab8e`，发布分支 `release/tablet-ux-20261223` `bc91c94`）为准；`[y900]` 的 `releases/latest/download` 已随 `release-20261223` 更新（niri `04c58655`、Dux `433abc6a`、虚拟键盘 `e09d36d3` 等）。需要改 pin 时用 `desktop-env-forks` 手动 `workflow_dispatch`（`build-all.yml`）或按 `packages/*/PKGBUILD.in` 自行构建 aarch64 包后发布；AUR 配方在 `desktop-env-forks/aur/`。
 
 **插件**（在 `~/.config/dms/plugins/`）：
 
@@ -368,9 +380,12 @@ install -Dm644 configs/y900/system/etc/systemd/user/dms.service.d/90-y900-blueto
   ~/.config/systemd/user/dms.service.d/90-y900-bluetooth-wait.conf
 systemctl --user daemon-reload
 # 移植辅助服务包（SD 自动挂载、键盘灯、侧键、y900-sound 等；按需启用 user units）
-(cd configs/y900/system/porting-services && \
-  LC_ALL=C.UTF-8 LANG=C.UTF-8 CARCH=aarch64 makepkg -d -f --nocheck && \
-  sudo pacman -U --noconfirm y900-porting-services-1.0.0-1-aarch64.pkg.tar.zst)
+# 已配置 [y900-local] 时优先从本地源安装（当前 1.0.0-2）：
+sudo pacman -S --needed y900-porting-services
+# 仅在本地源不可用时按模板构建（版本以 y900-local-pkgs 的 packages/y900-porting-services 为准）：
+# (cd configs/y900/system/porting-services && \
+#   LC_ALL=C.UTF-8 LANG=C.UTF-8 CARCH=aarch64 makepkg -d -f --nocheck && \
+#   sudo pacman -U --noconfirm y900-porting-services-1.0.0-2-aarch64.pkg.tar.zst)
 systemctl --user enable tb522fu-sd-mount.service tb522fu-sidekeys.service
 ./configs/y900/ambient/install.sh --enable
 # EasyEffects 见 configs/y900/easyeffects/README.md（替换耳机 MAC 后复制）
@@ -435,7 +450,7 @@ sudo systemctl daemon-reload && sudo udevadm control --reload && sudo udevadm tr
 sudo systemctl enable --now tb522fu-camera-loom10.service tb522fu-iris-loom10.service tb522fu-aon-cam.service
 ```
 
-`dux-lenovo-extras` 的 `install.sh --system` 已安装 AON daemon 与 user unit；在 Dux 设置页或命令行启用注视不息屏（1/2/3/5/10 秒延迟）：
+`dux-lenovo-extras` 的 `install.sh --system` 已安装 AON daemon 与 user unit；在 Dux 设置页或命令行启用注视不息屏（1/2/3/5/10 秒延迟；与 `[y900-local]` 的 `y900-porting-services` 的 `tb522fu-gaze-awake` 为同一文件，安装后用 `pacman -Qo /usr/local/libexec/tb522fu-gaze-awake` 核对归属，避免版本漂移）：
 
 ```bash
 lenovo-extras-ctl status
@@ -473,7 +488,7 @@ Gaze 锁屏（可选）：Gaze/PAM 包（`gaze-y900`、`gaze-y900-camera-gui`）
    sh install.sh --gapps
    ```
 
-2. Y900 fork 源码（`KIDult2226/droidloom` `main` `dddf99d`）提供平板身份（`/etc/machine-info` 的 `HARDWARE_MODEL`）、
+2. Y900 fork 源码（`KIDult2226/droidloom` `main` `0b5a9d8`）提供平板身份（`/etc/machine-info` 的 `HARDWARE_MODEL`）、
    Activity Embedding、presenter 返回键/10-bit、hwrng 修复和 `contrib/y900/` 运行时配套。
    用 fork 的 `docs/BUILDING.md` 在 aarch64 构建 supervisor/presenter 后，按 `contrib/y900/README.md`
    安装到 `/usr/local/libexec/` 并部署 wrapper、systemd drop-in、Monet overlay、memory-pressure、
@@ -578,7 +593,7 @@ y900-npu run --json 2>/dev/null | head     # 若已装 NPU helper
 - `audio/loom10-stock/`：StockDAX 用户态源码、profile 打包/部署/回滚脚本（私有输入经 `Y900_AUDIO_PRIVATE` 传入）。
 - 文档：`README.md`、`docs/Y900.md`、`docs/UNIVERSAL.md`、`docs/REPRODUCE.md`、`docs/REPOS.md`、`docs/BUILD.md`、`docs/RELEASES.md` 等。
 
-已作为 release `arch-kit-20261221` 附件发布：`y900-arch-flash-kit-20261221.tar.gz`、`boot_b-y900-loom10-20261219-1023-gaze.img`、`SHA256SUMS`。
+已作为旧 release `arch-kit-20261221` 附件发布：`y900-arch-flash-kit-20261221.tar.gz`、`boot_b-y900-loom10-20261219-1023-gaze.img`、`SHA256SUMS`。该附件中的 `flash/arch` 脚本早于 2026-12-24 修正，**复现仍以本仓库 `main` 的 `flash/arch/` 为准**（见 1.2 警告）。
 
 留在本机、未上传的文件：原厂全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（13 GB）、UBL 包（第三方）、`y900-fw.tar` 与 87 个 vendor 固件、`arch.img`/`arch-rootfs.tar.gz`（含固件）、Gaze/SPlayer/WPS 等本地包、原厂 DAX/IR/3D LUT 数据。复现时按脚本从自己的设备或官方包生成。
 
@@ -598,7 +613,7 @@ y900-npu run --json 2>/dev/null | head     # 若已装 NPU helper
 - 本 hub：<https://github.com/KIDult2226/y900-porting>
 - Y900 线：<docs/Y900.md> · Universal 线：<docs/UNIVERSAL.md> · 配置模板：<configs/y900/README.md>
 - 内核：<https://github.com/KIDult2226/linux>（`y900/loom10`）· 最近发布：<https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze>
-- 桌面构建/仓库：<https://github.com/KIDult2226/desktop-env-forks> · 发布：<https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.19.3>
+- 桌面构建/仓库：<https://github.com/KIDult2226/desktop-env-forks> · 最新发布（pacman 源）：<https://github.com/KIDult2226/desktop-env-forks/releases/latest>
 - 桌面组件：<https://github.com/KIDult2226/niri>、<https://github.com/KIDult2226/DankMaterialShell>、<https://github.com/KIDult2226/dux-files>、<https://github.com/KIDult2226/dux-qml-common>、<https://github.com/KIDult2226/dux-qt-runtime>、<https://github.com/KIDult2226/dux-zones>、<https://github.com/KIDult2226/dux-virtualkeyboard>、<https://github.com/KIDult2226/dux-transfer-shelf>、<https://github.com/KIDult2226/dms-wifi-qr-scanner>、<https://github.com/KIDult2226/dux-lenovo-extras>、<https://github.com/KIDult2226/Network-Indicator>、<https://github.com/KIDult2226/quickshell>、<https://github.com/KIDult2226/smithay>
 - 应用：<https://github.com/KIDult2226/droidloom>、<https://github.com/KIDult2226/mark-shot>、<https://github.com/KIDult2226/PiliPlus>、<https://github.com/KIDult2226/media-kit>、<https://github.com/KIDult2226/mpv-dux-y900>
 - 依赖上游：<https://github.com/denialwm/phonewave>、<https://github.com/denialwm/droidloom>、<https://github.com/duxlabs-dev/dux-greeter>

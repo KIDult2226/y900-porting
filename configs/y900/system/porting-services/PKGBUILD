@@ -2,7 +2,7 @@
 # Local Y900/AArch64 porting helper services.
 pkgname=y900-porting-services
 pkgver=1.0.0
-pkgrel=1
+pkgrel=2
 pkgdesc='Y900 porting helper services, scripts and systemd units'
 arch=('aarch64')
 license=('custom')

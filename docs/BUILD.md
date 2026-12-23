@@ -5,7 +5,7 @@
 ## 1. 内核 + 模块一起构建（强制）
 
 内核源码在 [`KIDult2226/linux`](https://github.com/KIDult2226/linux) 分支 `y900/loom10`
-（2026-12-22 head `4f35b394b`）；`y900/build-kernel.sh` 是一键构建入口。
+（2026-12-22 head `d41ea3501`）；`y900/build-kernel.sh` 是一键构建入口。
 
 ```bash
 # GitHub Actions: Y900 loom10 kernel
@@ -112,17 +112,15 @@ sudo systemctl enable --now tb522fu-camera-loom10.service tb522fu-iris-loom10.se
 ## 4. 桌面栈 ARM64 包（线 B 通用 + Y900 打包）
 
 - 栈清单/构建配方在 [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks)：
-  `stacks/desktop.json`（当前 `main` `49f89aa`）、`packages/*/PKGBUILD.in`、
+  `stacks/desktop.json`（当前 `main` `c03ab8e`）、`packages/*/PKGBUILD.in`、
   `.github/workflows/build-all.yml`（仅手动触发）、`aur/*`。
-- 当前 pin：smithay `9d669a11`、niri `56eec22e`、Dux Shell `8a010c8b`、qml-common `77f1316`、
+- 当前 pin：smithay `9d669a11`、niri `04c58655`、Dux Shell `433abc6a`、qml-common `bcbf973`、
   dux-files `4fd25ca`、dux-qt-runtime `9de2683`、upstream quickshell `9b0f339b`、
-  dux-zones `8c16a42`、dux-virtualkeyboard `915693f`。
+  dux-zones `8c16a42`、dux-virtualkeyboard `e09d36d`。
 - 目标包：`niri-dux-touch`、`dux-shell-touch`、`dux-files-touch`、`dux-plugin-zones`、
   `dux-plugin-virtualkeyboard`、`dux-qt-runtime-git`、`quickshell-git`（旧 release 中
   dux-qt-base-git 与 dux-qt-runtime-git 为同一依赖提供）。
-- 已发布 `desktop-2026.12.19.3` 早于当前 `main` pin；需要最新功能（拼音、Wi-Fi QR、
-  最新触摸/键盘修复）时用 `gh workflow run build-all.yml`（需自己 fork/权限，手动）
-  或本地按 PKGBUILD 构建；遵循“不触发 Actions 除非明确要求”。
+- `[y900]` 的 `releases/latest/download` 已随 `release-20261223` 更新（本地 manifest `private/build/tb522fu-loom7/release-20261223/`，7 个 aarch64 包）；`desktop-2026.12.19.3` 只作旧版留档。改 pin 后需用 `gh workflow run build-all.yml`（需自己 fork/权限，手动）或本地按 PKGBUILD 构建并发布；遵循“不触发 Actions 除非明确要求”。
 - 内核/面板/触控/音频/相机等硬件专属代码不进桌面包；只通过 linux 内核、DTB、
   板端 rootfs 与固件生效。
 

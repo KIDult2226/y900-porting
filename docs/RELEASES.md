@@ -1,41 +1,56 @@
-# 当前发布清单
+# 当前发布与分发清单
 
-所有 release 都链接回本 hub。完整复现流程见 [REPRODUCE.md](REPRODUCE.md)，两条线的仓库见
-[Y900.md](Y900.md) / [UNIVERSAL.md](UNIVERSAL.md)。历史 release 保留在各仓库 Releases 页面。
+所有 release 都链接回本 hub。完整复现流程见 [REPRODUCE.md](REPRODUCE.md)，两条线仓库见
+[Y900.md](Y900.md) / [UNIVERSAL.md](UNIVERSAL.md)，打包与更新路径见
+[PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。历史 release 保留在各仓库 Releases 页面。
 
-## 当前版本（2026-12-22）
+## 当前分发源（2026-12-24）
 
-| 仓库 | Release / 分支 | 资产 | 用途 |
+| 源 | 仓库 / 分支 | 内容 | 更新路径 |
 |---|---|---|---|
-| [y900-porting](https://github.com/KIDult2226/y900-porting/releases/tag/arch-kit-20261221) | `arch-kit-20261221` | `y900-arch-flash-kit-20261221.tar.gz`（`flash/arch` 脚本与 overlay）、`boot_b-y900-loom10-20261219-1023-gaze.img`、`SHA256SUMS` | 首启刷机套件与预构建 96 MiB `boot_b`；vendor 固件按 `flash/arch/firmware-manifest.tsv` 从自己的设备转储生成；最新配置模板/文档在主分支 `main`。**注意：该附件内 `flash/arch` 早于 2026-12-24 修正（Wi-Fi PEACH/BT `qca/`/UCM 1023/panel+SD 配置），复现请用 `main` 的 `flash/arch/`；附件内旧 `boot_b` 仍可用于首启** |
-| [linux](https://github.com/KIDult2226/linux) | 分支 `y900/loom10` head `4f35b394b`；最近 release [`y900-loom10-20261219-1023-gaze`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261219-1023-gaze) | 分支 CI artifact `loom10-kernel`：`Image`（内嵌 initramfs）、`Image.gz`、`modules.tar.gz`、`initramfs.cpio.gz`、DTB、`tb522fu-cdsp-enable.ko`、`tb522fu-iris-enable.ko`、`tb522fu_gaze.ko`、`tb522fu_aon_cam.ko`、服务/daemon/规则、`activate*`、`install-npu-bundle.sh`、`SHA256SUMS`；旧 release 为 1023+Gaze 版本，不含 CP293/294/299–301 后续项 | loom10 内核；其他安装需用 `flash/arch/make-root-id.sh` + workflow `root_id` 生成自己的 root-id；详见 `docs/BUILD.md` |
-| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.19.3) | `desktop-2026.12.19.3`；`main` `49f89aa` | 14 个 aarch64/x86_64 `.pkg.tar.zst`：`niri-dux-touch 26.04.r3249.g862eabef`、`dux-shell-touch 2.2.0.r6333.g02ce54e1`、`dux-files-touch r307.g73c4d390`、`dux-qt-base-git`、`quickshell-git`、`dux-plugin-zones`、`dux-plugin-virtualkeyboard`、`stack.json`、`SHA256SUMS`、`y900.db` | 桌面栈与 `[y900]` pacman 源；板上 `yay -S` 直接安装。`main` 49f89aa 已更新 Dux Shell 到 `8a010c8b` 等，需要最新包时手动 `workflow_dispatch`/本地构建 |
-| [dux-transfer-shelf](https://github.com/KIDult2226/dux-transfer-shelf) | 源码 `main` `1b6a140` | 插件目录（复制到 `~/.config/dms/plugins/transferShelf`） | DMS 剪贴板浮动侧栏/中转站（通用线） |
-| [dms-wifi-qr-scanner](https://github.com/KIDult2226/dms-wifi-qr-scanner) | 源码 `main` `2c5fa56` | 插件目录（复制到 `~/.config/dms/plugins/wifiQRScanner`） | DMS 网络面板 Wi-Fi 二维码扫描（Dux Shell main 提供 capability） |
-| [dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras) | 源码 `main` `08dbebd` | 插件目录 + `install.sh --system` | 键盘 RGB、AW22127 灯环、PM8550 手电筒、原厂 AON 注视不息屏、电源策略补丁 |
-| [droidloom](https://github.com/KIDult2226/droidloom) | 源码 `main` `dddf99d` | 源码 + `contrib/y900/` | 无 fork release；按上游 install.sh 装运行时，Y900 配对构建/脚本见 `contrib/y900/` |
+| `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs) `main`（含 cmb/denial 本地提交，待推送） | `packages/` + `inventory.json`；Y900 ARM64 runner 原生构建 `repo-add --remove` 到 `/srv/y900-local-repo` | `build-local.yml`（每日 schedule + 手动 dispatch）；`scripts/update_upstream.py` 自动更新 WPS/ToDesk/GitHub release/tag；板端 `y900-local-sync.path` 事件刷新；GUI Update all |
+| `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) `main` `c03ab8e`；发布分支 `release/tablet-ux-20261223` `bc91c94` | 双架构桌面栈；`stacks/desktop.json` pin：niri `04c58655`、Dux Shell `433abc6a`、qml-common `bcbf973`、dux-files `4fd25ca`、qt-runtime `9de2683`、Quickshell `9b0f339b`、Zones `8c16a42`、虚拟键盘 `e09d36d3` | `build-all.yml` 手动 dispatch 后发布 GitHub Release；板端 `[y900]` 指向 `releases/latest/download`；`publish-pacman-repo.yml` 重建 `y900.db` |
+| `y900-porting` | `main`（本仓库） | `flash/arch` 刷机脚本/overlay、`configs/y900/` 模板、文档；release `arch-kit-20261221` 为旧快照 | 以 `main` 为准；附件中的 `flash/arch` 早于 2026-12-24 修正（Wi-Fi PEACH/BT `qca/`/UCM 1023/panel+SD 配置），复现用 `main` 的 `flash/arch/` |
+| [`linux`](https://github.com/KIDult2226/linux) | `y900/loom10`（当前本地 head `d41ea3501`，含 USB DP/RTC/HIDRAW；主动相机分支 `y900/rear-main-restore` 未合并） | CI artifact `loom10-kernel`：Image/initramfs、modules、DTB、NPU/IRIS/Gaze/AON 模块与服务；最近 release `y900-loom10-20261219-1023-gaze` 较旧 | push `y900/loom10` / 手动 workflow；新安装按 `flash/arch/make-root-id.sh` + workflow `root_id` 生成自己的 root-id；相机/尾部模块以 `docs/Y900.md` 边界为准 |
 
-## 其他可用包
+## `[y900-local]` 代表性已发布包（板端 `/srv/y900-local-repo`，2026-12-24 只读核查）
+
+| 包 | 当前仓库版本 | 更新/来源 |
+|---|---|---|
+| `kitty` | `0.51.1-4` | `KIDult2226/kitty` GitHub Release 资产；`update.type=github-release` 自动更新（改 tag/asset/hash/pkgrel） |
+| `niri-screenshare` | `0.2.5-1` | `pantarune/niri-screenshare` tag 源码；`update.type=github-tag-archive` 自动更新 |
+| `wemeet-bin` | `3.26.10.401-9` | 腾讯会议 ARM64 deb repack（含 niri 缩放/屏幕共享补丁）；版本升级需更新 `pkgver`/哈希/patch |
+| `mark-shot-dux` | `0.2.9.r433.g2763594c-1` | `mark-shot` fork 缓存源码 + VAAPI H.264 补丁；更新缓存后手动重建 |
+| `dux-gallery` | `0.0.0.r20.g2c2e1a33-1` | 本地源码/model 缓存；按 `packages/dux-gallery/BUILD.md` 刷新 |
+| `dux-camera` / `braun` | `0.1.0.r29.g1df5c1e-1` / `2026.12.23.r19-1`（活跃相机 session） | 相机分支合并后同步 `inventory`/缓存；`braun` 目前 `build: manual` |
+| `gnome-clocks` | `51.0-10` | 本地 fork 源码缓存（节假日跳过 + RTC 唤醒） |
+| `dux-plugin-transfer-shelf` | `1.0.0.r19.gdc5c344e-1` | GitHub `main` git source，每日调度重建 |
+| `cmb-firmbank` / `denial-wine` / `denial-fex-wine` | `12.0.0.7-1` / `12.0.rc1-1` / `2612-1` | 本地缓存 repack；`cmb-firmbank` 需内核 `CONFIG_HIDRAW=y` |
+| `wps-office-cn` / `todesk-bin` | `12.1.2.30327-2` / `5.2.5.0-3` | AUR/CDN 自动刷新（`update_wps`/`update_todesk`）；板端当前仍为 pending `-1` / `-3` 旧版 |
+| `y900-porting-services` | `1.0.0-2` | 本地 helper 包；板端当前 pending `1.0.0-1 -> 2`（不自动升级） |
+| `v4l2loopback-y900` | `0.15.4-2` | 预编译内核模块；内核更新后按同内核树重建（`manual`，需 `allow_manual=true`） |
+| `niri-screenshare` / `dux-handwriting` / `dux-imefocus` | 已发布 | 本地/上游源码配方 |
+
+完整包列表、类别与手工/自动边界见私有仓库 `inventory.json` 和 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。
+
+## 其他 GitHub Release / 外部包
 
 | 仓库 | Release | 资产 | 说明 |
 |---|---|---|---|
-| [PiliPlus](https://github.com/KIDult2226/PiliPlus/releases/tag/v2.2.1%2B5705-arm64) | `v2.2.1+5705-arm64` | `PiliPlus_linux_2.2.1+5705_arm64.deb`、`.tar.gz` | ARM64 Linux 构建，纯 Wayland + 硬解 |
+| [PiliPlus](https://github.com/KIDult2226/PiliPlus/releases/tag/v2.2.1%2B5705-arm64) | `v2.2.1+5705-arm64` | `PiliPlus_linux_2.2.1+5705_arm64.deb`、`.tar.gz` | ARM64 Linux，纯 Wayland + 硬解 |
 | [mark-shot](https://github.com/KIDult2226/mark-shot/releases/tag/dux-v0.2.9-3) | `dux-v0.2.9-3` | `mark-shot-dux-0.2.9-linux-{aarch64,x86_64}.tar.gz`、`SHA256SUMS` | Wayland 触摸截图/钉图/OCR |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900/releases/tag/y900-20261218) | `y900-20261218` | `mpv-dux-y900-20261218.tar.gz`、`SHA256SUMS` | Dux/Material 3 mpv 配置与面板 LUT/HDR |
-| [media-kit](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) | `y900-20261218`；当前 `main` `9703a21`、`linux-egl-fix` `ef118a1` | `media-kit-linux-egl-fix-20261218.tar.gz`、`SHA256SUMS` | Linux EGL 硬件渲染修复（库）；release 为旧分支快照，最新分支已合入上游 Linux 修复 |
+| [media-kit](https://github.com/KIDult2226/media-kit/releases/tag/y900-20261218) | `y900-20261218`；当前 `main` `9703a21`、`linux-egl-fix` `ef118a1` | `media-kit-linux-egl-fix-20261218.tar.gz`、`SHA256SUMS` | Linux EGL 硬件渲染修复（库）；release 为旧分支快照 |
 | [Network-Indicator](https://github.com/KIDult2226/Network-Indicator/releases/tag/y900-20261218-r2) | `y900-20261218-r2` | 源码快照 | Dux 插件；当前 `main` 可复制到 plugins |
-| [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) / [dux-files](https://github.com/KIDult2226/dux-files) / [dux-qml-common](https://github.com/KIDult2226/dux-qml-common) / [niri](https://github.com/KIDult2226/niri) / [smithay](https://github.com/KIDult2226/smithay) / [quickshell](https://github.com/KIDult2226/quickshell) / [dux-zones](https://github.com/KIDult2226/dux-zones) / [dux-virtualkeyboard](https://github.com/KIDult2226/dux-virtualkeyboard) | 源码 `main` | — | ARM 包以 desktop-env-forks 为准；各仓库 README 顶部有 Y900/通用摘要 |
+| DroidLoom（`droidloom-base/gapps/image/runtime`） | 上游 `denialwm/droidloom` release | 上游 Android 镜像/运行时 | 外部源；Y900 fork 的 `contrib/y900/` 与平台脚本见 [DROIDLOOM-Y900.md](DROIDLOOM-Y900.md) |
+| [dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras) | 源码 `main` `4d91541` | 插件目录 + `install.sh --system` | 键盘 RGB、AW22127 灯环、PM8550 手电筒、原厂 AON 注视不息屏、电源策略补丁 |
+| [dux-transfer-shelf](https://github.com/KIDult2226/dux-transfer-shelf) | 源码 `main` `dc5c344` | 插件目录（或 `[y900-local]` 包） | DMS 剪贴板浮动侧栏/中转站 |
+| [dms-wifi-qr-scanner](https://github.com/KIDult2226/dms-wifi-qr-scanner) | 源码 `main` `ef8c4b4` | 插件目录 | DMS 网络面板 Wi-Fi 二维码扫描 |
+| [droidloom](https://github.com/KIDult2226/droidloom) | 源码 `main` `0b5a9d8` | 源码 + `contrib/y900/` | 无 fork release；按上游 install.sh 装运行时 |
 
 ## 安装与校验
 
-- 先核对校验和：下载 `SHA256SUMS` 后 `sha256sum -c SHA256SUMS`。
-- Arch Linux ARM64 包：`sudo pacman -U <package>.pkg.tar.*`；或配置 `[y900]` 仓库后
-  `yay -S niri-dux-touch dux-shell-touch dux-files-touch dux-qt-runtime-git quickshell-git dux-plugin-zones dux-plugin-virtualkeyboard`
-  （见 [PACMAN-REPO-Y900.md](PACMAN-REPO-Y900.md)）。旧 release 包名中的 `dux-qt-base-git` 与
-  `dux-qt-runtime-git` 提供同一依赖。
-- `desktop-env-forks` 的 release 包未签名（`SigLevel = Optional TrustAll`），按需先本地校验 SHA-256。
-- 内核包按 [BUILD.md](BUILD.md)：board 上保留上一版 `boot_b` 备份；NPU/IRIS/Gaze/AON 模块必须与内核 release 同步安装；新安装需用自己的 root-id。
-
-## AUR 状态
-
-- AUR-ready 配方在 [`desktop-env-forks/aur/`](https://github.com/KIDult2226/desktop-env-forks/tree/main/aur)，尚未推送到 AUR（缺账号/SSH）；发布前直接用 `[y900]` pacman 源或 release 里的 `.pkg.tar.zst`。
+- 配置两个源；`pacman -Syu` 或 GUI Update all。`[y900]` 与 `[y900-local]` 均未签名（`SigLevel = Optional TrustAll`），release 资产先核对 `SHA256SUMS`。
+- 内核按 [BUILD.md](BUILD.md)：board 上保留上一版 `boot_b` 备份；NPU/IRIS/Gaze/AON 模块必须与内核 release 同步安装；新安装需用自己的 root-id。
+- AUR-ready 配方在 [`desktop-env-forks/aur/`](https://github.com/KIDult2226/desktop-env-forks/tree/main/aur)，尚未推送到 AUR；发布前直接用 `[y900]` 或 release 里的包。
+- release `arch-kit-20261221` 仍可下载，但附件里的 `flash/arch` 是 2026-12-21 旧版；最新复现步骤以本仓库 `main` 为准（详见 `REPRODUCE.md` 1.2 的警告）。
