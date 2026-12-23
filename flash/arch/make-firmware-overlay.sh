@@ -41,16 +41,25 @@ for f in brhbtfw20.tlv brhbtnv20.bin; do
     copy "$vendor/bt_firmware/image/$f" "usr/lib/firmware/lenovo/tb522fu/$f"
 done
 
-# Wi-Fi (WCN7850 / WCN7861 lookup paths use the same PEACH files)
-for d in ath12k/WCN7850/hw2.0 ath12k/WCN7861/hw2.0; do
-    copy "$vendor/firmware_mnt/image/peach/amss20.bin" "usr/lib/firmware/$d/amss.bin"
-    copy "$vendor/firmware_mnt/image/peach/phy_ucode20.elf" "usr/lib/firmware/$d/m3.bin"
-    copy "$vendor/firmware_mnt/image/peach/aux_ucode20.elf" "usr/lib/firmware/$d/aux_ucode.bin"
-    copy "$vendor/firmware_mnt/image/peach/bdwlan.elf" "usr/lib/firmware/$d/bdwlan.bin"
-    copy "$vendor/firmware_mnt/image/peach/regdb.bin" "usr/lib/firmware/$d/regdb.bin"
-    copy "$vendor/firmware_mnt/image/tmel_peach_20.elf" "usr/lib/firmware/$d/tmel.bin"
-    copy "$vendor/firmware_mnt/image/peach/qdss_trace_config_v2.cfg" "usr/lib/firmware/$d/qdss_trace_config_v2.cfg"
-done
+# Wi-Fi: the y900/loom10 ath12k peach hw2.0 entry uses .dir = "PEACH/hw2.0"
+# and .board_api1_only = true, so it loads board.bin (never board-2.bin)
+# and qdss_trace_config.bin (download_tme_lite).
+wifi=usr/lib/firmware/ath12k/PEACH/hw2.0
+copy "$vendor/firmware_mnt/image/peach/amss20.bin" "$wifi/amss.bin"
+copy "$vendor/firmware_mnt/image/peach/phy_ucode20.elf" "$wifi/m3.bin"
+copy "$vendor/firmware_mnt/image/peach/aux_ucode20.elf" "$wifi/aux_ucode.bin"
+copy "$vendor/firmware_mnt/image/peach/regdb.bin" "$wifi/regdb.bin"
+copy "$vendor/firmware_mnt/image/tmel_peach_20.elf" "$wifi/tmel.bin"
+copy "$vendor/firmware_mnt/image/peach/qdss_trace_config_v2.cfg" "$wifi/qdss_trace_config.bin"
+
+# board.bin is the raw BDF payload: the single LOAD/.data segment of
+# bdwlan.elf at file offset 0x400, length 0x1e2d0 (123600 bytes).
+bdf="$vendor/firmware_mnt/image/peach/bdwlan.elf"
+[[ -f $bdf ]] || { echo "missing input: $bdf" >&2; exit 1; }
+[[ $(stat -c %s "$bdf") -eq 125420 ]] || { echo "unexpected bdwlan.elf size: $(stat -c %s "$bdf") (expected 125420)" >&2; exit 1; }
+install -d "$out/$wifi"
+dd if="$bdf" of="$out/$wifi/board.bin" bs=1 skip=1024 count=123600 status=none
+chmod 644 "$out/$wifi/board.bin"
 
 # Audio ACF + VPU (audio topology/UCM files live in flash/arch/overlay)
 copy "$vendor/firmware/aw882xx_acf.bin" usr/lib/firmware/qcom/sm8750/lenovo/tb522fu/aw88461_acf.bin

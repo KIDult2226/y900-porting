@@ -23,7 +23,7 @@
 | 步 | 目的 | 做什么 | 用时 | 判据 |
 |---|---|---|---|---|
 | 1 | 打开 bootloader 校验并留下回退底牌 | 9008 EDL 备份 LUN4 / LUN0，UBL 方法解锁，恢复原厂 LUN4 GPT 与 `boot_a/boot_b` | 30–60 分钟 | `fastboot getvar unlocked` 为 `yes`，Android 能进，分区备份有 SHA-256 |
-| 2 | 让 GPU/音频/Wi-Fi/BT/触控有固件可加载 | 从自己的设备/固件提取 vendor 固件，生成固件 overlay | 10 分钟 | 91 个 vendor 文件对上 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) |
+| 2 | 让 GPU/音频/Wi-Fi/BT/触控有固件可加载 | 从自己的设备/固件提取 vendor 固件，生成固件 overlay | 10 分钟 | 84 个 vendor 文件对上 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) |
 | 3 | 做出要写进平板的两个镜像 | 做 32 GiB `arch.img` 与 96 MiB `boot_b` 镜像 | 5–15 分钟 | ext4 标签 `arch`、`ANDROID!` 头、AVB 元数据 `c82349c7…` |
 | 4 | 写入 UFS 正确位置并首次启动 Arch | 9008 写 `boot_b`（LUN4 LBA 331552）和 `userdata`（LUN0 LBA 6448808），回读校验后重启 | 5 分钟 | 串口 `1d6b:0104` 枚举，`root/arch` 能登录 |
 | 5 | 扩满根卷并装基础系统与桌面栈 | `resize2fs /dev/sda16`，联网，建用户，装 `[y900]` 桌面包、插件与配置模板 | 20–40 分钟 | `df -h /` 约 441 GiB；`niri-session` + DMS 进入桌面，`niri validate` 通过 |
@@ -67,7 +67,7 @@
 | 桌面栈包 | [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) release [`desktop-2026.12.19.3`](https://github.com/KIDult2226/desktop-env-forks/releases/tag/desktop-2026.12.19.3)（14 个 aarch64/x86_64 包）或按 `stacks/desktop.json` `main` `49f89aa` 构建 | 下载后 `pacman -U` | 已在 desktop-env-forks release；最新 `main` 可用手动 Actions/本地构建 |
 | 刷机套件 | 本仓库 [`flash/arch/`](../flash/arch/) 与 release `arch-kit-20261221`；含 `flash/arch/make-root-id.sh` | `~/Y900/repos/y900-porting/flash/arch/` | 是 |
 | 配置模板 | 本仓库 [`configs/y900/`](../configs/y900/README.md)：niri/DMS/EasyEffects/ambient/system | 同上 | 是 |
-| vendor 固件（91 个文件） | 从**自己的**设备 dump（`y900-fw.tar`，提取到 `~/Y900/private/firmware/extracted/vendor`）或官方全量包提取；目标清单与 SHA-256 见 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) | `~/Y900/private/firmware/`、`~/Y900/private/build/arch-overlay/` | **不随仓库分发**（厂商二进制），用脚本从自己的转储生成；音频拓扑 `TB522FU-tplg.bin` 与 UCM 已随 `flash/arch/overlay` 提供 |
+| vendor 固件（84 个文件） | 从**自己的**设备 dump（`y900-fw.tar`，提取到 `~/Y900/private/firmware/extracted/vendor`）或官方全量包提取；目标清单与 SHA-256 见 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) | `~/Y900/private/firmware/`、`~/Y900/private/build/arch-overlay/` | **不随仓库分发**（厂商二进制），用脚本从自己的转储生成；音频拓扑 `TB522FU-tplg.bin` 与 UCM 已随 `flash/arch/overlay` 提供 |
 | Magisk v30.7 APK | [topjohnwu/Magisk](https://github.com/topjohnwu/Magisk/releases/tag/v30.7) | `~/Y900/private/magisk/Magisk-v30.7.apk` | 否（第三方） |
 | `dux-lenovo-extras` | <https://github.com/KIDult2226/dux-lenovo-extras> `main` `08dbebd` | git clone | 是 |
 | 其它应用包 | `mark-shot` / `PiliPlus` / `mpv-dux-y900` / `media-kit` release；SPlayer-Next、Thorium、WPS、Gaze 等 | 按第 2.9 节 | 部分在各自 release；Gaze/SPlayer 等为参考机本地包 |
@@ -151,7 +151,7 @@ UBL 包内文件哈希（参考机）：`TB522_xbl_s_devprg_ns.melf` `ba48ef98�
 
 ```bash
 cd ~/Y900/repos/y900-porting
-# 1) 固件 overlay（91 个 vendor 文件，输出目录自己指定）
+# 1) 固件 overlay（84 个 vendor 文件，输出目录自己指定）
 ./flash/arch/make-firmware-overlay.sh \
   ~/Y900/private/firmware/extracted/vendor \
   /tmp/y900-fw-overlay
@@ -526,7 +526,7 @@ y900-npu run --json 2>/dev/null | head     # 若已装 NPU helper
 8. **initramfs 与内核版本必须配对**，且最新 initramfs 的 `/etc/y900-root-id` 绑定你的根卷身份。用最新 `y900/loom10` 构建时务必按 2.5 传入 `Y900_ROOT_ID_FILE`/workflow `root_id`；`check-root` 在挂载前离线检查分区几何、ext4 身份、恢复日志/错误，检查失败会停在维护 shell。旧 release `1023-gaze` 没有这个绑定，可直接首启。
 9. **每次内核更新必须重建/安装 NPU、IRIS、Gaze、AON 模块与 bundle**；vermagic/DT/固件校验不过 NPU 不激活、IRIS 失效或相机模块加载失败。不要把全部模块塞进 initramfs：只提前内建 SMMU 依赖的 `gpucc_sm8750`，其余由 systemd/udev 加载。
 10. **面板保电是 s2idle 的前提**。`panel-novatek-nt36536` 的 `keep_panel_on=1` 持久模块不能丢；撤回或换面板模块后，真实挂起会黑屏/掉 PPS。不要在用户会话活跃时热卸显示链或音频模块。
-11. **Wi-Fi 固件路径**。ath12k 用 PEACH 固件，同时放 `WCN7850/hw2.0` 和 `WCN7861/hw2.0`；`board.bin` 来自 `bdwlan.elf`。蓝牙需要 `qca/lenovo/tb522fu/brhbtnv20.bin`；原厂地址写 `/etc/modprobe.d/90-tb522fu-bluetooth.conf`（0600）可让 `hci_qca` 单次 setup；DMS 启动前 `y900-wait-bluez` 等待 org.bluez（最多 30 s）。
+11. **Wi-Fi 固件路径**。`y900/loom10` 的 ath12k `peach hw2.0` entry 用 `.dir = "PEACH/hw2.0"` 且 `.board_api1_only = true`，固件放 `ath12k/PEACH/hw2.0/`（不是 `WCN7850/hw2.0` 或 `WCN7861/hw2.0`）：`amss.bin`、`m3.bin`、`aux_ucode.bin`、`tmel.bin`、`regdb.bin`、`qdss_trace_config.bin`（由 `qdss_trace_config_v2.cfg` 改名）和 `board.bin`。驱动只读 `board.bin`；dmesg 报错里出现的 `board-2.bin` 只是 `core.c` 的报错字符串，不用找。`board.bin` 是 `bdwlan.elf` 的 `.data` LOAD 段（文件偏移 0x400，长度 0x1e2d0 = 123600 B），不是 ELF 本身，也不是 `bdwlan.bin`；`make-firmware-overlay.sh` 会自动抽出。蓝牙需要 `qca/lenovo/tb522fu/brhbtnv20.bin`；原厂地址写 `/etc/modprobe.d/90-tb522fu-bluetooth.conf`（0600）可让 `hci_qca` 单次 setup；DMS 启动前 `y900-wait-bluez` 等待 org.bluez（最多 30 s）。
 12. **DroidLoom 渲染后端**。不要设置 `debug.renderengine.backend=skiavkthreaded`；在 Turnip 上会导致 `GaneshVkRenderEngine` 析构崩溃、framework 反复重启。保持默认 SkiaGL。
 13. **DroidLoom 内存/进程策略**。`droidloomd.service` 不设 `MemoryMax/MemoryHigh`；宿主压力用 `droidloom-memory-pressure.service` 调 `am kill-all`；THP 由 `tb522fu-thp-madvise.service` 持久设为 `madvise`。
 14. **音频边界**。日用六路硬件上限 1023，monitor 超时/异常回 767 并 ramp；不要裸写 1023 或提高增益绕过 Awinic 监测。StockDAX 与 Studio2 只保留一个音频路由；切换前停流并备份 `~/.local/state/y900-stockdax/`。
@@ -542,7 +542,7 @@ y900-npu run --json 2>/dev/null | head     # 若已装 NPU helper
 
 - `flash/arch/overlay/`：首启 rootfs 配置（fstab、hostname、networkd USB、modules-load/modprobe、UCM、音频拓扑、systemd wants）。
 - `flash/arch/make-firmware-overlay.sh`、`make-rootfs.sh`、`make-bootimg.sh`、`make-root-id.sh`。
-- `flash/arch/firmware-manifest.tsv`：91 个厂商固件目标路径、大小、SHA-256 与来源。
+- `flash/arch/firmware-manifest.tsv`：84 个厂商固件目标路径、大小、SHA-256 与来源。
 - `flash/arch/board/`：参考机内核更新/回退脚本（含个人 guard 检查，仅作参考）。
 - `configs/y900/`：niri、DMS、EasyEffects、ambient daemon、systemd/udev/modprobe 模板（已脱敏）。
 - `audio/loom10-stock/`：StockDAX 用户态源码、profile 打包/部署/回滚脚本（私有输入经 `Y900_AUDIO_PRIVATE` 传入）。
@@ -550,7 +550,7 @@ y900-npu run --json 2>/dev/null | head     # 若已装 NPU helper
 
 已作为 release `arch-kit-20261221` 附件发布：`y900-arch-flash-kit-20261221.tar.gz`、`boot_b-y900-loom10-20261219-1023-gaze.img`、`SHA256SUMS`。
 
-留在本机、未上传的文件：原厂全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（13 GB）、UBL 包（第三方）、`y900-fw.tar` 与 91 个 vendor 固件、`arch.img`/`arch-rootfs.tar.gz`（含固件）、Gaze/SPlayer/WPS 等本地包、原厂 DAX/IR/3D LUT 数据。复现时按脚本从自己的设备或官方包生成。
+留在本机、未上传的文件：原厂全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（13 GB）、UBL 包（第三方）、`y900-fw.tar` 与 84 个 vendor 固件、`arch.img`/`arch-rootfs.tar.gz`（含固件）、Gaze/SPlayer/WPS 等本地包、原厂 DAX/IR/3D LUT 数据。复现时按脚本从自己的设备或官方包生成。
 
 ## 6. 过程时间线
 
