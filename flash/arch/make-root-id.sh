@@ -23,4 +23,9 @@ part=${2,,}
 command -v blkid >/dev/null || { echo "missing host tool: blkid" >&2; exit 1; }
 uuid=$(blkid -p -o value -s UUID "$img")
 [[ -n $uuid ]] || { echo "no ext4 UUID in $img" >&2; exit 1; }
-printf '%s %s\n' "$part" "${uuid,,}" | sha256sum
+# check-root prints the 16 superblock UUID bytes with hexdump ('%02x'), i.e.
+# lowercase hex without dashes; normalize to the same representation.
+uuid=${uuid//-/}
+uuid=${uuid,,}
+[[ $uuid =~ ^[0-9a-f]{32}$ ]] || { echo "unexpected ext4 UUID format: $uuid" >&2; exit 1; }
+printf '%s %s\n' "$part" "$uuid" | sha256sum

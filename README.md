@@ -43,7 +43,7 @@
 | 项目 | 状态 |
 |---|---|
 | 启动 | 解锁 BL；原厂 `boot_a` 留 Android；`boot_b` 跑 Linux；整个 `userdata` 为 ext4 根卷（441 GiB） |
-| 内核 | `7.4.0-rc7-tb522fu-loom10`；[linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` head `5d909632b`（已合并 OV13B10/GT9772B/SC820ACS 相机分支 + USB DP/RTC/HIDRAW + AON/GPUCC/蓝牙/EAS）；新 release [`y900-loom10-20261224-camera`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-camera) 与刷机套件 [`arch-kit-20261224`](https://github.com/KIDult2226/y900-porting/releases/tag/arch-kit-20261224) 已发布；fork 仓库 Actions 当前被禁用，最新内核由本机 `y900/build-kernel.sh` 构建 |
+| 内核 | `7.4.0-rc7-tb522fu-loom10`；[linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` head `5d909632b`（已合并 OV13B10/GT9772B/SC820ACS 相机分支 + USB DP/RTC/HIDRAW + AON/GPUCC/蓝牙/EAS）；新 release [`y900-loom10-20261224-camera`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-camera) 与刷机套件 [`arch-kit-20261224`](https://github.com/KIDult2226/y900-porting/releases/tag/arch-kit-20261224) 已发布，参考机已部署 `#86`（三摄实拍、modules 加载、桌面/服务通过）；fork 仓库 Actions 当前被禁用，最新内核由本机 `y900/build-kernel.sh` 构建 |
 | NPU / 视频 | CDSP HTP 按需启用与撤权；IRIS H.264/HEVC/VP9/AV1 硬解；Gaze HWKM 驱动、AON 相机模块随内核构建 |
 | 桌面（线 B） | 栈清单 `desktop-env-forks` `main` `c03ab8e`（发布分支 `release/tablet-ux-20261223` `bc91c94`）：niri `04c58655`、Smithay `9d669a11`、Dux Shell `433abc6a`、Dux Files `4fd25ca`、dux-qml-common `bcbf973`、dux-qt-runtime `9de2683`、Zones `8c16a42`、虚拟键盘 `e09d36d3`；`[y900]` 消费 GitHub Release `releases/latest/download`，`build-all.yml` 手动触发 |
 | Y900 定制 | 联想附加功能（键盘 RGB、灯环、手电筒、原厂 AON 注视不息屏）、自动亮度、电源策略、配置模板；本地包与 PWA 类应用统一走私有 `[y900-local]` 源（见 [PACKAGING-MATRIX.md](docs/PACKAGING-MATRIX.md)） |

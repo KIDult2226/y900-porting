@@ -208,7 +208,7 @@ PY
 
 ```bash
 ./flash/arch/make-root-id.sh /tmp/arch.img "<PARTUUID>" > /tmp/y900-root-id
-cat /tmp/y900-root-id     # "64位hex  -"
+cat /tmp/y900-root-id     # "64位hex  -"（脚本会把 blkid UUID 去掉连字符，与 initramfs check-root 的 hexdump 格式一致）
 
 # 最新 Image 的两种来源：
 # A) GitHub Actions：fork KIDult2226/linux，push 分支 y900/loom10，
@@ -578,6 +578,8 @@ y900-npu run --json 2>/dev/null | head     # 若已装 NPU helper
 5. 回退：用上一步备份的 `boot_b-backup-*.img` 同样 `dd` 写回 `boot_b`（或 9008），重启；旧内核的 modules 仍在 initramfs 内嵌包中，旧 root 检查会按旧身份通过。
 
 核对：`uname -r`、`lsmod | grep -E 'tb522fu|aw88461|qcom_iris'`、`/usr/local/libexec/y900-npu/activate.loom10 verify`（若已装）、NPU bundle 文件、`/dev/tb522fu-aon-cam`、`systemctl --failed` 为空。
+
+**参考机实测（2026-12-24）**：从 `KIDult2226/y900-loom10-20261224-camera` 与 `arch-kit-20261224` release 下载并核对 SHA-256 后写入 `boot_b` 与 `/boot/Image`，参考机成功启动 `7.4.0-rc7-tb522fu-loom10 #86`（`boot_id=db757025…`）；`gt9772b`/`sc820acs`/`tb522fu_rear_capture`/`tb522fu_aon_cam`/`tb522fu_vi`/`tb522fu_sd`/`qcom_iris` 模块加载，`tb522fu-camera-loom10.service` 与 `braun.service` active；`duxcamera photo` 三摄实拍成功（OV13B10 4208×3120、SC820ACS 3264×2448、OV02B10 1600×1200）。板端全量 `pacman -Syu` 后在 `y900`/`y900-local` 上待更新为 0（仅 `IgnorePkg` 的 3 个包保留）；`niri` 3840×2560@120 scale 3、`dms` user service active。注意 `make-root-id.sh` 已在 `arch-kit-20261224` 资产中修复 UUID 去连字符格式；其它 rootfs 仍应按 2.5 重新生成 root-id。无需重复执行刷机或重启，除非更换内核/rootfs。
 
 ### 2.11 恢复原厂 Android
 
