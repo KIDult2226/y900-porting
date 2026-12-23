@@ -50,7 +50,7 @@ sudo pacman -U niri-dux-touch-*.pkg.tar.zst dux-shell-touch-*.pkg.tar.zst \
   dux-plugin-zones-*.pkg.tar.zst dux-plugin-virtualkeyboard-*.pkg.tar.zst
 ```
 
-`[y900]` 的 `releases/latest/download` 已随 `release-20261223` 更新（niri `04c58655`、Dux `433abc6a`、虚拟键盘 `e09d36d3` 等）；旧 `desktop-2026.12.19.3` 只作留档。需要改 pin 时用 `desktop-env-forks` 的手动 `workflow_dispatch`（`build-all.yml`，需自己 fork/有权限）或本地按 `packages/*/PKGBUILD.in` 构建；AUR-style 配方在 `aur/`。
+`[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.23.1`（niri `04c58655`、Dux `433abc6a`、虚拟键盘 `e09d36d3` 等，带 `y900.db`）；旧 `desktop-2026.12.19.3` 只作留档。需要改 pin 时用 `desktop-env-forks` 的手动 `workflow_dispatch`（`build-all.yml`，需自己 fork/有权限）或本地按 `packages/*/PKGBUILD.in` 构建；AUR-style 配方在 `aur/`。
 
 ### 2. 其它发行版 / 从源码
 

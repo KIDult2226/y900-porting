@@ -120,7 +120,7 @@ sudo systemctl enable --now tb522fu-camera-loom10.service tb522fu-iris-loom10.se
 - 目标包：`niri-dux-touch`、`dux-shell-touch`、`dux-files-touch`、`dux-plugin-zones`、
   `dux-plugin-virtualkeyboard`、`dux-qt-runtime-git`、`quickshell-git`（旧 release 中
   dux-qt-base-git 与 dux-qt-runtime-git 为同一依赖提供）。
-- `[y900]` 的 `releases/latest/download` 已随 `release-20261223` 更新（本地 manifest `private/build/tb522fu-loom7/release-20261223/`，7 个 aarch64 包）；`desktop-2026.12.19.3` 只作旧版留档。改 pin 后需用 `gh workflow run build-all.yml`（需自己 fork/权限，手动）或本地按 PKGBUILD 构建并发布；遵循“不触发 Actions 除非明确要求”。
+- `[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.23.1`（含 `y900.db`、`stack.json`、7 个 aarch64 包；与本地 `release-20261223` 一致）；`desktop-2026.12.19.3` 只作旧版留档。改 pin 后需用 `gh workflow run build-all.yml`（需自己 fork/权限，手动）或本地按 PKGBUILD 构建并发布；遵循“不触发 Actions 除非明确要求”。
 - 内核/面板/触控/音频/相机等硬件专属代码不进桌面包；只通过 linux 内核、DTB、
   板端 rootfs 与固件生效。
 
