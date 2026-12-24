@@ -42,4 +42,4 @@
   nmcli -f DEVICE,STATE,CONNECTION device status
   ```
 
-- **状态**：内核补丁已推送（`ffd85b64a`）并发布 [`y900-loom10-20261224-wifi-fix`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-wifi-fix)（29 资产，SHA256SUMS 校验通过）；`y900-porting-services` 1.0.0-3 配方已提交到 `[y900-local]`。板端当前离线/休眠，待开机后安装新模块+配置并做真实 s2idle 复验。
+- **状态**：内核补丁已推送（`ffd85b64a`）并发布 [`y900-loom10-20261224-wifi-fix`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-wifi-fix)（29 资产，SHA256SUMS 校验通过）；`y900-porting-services` 1.0.0-3 配方已提交到 `[y900-local]`（`cf1e34d`）。板端当前离线/休眠，待开机后安装新模块+配置并做真实 s2idle 复验。

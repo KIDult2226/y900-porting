@@ -11,7 +11,7 @@
 | 层 | 最终状态 |
 |---|---|
 | 启动 | 解锁 BL，原厂 `boot_a` 留 Android，`boot_b` 跑 Linux；`userdata` 全盘 ext4（441 GiB）挂 `/`；原厂 `init_boot` 可回退 |
-| 内核 | `7.4.0-rc7-tb522fu-loom10`，分支 `y900/loom10` head `5d909632b`（OV13B10/GT9772B/SC820ACS 相机分支已合入，含 USB-C DP/PHY/RTC/HIDRAW + AON/GPUCC/蓝牙/EAS）；最新 release [`y900-loom10-20261224-camera`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-camera)；本机 `y900/build-kernel.sh` 构建，GitHub fork 的 Actions 当前被禁用 |
+| 内核 | `7.4.0-rc7-tb522fu-loom10`，分支 `y900/loom10` head `ffd85b64a`（相机已合入 + ath12k WoWLAN/s2idle 修复）；最新 release [`y900-loom10-20261224-wifi-fix`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-wifi-fix)（前版 `y900-loom10-20261224-camera`）；本机 `y900/build-kernel.sh` 构建，GitHub fork 的 Actions 当前被禁用 |
 | 桌面 | 线 B 栈：niri `04c58655` + Dux Shell `433abc6a` + Dux Files `4fd25ca` + qml-common `bcbf973` + qt-runtime `9de2683` + Zones `8c16a42` + 虚拟键盘 `e09d36d`；3840×2560@120，3× HiDPI；实机配置模板在 `configs/y900/` |
 | 硬件 | 显示、触控、磁吸键盘（含 RGB）、触控板、GPU、六路扬声器、三摄（含公开主线 OV13B10+GT9772B+SC820ACS）、Wi-Fi、蓝牙、SD、传感器、NPU、IRIS 硬解、手电筒、灯环、AON 注视可用；TPM/无线充电/触觉等仍未通过；USB-C DP/USB Host 见 [HARDWARE-MATRIX.md](HARDWARE-MATRIX.md) 最新回执 |
 | Android | DroidLoom `main` `0b5a9d8`（上游 release 67 基线）运行 Android 17 cell；平板身份、Activity Embedding、微信分栏、Monet、App Freezer、内存压力策略、UnifiedPush 配套已落地 |
@@ -63,7 +63,7 @@
 | `ArchLinuxARM-aarch64-latest.tar.gz` + `.sig` | [Arch Linux ARM 官方](https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz)，用 `archlinuxarm.gpg` 验签 | `~/Y900/private/build/ArchLinuxARM-aarch64-latest.tar.gz` | 否（官方源，829 MB） |
 | UBL 解锁包（`TB522_xbl_s_devprg_ns.melf`、`B_GPT_main4.bin`、`Unlock_8E_UEFI.img` 等） | 酷安 [74842401](https://www.coolapk.com/feed/74842401)（作者 `@啊对对对6`）；哈希见 `~/Y900/private/ubl-restore/README.md` | `~/Y900/TB522_UBL_酷安@啊对对对6/` | 否（第三方文件，按哈希核对） |
 | 原厂固件包 | ZUI 全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（仅作恢复/参考，别拿它的 GPT 当 2.5.10.076）；设备实际运行 2.5.10.076 | `~/Y900/TB522_ZUXOS_2.0.15.026_Tool.7z` | 否（13 GB，超过 GitHub 限制） |
-| 内核 Image / 模块 / 脚本 | [linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` head `5d909632b`；最新 release [`y900-loom10-20261224-camera`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-camera)（含 Image/modules/DTB/NPU/IRIS/Gaze/AON/rear-capture 与 `SHA256SUMS`）；旧 release `y900-loom10-20261219-1023-gaze` 仅历史 | 从最新 release 下载，或本机 `y900/build-kernel.sh` 构建 | 是；Actions 在 fork 被禁用，故用本机构建后发布 |
+| 内核 Image / 模块 / 脚本 | [linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` head `ffd85b64a`；最新 release [`y900-loom10-20261224-wifi-fix`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-wifi-fix)（含 Image/modules/DTB/NPU/IRIS/Gaze/AON/rear-capture 与 `SHA256SUMS`；相机基线为 `y900-loom10-20261224-camera`）；旧 release `y900-loom10-20261219-1023-gaze` 仅历史 | 从最新 release 下载，或本机 `y900/build-kernel.sh` 构建 | 是；Actions 在 fork 被禁用，故用本机构建后发布 |
 | 桌面栈包 | [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) `releases/latest/download`（release `desktop-2026.12.23.1`，含 `y900.db` 与 7 个 aarch64 包）或按 `stacks/desktop.json` 当前 pin（`main` `c03ab8e` / `release/tablet-ux-20261223` `bc91c94`）构建 | 配 `[y900]` 后 `pacman -S`，或下载后 `pacman -U` | 最新版已进 release；需要更新栈时手动 `workflow_dispatch` 或本地构建 |
 | 刷机套件 | 本仓库 [`flash/arch/`](../flash/arch/) 与新 release [`arch-kit-20261224`](https://github.com/KIDult2226/y900-porting/releases/tag/arch-kit-20261224)（更新脚本/overlay/manifest + 参考 rootfs 的 `boot_b`）；含 `flash/arch/make-root-id.sh` | 下载 release 或 `~/Y900/repos/y900-porting/flash/arch/` | 是；新 rootfs 首启仍建议先用旧 `arch-kit-20261221` 的 1023-gaze `boot_b`，或自定义 root-id 重建 |
 | 配置模板 | 本仓库 [`configs/y900/`](../configs/y900/README.md)：niri/DMS/EasyEffects/ambient/system | 同上 | 是 |
@@ -189,7 +189,7 @@ blkid -p -o value -s UUID /tmp/arch.img
 
 **首启最省事**：用旧 release `arch-kit-20261221` 的 `boot_b-y900-loom10-20261219-1023-gaze.img`（旧 1023-gaze Image）首次启动任意自己生成的 rootfs；它没有 root-check 绑定。启动后从 `/sys/class/block/sda16/uevent` 读出 PARTUUID，再按 2.10 升级最新内核。`arch-kit-20261224` 的 `boot_b-y900-loom10-20261224-camera.img` 是带相机/DP/USB 提交和 root-check 的新镜像，默认绑定参考机 rootfs；已有匹配 rootfs/参考机或自行指定 root-id 重建后可用。
 
-**或直接用最新内核**（`y900/loom10` head `5d909632b`，含 OV13B10/GT9772B/SC820ACS + AON/GPUCC/蓝牙/DP/USB/HIDRAW）：最新 `y900/check-root` 会把根卷绑定到 `/etc/y900-root-id`（`PARTUUID + ext4-UUID` 的 sha256sum 行），所以必须在**刷机前**先拿到 userdata 的 PARTUUID；用 `arch-kit-20261224` 的参考 `boot_b` 仅适用于参考 rootfs，其他 rootfs 请用旧 boot_b 首启后升级或按下面的 root-id 重新构建。可在主机从 2.1 的 LUN0 GPT 备份解析（`gpt-lun0/gpt.primary.bin` 是 qdl-rs 的 4096 字节扇区 dump；路径换成你自己的备份）：
+**或直接用最新内核**（`y900/loom10` head `ffd85b64a`，含相机合并 + ath12k WoWLAN 修复 + AON/GPUCC/蓝牙/DP/USB/HIDRAW）：最新 `y900/check-root` 会把根卷绑定到 `/etc/y900-root-id`（`PARTUUID + ext4-UUID` 的 sha256sum 行），所以必须在**刷机前**先拿到 userdata 的 PARTUUID；用 `arch-kit-20261224` 的参考 `boot_b` 仅适用于参考 rootfs，其他 rootfs 请用旧 boot_b 首启后升级或按下面的 root-id 重新构建。可在主机从 2.1 的 LUN0 GPT 备份解析（`gpt-lun0/gpt.primary.bin` 是 qdl-rs 的 4096 字节扇区 dump；路径换成你自己的备份）：
 
 ```bash
 python3 - <<'PY'
@@ -650,7 +650,7 @@ y900-npu run --json 2>/dev/null | head     # 若已装 NPU helper
 
 - 本 hub：<https://github.com/KIDult2226/y900-porting>
 - Y900 线：[docs/Y900.md](Y900.md) · Universal 线：[docs/UNIVERSAL.md](UNIVERSAL.md) · 配置模板：[configs/y900/README.md](../configs/y900/README.md)
-- 内核：<https://github.com/KIDult2226/linux>（`y900/loom10`，当前 `5d909632b`）· 最新发布：<https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-camera> · 刷机套件：<https://github.com/KIDult2226/y900-porting/releases/tag/arch-kit-20261224>
+- 内核：<https://github.com/KIDult2226/linux>（`y900/loom10`，当前 `ffd85b64a`）· 最新发布：<https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-wifi-fix> · 刷机套件：<https://github.com/KIDult2226/y900-porting/releases/tag/arch-kit-20261224>
 - 桌面构建/仓库：<https://github.com/KIDult2226/desktop-env-forks> · 最新发布（pacman 源）：<https://github.com/KIDult2226/desktop-env-forks/releases/latest>
 - 桌面组件：<https://github.com/KIDult2226/niri>、<https://github.com/KIDult2226/DankMaterialShell>、<https://github.com/KIDult2226/dux-files>、<https://github.com/KIDult2226/dux-qml-common>、<https://github.com/KIDult2226/dux-qt-runtime>、<https://github.com/KIDult2226/dux-zones>、<https://github.com/KIDult2226/dux-virtualkeyboard>、<https://github.com/KIDult2226/dux-transfer-shelf>、<https://github.com/KIDult2226/dms-wifi-qr-scanner>、<https://github.com/KIDult2226/dux-lenovo-extras>、<https://github.com/KIDult2226/Network-Indicator>、<https://github.com/KIDult2226/quickshell>、<https://github.com/KIDult2226/smithay>
 - 应用：<https://github.com/KIDult2226/droidloom>、<https://github.com/KIDult2226/mark-shot>、<https://github.com/KIDult2226/PiliPlus>、<https://github.com/KIDult2226/media-kit>、<https://github.com/KIDult2226/mpv-dux-y900>

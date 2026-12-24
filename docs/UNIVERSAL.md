@@ -29,7 +29,7 @@ Wayland 机器都可以从 release 装包或从源码编译，不需要 Y900 的
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900) | `main` `893aa56e` | Dux/Material 3 风格 OSD、触屏手势、歌词/音轨/字幕菜单；面板 LUT 为 Y900 可选 | release `y900-20261218` |
 | [DroidLoom](https://github.com/KIDult2226/droidloom) | `main` `0b5a9d8` | 通用部分：cell `/dev/hw_random`、CSD 返回键/标题栏 hit-box、触摸路由隔离、10-bit 窗口格式、colour dataspace 测试、host HDR/color capability 上报 | 按上游 `denialwm/droidloom` 安装；Y900 product/identity 在 `contrib/y900` 与 supervisor 的条件分支 |
 | [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | `main` `c03ab8e` | 桌面栈 manifest、双架构 PKGBUILD 模板、GitHub Actions 构建、`y900.db` pacman 源、AUR 配方 | `aur/*` 配方或直接取 release 包；`stacks/desktop.json` 为 pin 源 |
-| [linux](https://github.com/KIDult2226/linux) | `y900/loom10` `5d909632b` | 可 cherry-pick 的通用修复：Linux 7.4、Rust binder PID-ns freezer、ZRAM/UCLAMP/MGLRU/PROC_CHILDREN、EAS 容量权重思路 | 从对应 commit 取补丁；Y900 DT/驱动在 `y900/` 与 TB522FU commit（相机分支已合并） |
+| [linux](https://github.com/KIDult2226/linux) | `y900/loom10` `ffd85b64a` | 可 cherry-pick 的通用修复：Linux 7.4、Rust binder PID-ns freezer、ZRAM/UCLAMP/MGLRU/PROC_CHILDREN、EAS 容量权重思路；Y900 侧含相机与 ath12k WoWLAN/s2idle 修复 | 从对应 commit 取补丁；Y900 DT/驱动在 `y900/` 与 TB522FU commit（相机分支已合并） |
 
 完整改动摘要与历史分支见 [REPOS.md](REPOS.md)；每个仓库 README 顶部也分列
 **通用（Universal）** 与 **Y900 / 8E 专用** 两部分。
