@@ -27,7 +27,7 @@
 | `dux-plugin-transfer-shelf` | `1.0.0.r19.gdc5c344e-1` | GitHub `main` git source，每日调度重建 |
 | `cmb-firmbank` / `denial-wine` / `denial-fex-wine` | `12.0.0.7-1` / `12.0.rc1-1` / `2612-1` | 本地缓存 repack；`cmb-firmbank` 需内核 `CONFIG_HIDRAW=y` |
 | `wps-office-cn` / `todesk-bin` | `12.1.2.30327-2` / `5.2.5.0-3` | AUR/CDN 自动刷新（`update_wps`/`update_todesk`）；板端当前待更新:`wps 12.1.2.30327-1 -> 2`、`todesk 5.2.4.0-3 -> 5.2.5.0-3` |
-| `y900-porting-services` | `1.0.0-5` | 本地 helper 包；1.0.0-5 新增手写笔 UPower/udev 通知、`pen-charge-status` 与旧 NVT hwdb 清理，并保留 `ath12k.wowlan_enable=0` + system-sleep hook（板端当前装 1.0.0-2，1.0.0-5 待 runner 在线构建） |
+| `y900-porting-services` | `1.0.0-5` | 本地 helper 包；1.0.0-4 新增手写笔 UPower/udev 通知、`pen-charge-status` 与旧 NVT hwdb 清理，1.0.0-5 增加自适应 `y900-zram-setup`，并保留 `ath12k.wowlan_enable=0` + system-sleep hook；workflow `51535964288` 已在 Y900 runner 构建成功，板端更新待同步/安装 |
 | `v4l2loopback-y900` | `0.15.4-2` | 预编译内核模块；内核更新后按同内核树重建（`manual`，需 `allow_manual=true`） |
 | `niri-screenshare` / `dux-handwriting` / `dux-imefocus` | 已发布 | 本地/上游源码配方 |
 

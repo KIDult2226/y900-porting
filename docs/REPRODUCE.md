@@ -380,7 +380,7 @@ install -Dm644 configs/y900/system/etc/systemd/user/tb522fu-keyboard-rescan.serv
   ~/.config/systemd/user/tb522fu-keyboard-rescan.service
 systemctl --user daemon-reload
 # 移植辅助服务包（SD 自动挂载、键盘灯、侧键、y900-sound、手写笔 UPower/udev 通知等；按需启用 units）
-# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-5,含 ath12k WoWLAN 规避、手写笔通知/状态脚本与 zram helper):
+# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-5; runner workflow 51535964288 已构建成功; 含 ath12k WoWLAN 规避、手写笔通知/状态脚本与 zram helper):
 sudo pacman -S --needed y900-porting-services
 # 若不用本地源,手动安装 ISSUE-1/手写笔模板:
 # sudo install -Dm644 configs/y900/system/etc/modprobe.d/90-y900-ath12k.conf /etc/modprobe.d/
