@@ -36,3 +36,11 @@
 - 所有相关 workflow `runs-on` 为 GitHub-hosted，Y900 上无 runner 进程、未运行编译。
 - GitHub release 含预编译 `.pkg.tar.zst`、`SHA256SUMS`、changelog 与 `sync_release_repo.py`；板端同步后 `pacman -Sl y900-local` / `pacman -Qu` 正常，`y900-local-sync.path` active。
 - 不泄露私有源码/凭据；不覆盖他人未提交工作；不 force-push；未经用户明确要求不自动升级或触发无关 CI。
+
+### 一次性遗留未归属文件迁移（升级旧手工部署时）
+
+旧的手工部署可能在 `/etc`、`/usr/local` 留下不属于任何 pacman 包的文件；新包接管这些路径时 `pacman -S/-U` 会报 `exists in filesystem`。不要用 `--overwrite '*'`。使用 release 里的 `safe_pacman_install.py`（会先正常执行 pacman；仅当冲突路径经 `pacman -Qqo` 验证为**无归属**且不是目录时，才对该精确路径追加 `--overwrite` 重试；若被其他包拥有则中止）：
+
+```sh
+sudo python3 safe_pacman_install.py y900-local/y900-porting-services
+```
