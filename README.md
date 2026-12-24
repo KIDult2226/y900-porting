@@ -14,7 +14,7 @@
 - **[docs/HARDWARE-MATRIX.md](docs/HARDWARE-MATRIX.md)** — 45 项硬件 + 跨组件逐项实测状态、边界与未通过项。
 - **[docs/REPRODUCE.md](docs/REPRODUCE.md)** — 最短路径复现教程：从原厂 Android 2.5.10.076 刷入、建 rootfs/boot 镜像、更新内核到可日用系统。
 - **[configs/y900/](configs/y900/)** — 实机脱敏配置模板：niri、Dux/DMS、EasyEffects、自动亮度 daemon、systemd/udev/modprobe。
-- **[docs/DUX-LENOVO-EXTRAS.md](docs/DUX-LENOVO-EXTRAS.md)** · **[docs/DROIDLOOM-Y900.md](docs/DROIDLOOM-Y900.md)** · **[docs/ANDROID-HARDWARE-EVIDENCE.md](docs/ANDROID-HARDWARE-EVIDENCE.md)** · **[docs/BUILD.md](docs/BUILD.md)** · **[docs/PACMAN-REPO-Y900.md](docs/PACMAN-REPO-Y900.md)** · **[docs/PACKAGING-STANDARD.md](docs/PACKAGING-STANDARD.md)** · **[docs/PACKAGING-MATRIX.md](docs/PACKAGING-MATRIX.md)** · **[docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md)** · **[docs/RELEASES.md](docs/RELEASES.md)**
+- **[docs/DUX-LENOVO-EXTRAS.md](docs/DUX-LENOVO-EXTRAS.md)** · **[docs/DROIDLOOM-Y900.md](docs/DROIDLOOM-Y900.md)** · **[docs/ANDROID-HARDWARE-EVIDENCE.md](docs/ANDROID-HARDWARE-EVIDENCE.md)** · **[docs/BOARD-SELF-UPDATE.md](docs/BOARD-SELF-UPDATE.md)** · **[docs/BUILD.md](docs/BUILD.md)** · **[docs/PACMAN-REPO-Y900.md](docs/PACMAN-REPO-Y900.md)** · **[docs/PACKAGING-STANDARD.md](docs/PACKAGING-STANDARD.md)** · **[docs/PACKAGING-MATRIX.md](docs/PACKAGING-MATRIX.md)** · **[docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md)** · **[docs/RELEASES.md](docs/RELEASES.md)**
 - 仓库：[linux](https://github.com/KIDult2226/linux)（`y900/loom10`）、[dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras)、[droidloom](https://github.com/KIDult2226/droidloom)（Y900 部分）、[y900-porting](https://github.com/KIDult2226/y900-porting)（本仓库，含 `flash/arch/` 与 `audio/loom10-stock/`）、私有 `y900-local-pkgs`（所有新落地包与本地方案唯一来源）。
 
 ### 线 B · Universal 通用软件

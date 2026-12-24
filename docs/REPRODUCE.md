@@ -568,6 +568,8 @@ y900-npu run --json 2>/dev/null | head     # 若已装 NPU helper
 
 ### 2.10 内核更新与回退（通用步骤）
 
+> 参考机/联网平板可直接使用板端自更新流程：[BOARD-SELF-UPDATE.md](BOARD-SELF-UPDATE.md)（从 `y900-loom10-20261224-stylus` release 拉取并校验 `Image`/`modules.tar.gz`/DTB/`boot_b`/userspace tar，脚本 `flash/arch/board/self-update-stylus.sh` 自动备份、安装、回读校验）。
+
 **目的**：把板端内核升级到最新 `y900/loom10`（如 CP293/294/299–301），同时保证 NPU/IRIS/AON/Gaze 模块与 vermagic 一致。参考机 `flash/arch/board/prepare-boot-loom10.sh` 与 `select-kernel.loom10` 内置了作者机器的会话/电量/guard 检查，**新机器不要直接照抄**；用下面的通用流程：
 
 1. 在主机按 2.5 用你自己的 `PARTUUID`/rootfs UUID 生成 `root-id`，构建或从 CI 拿到最新 artifact（`Image` 已内嵌对应 initramfs；如果用了旧 root-id 会拒绝挂载，`root_id` 输入别填错）。

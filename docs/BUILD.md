@@ -6,7 +6,7 @@
 
 内核源码在 [`KIDult2226/linux`](https://github.com/KIDult2226/linux) 分支 `y900/loom10`
 （2026-12-24 head `4a16c234f`，含相机、ath12k WoWLAN/resume 与原生手写笔分辨率/CPS8601 充电修复）；
-`y900/build-kernel.sh` 是一键构建入口。当前 fork 仓库的 GitHub Actions 被禁用，
+`y900/build-kernel.sh` 是一键构建入口；板端联网自更新流程见 [BOARD-SELF-UPDATE.md](BOARD-SELF-UPDATE.md)。当前 fork 仓库的 GitHub Actions 被禁用，
 推荐在本机/ARM64 构建机直接构建后上传 release：
 
 ```bash
