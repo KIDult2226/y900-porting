@@ -424,7 +424,7 @@ fi
 sudo install -Dm755 configs/y900/system/usr/local/libexec/y900-zram-setup /usr/local/libexec/y900-zram-setup
 sudo install -Dm644 configs/y900/system/etc/systemd/system/zram-swap.service /etc/systemd/system/zram-swap.service
 sudo install -Dm644 configs/y900/system/etc/sysctl.d/90-y900-zram.conf /etc/sysctl.d/90-y900-zram.conf
-# Y900 PPD 0.30-9 配置（需先安装本地 power-profiles-daemon 包；改后重启）
+# Y900 PPD 0.30-10 配置（需先安装本地 power-profiles-daemon 包；改后重启）
 if pacman -Q power-profiles-daemon >/dev/null 2>&1; then
   sudo install -Dm644 configs/y900/system/etc/power-profiles-daemon.conf.d/90-y900-power.conf.example /etc/power-profiles-daemon.conf.d/90-y900-power.conf
   sudo systemctl restart power-profiles-daemon

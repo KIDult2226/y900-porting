@@ -56,7 +56,7 @@
   成功的 MIME/桌面关联检查，跳过每次组件启动的约 200 个 `gio/grep/awk` 子进程。
   需要 `wps-office-cn`、`bubblewrap`、`python`；本目录 `install.sh` 仅作应急修复。
 - `etc/power-profiles-daemon.conf.d/90-y900-power.conf.example`：Y900
-  `power-profiles-daemon` 0.30-9 示例（power-saver 40% 上限、schedutil rate limit
+  `power-profiles-daemon` 0.30-10 示例（power-saver 40% 上限、schedutil rate limit
   100）；装到 `/etc/power-profiles-daemon.conf.d/90-y900-power.conf`，改后重启
   `power-profiles-daemon`。正式本地包配方在
   `y900-local-pkgs/packages/power-profiles-daemon`。
