@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Board-side self update (all Y900 SKUs, 8+128/12+256/16+512):
-# pull the newest KIDult2226/linux release that carries portable boot_b and
-# userspace assets, verify SHA-256, install modules/DTB/Image/userspace, flash
-# boot_b and verify by readback. Run as root on the Y900 tablet with internet.
+# pull the newest KIDult2226/linux release that carries portable boot_b,
+# userspace and kernel companion assets; verify SHA-256, install modules/DTB/
+# Image/userspace + NPU/IRIS/camera/AON/PM3 helpers, flash boot_b and verify
+# by readback. Run as root on the Y900 tablet with internet.
 #
-# Usage: sudo bash flash/arch/board/self-update.sh [--reboot | --plan]
+# Usage: sudo bash flash/arch/board/self-update.sh [--reboot | --plan | --companions-only]
+#   --plan             print the auto-selected release and assets; change nothing
+#   --companions-only  install release userspace + NPU/IRIS/camera/AON helpers
+#                      for the currently running kernel; do not touch boot_b
+#   --reboot           reboot only after a successful full update
 # Optional overrides:
 #   RELEASE_TAG=<tag>   pin a specific release (default: newest suitable release)
 #   REPO=<owner/repo>   kernel repository (default: KIDult2226/linux)
@@ -15,25 +20,37 @@ RELEASE_TAG=${RELEASE_TAG:-}
 ROOTFS_BOOT=/dev/disk/by-partlabel/boot_b
 REBOOT=0
 PLAN_ONLY=0
+COMPANIONS_ONLY=0
 
 for arg in "$@"; do
     case "$arg" in
         --reboot) REBOOT=1 ;;
         --plan) PLAN_ONLY=1 ;;
-        *) echo "usage: sudo bash $0 [--reboot | --plan]" >&2; exit 64 ;;
+        --companions-only) COMPANIONS_ONLY=1 ;;
+        *) echo "usage: sudo bash $0 [--reboot | --plan | --companions-only]" >&2; exit 64 ;;
     esac
 done
+if [[ $PLAN_ONLY == 1 && $COMPANIONS_ONLY == 1 ]]; then
+    echo "usage: --plan and --companions-only cannot be combined" >&2
+    exit 64
+fi
+if [[ $REBOOT == 1 && $COMPANIONS_ONLY == 1 ]]; then
+    echo "--reboot cannot be combined with --companions-only" >&2
+    exit 64
+fi
 
 if [[ -n $RELEASE_TAG && ! $RELEASE_TAG =~ ^[A-Za-z0-9._+-]+$ ]]; then
     echo "invalid RELEASE_TAG: $RELEASE_TAG" >&2
     exit 1
 fi
 
-for c in curl python3 sha256sum tar dd; do
+for c in curl python3 sha256sum tar; do
     command -v "$c" >/dev/null || { echo "missing tool: $c" >&2; exit 1; }
 done
-if [[ $PLAN_ONLY != 1 ]]; then
-    command -v depmod >/dev/null || { echo "missing tool: depmod" >&2; exit 1; }
+if [[ $PLAN_ONLY != 1 && $COMPANIONS_ONLY != 1 ]]; then
+    for c in dd depmod blockdev install; do
+        command -v "$c" >/dev/null || { echo "missing tool: $c" >&2; exit 1; }
+    done
 fi
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/y900-self-update.XXXXXX")
@@ -49,8 +66,9 @@ else
         "${API}?per_page=50" -o "$META_JSON"
 fi
 
-# Choose the newest release that actually carries the board self-update assets.
-# "releases/latest" can point at a kernel-only release (no boot_b/userspace).
+# Choose the newest release that carries the complete portable board self-update
+# contract. "releases/latest" can point at a kernel-only release (no boot_b or
+# companion services), so select by assets instead of by version/date tag.
 PLAN=$(python3 - "$META_JSON" "$RELEASE_TAG" <<'PY'
 import json
 import re
@@ -60,7 +78,25 @@ path, want = sys.argv[1], sys.argv[2]
 with open(path, encoding="utf-8") as fh:
     data = json.load(fh)
 releases = data if isinstance(data, list) else [data]
-required = ("Image", "modules.tar.gz", "sm8750-lenovo-y900-acm.dtb", "SHA256SUMS")
+core = ("Image", "modules.tar.gz", "sm8750-lenovo-y900-acm.dtb", "SHA256SUMS")
+companion = (
+    "activate",
+    "activate.template",
+    "install-npu-bundle.sh",
+    "cdsp-session.sh",
+    "fw.sha256",
+    "tb522fu-cdsp-enable.ko",
+    "tb522fu-cdsp-enable.note",
+    "activate-iris.sh",
+    "tb522fu-iris-loom10.service",
+    "tb522fu-camera-loom10.service",
+    "tb522fu-aon-cam.service",
+    "70-tb522fu-aon-cam.rules",
+    "tb522fu-gaze-awake",
+    "y900-pm3-read-pon",
+    "y900-pm3-pon.service",
+)
+required = core + companion
 
 for rel in releases:
     if not isinstance(rel, dict) or rel.get("draft"):
@@ -86,44 +122,51 @@ for rel in releases:
         boots.sort(key=lambda n: ("universal" not in n, n))
         boot = boots[0]
     users.sort(key=lambda n: ("stylus" in n, n))
-    print(f"{tag}\t{boot}\t{users[0]}")
+    print("\t".join((tag, boot, users[0], *companion)))
     break
 else:
     suffix = f" for tag {want}" if want else ""
-    sys.exit(f"no suitable release with boot_b/userspace assets found in {path}{suffix}")
+    sys.exit(f"no suitable release with complete self-update assets found in {path}{suffix}")
 PY
 )
-IFS=$'\t' read -r release_tag boot_asset userspace_asset <<<"$PLAN"
-[[ -n $release_tag && -n $boot_asset && -n $userspace_asset ]] || {
+IFS=$'\t' read -r -a plan_fields <<<"$PLAN"
+release_tag=${plan_fields[0]:-}
+boot_asset=${plan_fields[1]:-}
+userspace_asset=${plan_fields[2]:-}
+companion_assets=("${plan_fields[@]:3}")
+[[ -n $release_tag && -n $boot_asset && -n $userspace_asset && ${#companion_assets[@]} -gt 0 ]] || {
     echo "failed to resolve release plan" >&2
     exit 1
 }
-for f in "$boot_asset" "$userspace_asset"; do
+for f in "$boot_asset" "$userspace_asset" "${companion_assets[@]}"; do
     [[ $f =~ ^[A-Za-z0-9._+-]+$ ]] || { echo "unsafe asset name: $f" >&2; exit 1; }
 done
 
 echo "release: $REPO $release_tag"
 echo "boot_b asset: $boot_asset"
 echo "userspace asset: $userspace_asset"
+printf 'companion assets: %s\n' "${companion_assets[*]}"
 if [[ $PLAN_ONLY == 1 ]]; then
     exit 0
 fi
 
 if [[ $EUID != 0 ]]; then
-    echo "run as root: sudo bash $0 [--reboot]" >&2
+    echo "run as root: sudo bash $0 [--reboot | --companions-only]" >&2
     exit 1
 fi
 if [[ ! -f /etc/tb522fu/board || $(</etc/tb522fu/board) != lenovo-tb522fu ]]; then
     echo "refusing: /etc/tb522fu/board is not lenovo-tb522fu" >&2
     exit 1
 fi
-if [[ ! -b $ROOTFS_BOOT ]]; then
-    echo "refusing: missing $ROOTFS_BOOT" >&2
-    exit 1
-fi
-if [[ $(blockdev --getsize64 "$ROOTFS_BOOT") != 100663296 ]]; then
-    echo "refusing: boot_b is not 96MiB" >&2
-    exit 1
+if [[ $COMPANIONS_ONLY != 1 ]]; then
+    if [[ ! -b $ROOTFS_BOOT ]]; then
+        echo "refusing: missing $ROOTFS_BOOT" >&2
+        exit 1
+    fi
+    if [[ $(blockdev --getsize64 "$ROOTFS_BOOT") != 100663296 ]]; then
+        echo "refusing: boot_b is not 96MiB" >&2
+        exit 1
+    fi
 fi
 
 BASE="https://github.com/${REPO}/releases/download/${release_tag}"
@@ -132,14 +175,24 @@ WORK="$BK/download"
 install -d -m 700 "$BK" "$WORK"
 echo "download dir: $WORK"
 cd "$WORK"
+
+download_assets=("${companion_assets[@]}" "$userspace_asset")
+check_assets=("${companion_assets[@]}" "$userspace_asset" modules.tar.gz)
+if [[ $COMPANIONS_ONLY != 1 ]]; then
+    download_assets=(Image modules.tar.gz sm8750-lenovo-y900-acm.dtb "$boot_asset" "$userspace_asset" "${companion_assets[@]}")
+    check_assets=(Image modules.tar.gz sm8750-lenovo-y900-acm.dtb "$boot_asset" "$userspace_asset" "${companion_assets[@]}")
+else
+    download_assets=(modules.tar.gz "${download_assets[@]}")
+fi
+
+echo "downloading release assets"
 curl -fLsS --retry 3 --connect-timeout 15 -O "$BASE/SHA256SUMS"
-for f in Image modules.tar.gz sm8750-lenovo-y900-acm.dtb "$boot_asset" "$userspace_asset"; do
+for f in "${download_assets[@]}"; do
     echo "downloading $f"
     curl -fLsS --retry 3 --connect-timeout 15 -O "$BASE/$f"
 done
-check_files=(Image modules.tar.gz sm8750-lenovo-y900-acm.dtb "$boot_asset" "$userspace_asset")
 checksum_lines=()
-for f in "${check_files[@]}"; do
+for f in "${check_assets[@]}"; do
     esc=${f//./\\.}
     line=$(grep -E "  (\\./)?${esc}\$" SHA256SUMS | head -n 1 || true)
     [[ -n $line ]] || { echo "missing checksum entry: $f" >&2; exit 1; }
@@ -153,18 +206,28 @@ KREL=$(tar -tzf modules.tar.gz | awk -F/ '
         print $(i+3); exit
     }')
 [[ -n $KREL ]] || { echo "cannot determine kernel release from modules.tar.gz" >&2; exit 1; }
+if [[ $COMPANIONS_ONLY == 1 ]]; then
+    RUNNING_KREL=$(uname -r)
+    if [[ $KREL != "$RUNNING_KREL" ]]; then
+        echo "refusing companions-only: release kernel $KREL != running kernel $RUNNING_KREL" >&2
+        echo "run a full self-update or set RELEASE_TAG to the matching release" >&2
+        exit 1
+    fi
+fi
 
 echo "backing up current state to $BK"
-if [[ ! -f $BK/boot_b.old.img ]]; then
-    dd if="$ROOTFS_BOOT" of="$BK/boot_b.old.img" bs=4M iflag=direct status=none
-fi
-if [[ -f /boot/Image ]]; then cp -a /boot/Image "$BK/Image.old"; fi
-if [[ -f /boot/dtbs/qcom/sm8750-lenovo-y900-acm.dtb ]]; then
-    cp -a /boot/dtbs/qcom/sm8750-lenovo-y900-acm.dtb "$BK/sm8750-lenovo-y900-acm.dtb.old"
-fi
 OLD_KREL=$(uname -r)
-if [[ ! -f $BK/modules-old.tar.gz && -d /usr/lib/modules/$OLD_KREL ]]; then
-    tar -czf "$BK/modules-old.tar.gz" -C / "usr/lib/modules/$OLD_KREL" || true
+if [[ $COMPANIONS_ONLY != 1 ]]; then
+    if [[ ! -f $BK/boot_b.old.img ]]; then
+        dd if="$ROOTFS_BOOT" of="$BK/boot_b.old.img" bs=4M iflag=direct status=none
+    fi
+    if [[ -f /boot/Image ]]; then cp -a /boot/Image "$BK/Image.old"; fi
+    if [[ -f /boot/dtbs/qcom/sm8750-lenovo-y900-acm.dtb ]]; then
+        cp -a /boot/dtbs/qcom/sm8750-lenovo-y900-acm.dtb "$BK/sm8750-lenovo-y900-acm.dtb.old"
+    fi
+    if [[ ! -f $BK/modules-old.tar.gz && -d /usr/lib/modules/$OLD_KREL ]]; then
+        tar -czf "$BK/modules-old.tar.gz" -C / "usr/lib/modules/$OLD_KREL" || true
+    fi
 fi
 if [[ ! -f $BK/userspace-old.tar.gz ]]; then
     old_users=(etc/modprobe.d/90-y900-ath12k.conf
@@ -185,15 +248,37 @@ if [[ ! -f $BK/userspace-old.tar.gz ]]; then
         : > "$BK/userspace-old.tar.gz"
     fi
 fi
-(cd "$BK" && sha256sum boot_b.old.img Image.old sm8750-lenovo-y900-acm.dtb.old \
-    modules-old.tar.gz userspace-old.tar.gz 2>/dev/null >SHA256SUMS.backup || true)
+if [[ ! -f $BK/companions-old.tar.gz ]]; then
+    old_companions=(usr/local/libexec/y900-npu
+        usr/local/lib/y900-npu
+        usr/local/libexec/tb522fu-iris-activate
+        usr/local/libexec/tb522fu-gaze-awake
+        usr/local/libexec/y900-pm3-read-pon
+        etc/systemd/system/tb522fu-aon-cam.service
+        etc/systemd/system/tb522fu-camera-*.service
+        etc/systemd/system/tb522fu-iris-*.service
+        etc/systemd/system/y900-pm3-pon.service
+        etc/udev/rules.d/70-tb522fu-aon-cam.rules
+        var/lib/tb522fu/npu-*)
+    existing=()
+    for p in "${old_companions[@]}"; do [[ -e /$p ]] && existing+=("$p"); done
+    if ((${#existing[@]})); then
+        tar -czf "$BK/companions-old.tar.gz" -C / "${existing[@]}" 2>/dev/null || true
+    else
+        : > "$BK/companions-old.tar.gz"
+    fi
+fi
+( cd "$BK" && sha256sum boot_b.old.img Image.old sm8750-lenovo-y900-acm.dtb.old \
+    modules-old.tar.gz userspace-old.tar.gz companions-old.tar.gz 2>/dev/null >SHA256SUMS.backup || true )
 
-echo "installing modules (kernel release $KREL) and DTB"
-tar -xzf modules.tar.gz -C /
-depmod -a "$KREL"
-install -d -m 755 /boot/dtbs/qcom
-install -m 644 sm8750-lenovo-y900-acm.dtb /boot/dtbs/qcom/sm8750-lenovo-y900-acm.dtb
-install -m 644 Image /boot/Image
+if [[ $COMPANIONS_ONLY != 1 ]]; then
+    echo "installing modules (kernel release $KREL), DTB and Image"
+    tar -xzf modules.tar.gz -C /
+    depmod -a "$KREL"
+    install -d -m 755 /boot/dtbs/qcom
+    install -m 644 sm8750-lenovo-y900-acm.dtb /boot/dtbs/qcom/sm8750-lenovo-y900-acm.dtb
+    install -m 644 Image /boot/Image
+fi
 
 echo "installing userspace stylus/ath12k/memory templates"
 tar -xzf "$userspace_asset" -C /
@@ -212,7 +297,52 @@ systemd-hwdb update >/dev/null 2>&1 || true
 udevadm control --reload-rules >/dev/null 2>&1 || true
 systemctl daemon-reload >/dev/null 2>&1 || true
 systemctl enable zram-swap.service >/dev/null 2>&1 || true
-systemctl try-restart droidloom-memory-pressure.service >/dev/null 2>&1 || true
+if [[ $COMPANIONS_ONLY != 1 ]]; then
+    systemctl try-restart droidloom-memory-pressure.service >/dev/null 2>&1 || true
+fi
+
+echo "installing kernel companions (NPU bundle, IRIS/camera/AON/PM3 helpers)"
+install -d -m 755 /usr/local/libexec/y900-npu /usr/local/lib/y900-npu
+install -m 755 activate /usr/local/libexec/y900-npu/activate
+install -m 644 activate.template /usr/local/libexec/y900-npu/activate.template
+install -m 755 install-npu-bundle.sh /usr/local/libexec/y900-npu/install-npu-bundle.sh
+bash /usr/local/libexec/y900-npu/install-npu-bundle.sh --release "$KREL" --dir "$WORK"
+tag=${KREL##*-tb522fu-}
+[[ -n $tag && -x /usr/local/libexec/y900-npu/activate.$tag ]] || {
+    echo "NPU activate dispatcher missing for kernel $KREL" >&2
+    exit 1
+}
+install -m 755 activate-iris.sh /usr/local/libexec/tb522fu-iris-activate
+install -m 755 tb522fu-gaze-awake /usr/local/libexec/tb522fu-gaze-awake
+install -m 755 y900-pm3-read-pon /usr/local/libexec/y900-pm3-read-pon
+install -d -m 755 /etc/systemd/system /etc/udev/rules.d
+for f in tb522fu-aon-cam.service tb522fu-camera-loom10.service \
+    tb522fu-iris-loom10.service y900-pm3-pon.service; do
+    install -m 644 "$f" "/etc/systemd/system/$f"
+done
+install -m 644 70-tb522fu-aon-cam.rules /etc/udev/rules.d/70-tb522fu-aon-cam.rules
+systemctl daemon-reload
+udevadm control --reload-rules >/dev/null 2>&1 || true
+udevadm trigger --action=change --subsystem-match=misc --sysname-match=tb522fu-aon-cam >/dev/null 2>&1 || true
+systemctl enable tb522fu-aon-cam.service tb522fu-camera-loom10.service \
+    tb522fu-iris-loom10.service >/dev/null 2>&1 || {
+    echo "warning: failed to enable camera/IRIS/AON services; check systemctl enable manually" >&2
+}
+
+if [[ $COMPANIONS_ONLY == 1 ]]; then
+    printf 'release=%s\nrepo=%s\nkernel_release=%s\nuserspace_asset=%s\n' \
+        "$release_tag" "$REPO" "$KREL" "$userspace_asset" \
+        | tee "$BK/INSTALLED.companions"
+    echo
+    echo "COMPANIONS STAGED AND VERIFIED"
+    echo "release: $REPO $release_tag"
+    echo "kernel release: $KREL"
+    echo "NPU dispatcher: /usr/local/libexec/y900-npu/activate.$tag"
+    echo "backup: $BK"
+    echo "After a reboot verify: tb522fu-camera-loom10.service, tb522fu-iris-loom10.service, tb522fu-aon-cam.service,"
+    echo "  /usr/local/libexec/y900-npu/activate.$tag verify, tb522fu camera/IRIS/AON services."
+    exit 0
+fi
 
 echo "flashing boot_b"
 want=$(sha256sum "$boot_asset" | awk '{print $1}')
@@ -242,6 +372,8 @@ echo "  uname -r"
 echo "  cat /sys/module/tb522fu_pen_charger/parameters/*"
 echo "  cat /sys/class/power_supply/tb522fu_stylus/capacity"
 echo "  pen-charge-status"
+echo "  systemctl status tb522fu-camera-loom10.service tb522fu-iris-loom10.service tb522fu-aon-cam.service --no-pager"
+echo "  /usr/local/libexec/y900-npu/activate.${KREL##*-tb522fu-} verify"
 echo "after boot, confirm RAM-scaled adaptive zram (8/12/16GB), memory-pressure, stylus UPower and hall/CPS IRQs."
 if [[ $REBOOT == 1 ]]; then
     echo "rebooting..."

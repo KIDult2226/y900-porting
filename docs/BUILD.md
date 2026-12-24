@@ -58,8 +58,8 @@ Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kern
 板端安装/首启/自更新/回退统一在 **[REPRODUCE.md](REPRODUCE.md)**：2.5 获取 release `boot_b`，2.6 按本机 GPT 写入，2.10 release 自更新脚本（含 `boot_b` 回读校验与备份）。本节不再重复命令。
 
 维护者发布新内核时必须同步核对：
-- Release 同时上传 `Image`、`modules.tar.gz`、`sm8750-lenovo-y900-acm.dtb`、`boot_b-y900-loom10-<tag>.img`、`y900-userspace-<date>.tar.gz` 与含新资产校验的 `SHA256SUMS`；
-- NPU bundle、IRIS、Gaze、AON 模块/服务文件与内核同 release；`y900-porting` 的 `self-update.sh` 默认 tag 与 [RELEASES.md](RELEASES.md) 同步；
+- Release 同时上传 core：`Image`、`modules.tar.gz`、`sm8750-lenovo-y900-acm.dtb`、`boot_b-<tag>.img`（portable）、`y900-*userspace-*.tar.gz`；以及 companion：`activate`、`activate.template`、`install-npu-bundle.sh`、`cdsp-session.sh`、`fw.sha256`、`tb522fu-cdsp-enable.ko/.note`、`activate-iris.sh`、`tb522fu-iris-loom10.service`、`tb522fu-camera-loom10.service`、`tb522fu-aon-cam.service`、`70-tb522fu-aon-cam.rules`、`tb522fu-gaze-awake`、`y900-pm3-read-pon`、`y900-pm3-pon.service` 与覆盖全部资产的 `SHA256SUMS`；
+- `y900-porting` 的 `flash/arch/board/self-update.sh` 通过 `--plan` 按上述资产完整性自动选择最新 release（不写死日期 tag；可用 `RELEASE_TAG` 固定）；全量更新自动安装 companion 与 NPU bundle，`--companions-only` 只补与当前内核匹配的 companion；发布时核对 [RELEASES.md](RELEASES.md)；
 - 发布前做本机 `y900/build-kernel.sh` 构建和 DTB/模块/alias 静态校验；板端 `boot_b` 回读与功能验收完成前在 release notes 标注「待板端复验」。
 
 ## 3. 模块激活路径

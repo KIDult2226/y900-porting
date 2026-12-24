@@ -51,6 +51,6 @@
 ## 安装与校验
 
 - 配置两个源；`pacman -Syu` 或 GUI Update all。`[y900]` 与 `[y900-local]` 均未签名（`SigLevel = Optional TrustAll`），release 资产先核对 `SHA256SUMS`。
-- 内核/`boot_b`/用户态模板安装与更新统一见 [REPRODUCE.md](REPRODUCE.md) 2.5–2.10：从 release 拉取、校验 `SHA256SUMS`、备份 `boot_b`、安装后回读 SHA-256；`boot_b` 为 portable root-id，8+128/12+256/16+512 通用。
+- 内核/`boot_b`/用户态模板/companion 安装与更新统一见 [REPRODUCE.md](REPRODUCE.md) 2.5–2.10：从 release 拉取、校验 `SHA256SUMS`、备份 `boot_b`/companion、安装后回读 SHA-256；`boot_b` 为 portable root-id，8+128/12+256/16+512 通用；全量自更新自动安装 NPU/IRIS/相机/AON/PM3 companion。
 - AUR-ready 配方在 [`desktop-env-forks/aur/`](https://github.com/KIDult2226/desktop-env-forks/tree/main/aur)，尚未推送到 AUR；发布前直接用 `[y900]` 或 release 里的包。
-- 最新合适内核 release 由 [Releases](https://github.com/KIDult2226/linux/releases) 按资产自动发现（`board/self-update.sh --plan`；portable `boot_b`/userspace，具体 tag 随发布变化），历史 release 由仓库 Releases 页面追溯；旧 `arch-kit-*` 的 boot_b 仅作历史首启回退。发布/严格 root-id 构建见 [BUILD.md](BUILD.md)。
+- 最新合适内核 release 由 [Releases](https://github.com/KIDult2226/linux/releases) 按资产自动发现（`board/self-update.sh --plan`；portable `boot_b`/userspace/companion，具体 tag 随发布变化），历史 release 由仓库 Releases 页面追溯；旧 `arch-kit-*` 的 boot_b 仅作历史首启回退。发布/严格 root-id 构建见 [BUILD.md](BUILD.md)。

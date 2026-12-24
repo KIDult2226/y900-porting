@@ -5,7 +5,8 @@
 
 ## 快速开始（Release 优先，不编译）
 
-- **已有 Arch 系统的平板更新/修复** → 直接看 [REPRODUCE.md 2.10 板端自更新](docs/REPRODUCE.md#210-板端自更新release-直装与回退)。板端联网后由 `flash/arch/board/self-update.sh` 自动选择 `KIDult2226/linux` 最新含 portable `boot_b`/userspace 的 release（也可用 `RELEASE_TAG=<tag>` 固定），脚本校验 SHA-256、备份、安装、回读核验 `boot_b`；不需要编译内核或应用。可复制 [BOARD-SELF-UPDATE-REQUEST.md](docs/BOARD-SELF-UPDATE-REQUEST.md) 给板端会话。
+- 现在默认走 Release，不需要编译内核/应用；从当前主机或另一台 harness 开始请先读 **[`.agents/skills/y900-porting/SKILL.md`](.agents/skills/y900-porting/SKILL.md)**（含主机/板端边界、两条路线、资产校验、SKU 约束、验收与回退）。
+- **已有 Arch 系统的平板更新/修复** → 直接看 [REPRODUCE.md 2.10 板端自更新](docs/REPRODUCE.md#210-板端自更新release-直装与回退)。板端联网后由 `flash/arch/board/self-update.sh` 自动选择 `KIDult2226/linux` 最新完整 release（含 portable `boot_b`/userspace/companion；也可用 `RELEASE_TAG=<tag>` 固定），校验 SHA-256、备份、安装、回读核验 `boot_b`；不需要编译内核或应用。可复制 [BOARD-SELF-UPDATE-REQUEST.md](docs/BOARD-SELF-UPDATE-REQUEST.md) 给板端会话。
 - **全新安装** → 按 [REPRODUCE.md](docs/REPRODUCE.md) 2.1–2.9。内核、`boot_b`、模块、DTB 用 Release 预编译资产；桌面栈用 `[y900]` Release 包；只需要从自己的原厂转储生成固件 overlay 与拼装 rootfs（`make-rootfs.sh`，不编译）。只有维护者改内核/发 Release 时才需要 [BUILD.md](docs/BUILD.md)。
 - **8+128 / 12+256 / 16+512 通用**：`y900/check-root` 动态发现 `PARTNAME=userdata`，不再写死 `sda16`、起始扇区、userdata 大小或 PARTUUID；Release `boot_b` 使用 portable root-id；ZRAM 大小、`vm.min_free_kbytes` 与 DroidLoom memory-pressure 阈值按 `MemTotal` 自动缩放。参考 LBA/`441 GiB` 只作 16+512 示例，8+128 / 12+256 必须用自己的 GPT（`flash/arch/gpt-part-info.py`）和实际分区大小。
 
@@ -37,8 +38,9 @@
 
 ## 第一次来，按这个顺序看
 
+- 要做什么/从零流程由其他 harness 接手的统一入口见 **[`.agents/skills/y900-porting/SKILL.md`](.agents/skills/y900-porting/SKILL.md)**（从当前主机开始，先判定升级还是全新安装，再按 gate 执行与验收）。
 - **已有 Arch 系统只想更新**：直接看 [docs/REPRODUCE.md 2.10](docs/REPRODUCE.md#210-板端自更新release-直装与回退) 与 [BOARD-SELF-UPDATE-REQUEST.md](docs/BOARD-SELF-UPDATE-REQUEST.md)，不需要看编译步骤。
-- **在 Y900 上从原厂开始**：先读 [docs/REPRODUCE.md](docs/REPRODUCE.md)（Release 优先的刷入/桌面实际命令），再读 [docs/Y900.md](docs/Y900.md)（硬件与专用软件）和 [configs/y900/README.md](configs/y900/README.md)（配置模板）；查边界用 [docs/HARDWARE-MATRIX.md](docs/HARDWARE-MATRIX.md)。
+- **在 Y900 上从原厂开始**：先读 [docs/REPRODUCE.md](docs/REPRODUCE.md)（Release 优先的刷入/桌面实际命令），再读 [docs/Y900.md](docs/Y900.md)（硬件与专用软件）和 [configs/y900/README.md](configs/y900/README.md)（配置模板）；查边界用 [docs/HARDWARE-MATRIX.md](docs/HARDWARE-MATRIX.md)；从零/更新两路总入口见 [`.agents/skills/y900-porting/SKILL.md`](.agents/skills/y900-porting/SKILL.md)。
 - **只想在别的机器上装通用桌面包**：直接看 [docs/UNIVERSAL.md](docs/UNIVERSAL.md)；不要套用 Y900 的输出、键盘和电源配置。
 - **找可下载产物**：看 [docs/RELEASES.md](docs/RELEASES.md)。
 
@@ -90,6 +92,7 @@
 
 ## 文档
 
+- [Harness 移植技能/接手说明](.agents/skills/y900-porting/SKILL.md)
 - [Y900 线：硬件 + 专用软件](docs/Y900.md)
 - [Universal 线：通用软件](docs/UNIVERSAL.md)
 - [最短路径复现教程（含 2.10 板端自更新）](docs/REPRODUCE.md)
@@ -109,7 +112,7 @@
 ## 发布与回退约定
 
 - 内核每次更新必须同时构建 `tb522fu-cdsp-enable.ko`、`tb522fu-iris-enable.ko`、`tb522fu_gaze.ko`、`tb522fu_aon_cam.ko` 等模块并安装对应 NPU/IRIS/AON bundle；详见 [docs/BUILD.md](docs/BUILD.md)。
-- 板端保留上一版内核镜像，回退用 `/var/lib/tb522fu/boot-loom10/select-kernel`（脚本副本在 [`flash/arch/board/`](flash/arch/board/)）。
+- 板端自更新使用 `flash/arch/board/self-update.sh`；失败时从 `/var/lib/tb522fu/self-update-<tag>/boot_b.old.img` 恢复 `boot_b`（见 [REPRODUCE.md 2.10](docs/REPRODUCE.md#210-板端自更新release-直装与回退)）。旧的 `select-kernel`/`prepare-boot-loom10.sh` 已移除，不再依赖个人 guard/用户名或旧 loom9 路径。
 - 各子仓库 release 资产与 SHA-256 见各 release 页和 [docs/RELEASES.md](docs/RELEASES.md)。
 - 厂商固件、原厂全量包与个人数据不随本仓库分发；用 `flash/arch/make-firmware-overlay.sh` 从自己的设备转储生成。exact 配置模板见 `configs/y900/`。
 
