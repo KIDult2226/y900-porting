@@ -4,8 +4,8 @@
 #
 # Usage: make-root-id.sh ROOTFS_IMG PARTUUID
 #   ROOTFS_IMG  ext4 image written to userdata (e.g. /tmp/arch.img)
-#   PARTUUID    PARTUUID of /dev/sda16 (on the tablet:
-#               sed -n 's/^PARTUUID=//p' /sys/class/block/sda16/uevent)
+#   PARTUUID    PARTUUID of your userdata partition (on the tablet:
+#               read from /sys/class/block/<userdata>/uevent; do not hardcode sda16)
 #
 # The output is one line: "<64-hex-sha256>  -".
 set -euo pipefail

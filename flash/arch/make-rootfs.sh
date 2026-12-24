@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the 32GiB ext4 Arch Linux ARM root filesystem image for TB522FU.
+# Build the ext4 Arch Linux ARM root filesystem image for TB522FU.
 #
 # Usage: make-rootfs.sh BASE_TARBALL OVERLAY_DIR FIRMWARE_OVERLAY_DIR OUTPUT_IMG [SIZE]
 #   BASE_TARBALL          ArchLinuxARM-aarch64-latest.tar.gz
@@ -9,8 +9,12 @@
 #   OUTPUT_IMG            e.g. arch.img (ext4 label "arch", 32GiB by default)
 #   SIZE                  default 32G; userdata is resized on-device afterwards
 #
-# The image is written to the userdata partition (LUN 0, start sector 6448808)
-# and grown to the full partition with resize2fs on first boot.
+# The image is written to your device's userdata partition and grown to the
+# full partition with resize2fs on first boot.  userdata start/size differs
+# between SKUs (e.g. 16+512 vs 12+256); derive the write offset from the
+# tablet's own LUN0 GPT instead of copying the reference number.  Optional
+# USERDATA_START / USERDATA_START_4K are recorded in /etc/y900-arch-root for
+# diagnostics; initramfs checks only board/root marker lines.
 set -euo pipefail
 
 base=${1:?usage: $0 BASE_TARBALL OVERLAY_DIR FIRMWARE_OVERLAY_DIR OUTPUT_IMG [SIZE]}
@@ -30,7 +34,13 @@ else
     echo "warning: no firmware overlay; hardware blocks will not load" >&2
 fi
 
-marker=$'board=lenovo-tb522fu\nroot=arch\nuserdata-start=51590464\nuserdata-start-4k=6448808'
+marker=$'board=lenovo-tb522fu\nroot=arch'
+if [[ -n ${USERDATA_START:-} ]]; then
+    marker+=$'\n'"userdata-start=${USERDATA_START}"
+fi
+if [[ -n ${USERDATA_START_4K:-} ]]; then
+    marker+=$'\n'"userdata-start-4k=${USERDATA_START_4K}"
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/merged"

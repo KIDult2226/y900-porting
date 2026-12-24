@@ -19,6 +19,7 @@ one local aarch64 package (`y900-porting-services`).
   (zero-daemon UPower/udev stylus attach/charge/full/remove notifications)
 - `usr/local/bin/pen-charge-status` (reads the native `tb522fu_stylus` power_supply
   and `/sys/module/tb522fu_pen_charger/parameters/` directly)
+- `usr/local/libexec/y900-zram-setup` (RAM-scaled ZRAM/min_free tuning helper for 12+256 and 16+512)
 - `.install` hook removes the obsolete `/etc/udev/hwdb.d/61-y900-nvt-pen.hwdb`
 
 The package does not install/enable units automatically. On the tablet,
@@ -29,7 +30,7 @@ Build on aarch64 with a UTF-8 locale:
 
 ```bash
 LC_ALL=C.UTF-8 LANG=C.UTF-8 CARCH=aarch64 makepkg -d -f --nocheck
-LC_ALL=C.UTF-8 sudo pacman -U --noconfirm y900-porting-services-1.0.0-4-aarch64.pkg.tar.zst
+LC_ALL=C.UTF-8 sudo pacman -U --noconfirm y900-porting-services-1.0.0-5-aarch64.pkg.tar.zst
 ```
 
 Compatibility symlinks from the previous home-local paths can point to the

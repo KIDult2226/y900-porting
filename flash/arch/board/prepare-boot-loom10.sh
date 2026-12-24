@@ -2,7 +2,9 @@
 # Stage /var/lib/tb522fu/boot-loom10 from a loom9-running board. No reboot.
 set -euo pipefail
 umask 077
-[[ $EUID == 0 && $(</etc/tb522fu/board) == lenovo-tb522fu && $(findmnt -nro SOURCE /) == /dev/sda16 ]]
+root_dev=$(findmnt -nro SOURCE /)
+root_name=${root_dev##*/}
+[[ $EUID == 0 && $(</etc/tb522fu/board) == lenovo-tb522fu && -b "$root_dev" && $(grep -cx 'PARTNAME=userdata' "/sys/class/block/$root_name/uevent" || true) == 1 ]]
 export PATH=/usr/bin LC_ALL=C
 old=loom9
 new=loom10
@@ -25,7 +27,8 @@ previous=$PWD/boot-$old
 mkdir -m700 "boot-$new"
 cd "boot-$new"
 boot=/dev/disk/by-partlabel/boot_b
-[[ -b $boot && $(readlink -e "$boot") == /dev/sde46 && $(blockdev --getsize64 "$boot") == 100663296 ]]
+boot_name=$(basename "$(readlink -e "$boot")")
+[[ -n $boot_name && -b $boot && $(blockdev --getsize64 "$boot") == 100663296 ]]
 mkdir -m700 old new
 dd if="$boot" bs=4M iflag=direct,fullblock status=none | cmp - "$previous/$old.img"
 cp "$previous/$old.img" "$old.img"

@@ -1,22 +1,20 @@
 # 构建、内核更新与发布流程
 
-[返回 Hub](../README.md) · [Y900 线](Y900.md) · [Universal 线](UNIVERSAL.md)
+[返回 Hub](../README.md) · [Y900 线](Y900.md) · [Universal 线](UNIVERSAL.md) · **板端安装/更新统一见 [REPRODUCE.md](REPRODUCE.md) 2.5–2.10（Release 优先，不需编译）**
 
 ## 1. 内核 + 模块一起构建（强制）
 
 内核源码在 [`KIDult2226/linux`](https://github.com/KIDult2226/linux) 分支 `y900/loom10`
-（2026-12-24 head `4a16c234f`，含相机、ath12k WoWLAN/resume 与原生手写笔分辨率/CPS8601 充电修复）；
-`y900/build-kernel.sh` 是一键构建入口；板端联网自更新流程见 [BOARD-SELF-UPDATE.md](BOARD-SELF-UPDATE.md)。当前 fork 仓库的 GitHub Actions 被禁用，
-推荐在本机/ARM64 构建机直接构建后上传 release：
+（2026-12-24 head `e2539e91c`，含相机、ath12k WoWLAN/resume、原生手写笔/CPS8601 与 SKU 通用 rootfs 检查）；`y900/build-kernel.sh` 是维护者一键构建入口。**普通用户/板端更新不需要本文件，直接按 [REPRODUCE.md](REPRODUCE.md) 2.10 拉 release**；当前 fork 仓库的 GitHub Actions 被禁用，维护者在本机/ARM64 构建后上传 release：
 
 ```bash
-# 本机完整构建（默认参考机 root fs 身份）
+# 本机完整构建（默认 portable root-id，12+256/16+512 与任意 rootfs 通用，推荐发布用）
 cd ~/Y900/private/work/consolidate/linux-loom10-update
 OUT=/tmp/y900-kernel-release-$(date +%Y%m%d) bash y900/build-kernel.sh
-# 自定义 rootfs 身份（先在本机用 flash/arch/make-root-id.sh 计算）
-Y900_ROOT_ID_FILE=/tmp/y900-root-id OUT=/tmp/y900-kernel-release-$(date +%Y%m%d) \
-  bash y900/build-kernel.sh
-# 若以后 GitHub Actions 恢复，可 workflow_dispatch 输入 root_id=<64位hex>
+# 可选严格绑定某台 rootfs（需先用 flash/arch/make-root-id.sh 计算；12+256 用自己的 PARTUUID/rootfs）
+Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id \
+  OUT=/tmp/y900-kernel-release-$(date +%Y%m%d) bash y900/build-kernel.sh
+# 若以后 GitHub Actions 恢复，可 workflow_dispatch 输入 root_id=<64位hex> 或留空 portable
 ```
 
 `y900/build-kernel.sh` 关键步骤：
@@ -31,72 +29,38 @@ Y900_ROOT_ID_FILE=/tmp/y900-root-id OUT=/tmp/y900-kernel-release-$(date +%Y%m%d)
    - **`y900/aon-cam/tb522fu_aon_cam.ko`**（每次内核构建自动重新编译）
    - 相机：`drivers/media/i2c/gt9772b.ko`、`sc820acs.ko` 与
      `y900/camera/rear-main/tb522fu_rear_capture.ko`（head `5d909632b` 起随主线构建）
-4. `depmod`、生成 `modules.tar.gz`；打包 initramfs（`initramfs-early-gpucc.py` 在内建
-   SMMU 依赖处提前加载 GPUCC，再 `mkinitramfs.py` 写入 `init`/`check-root`/`modules.tar.gz`；
-   可用 `Y900_ROOT_ID_FILE=<文件路径>` 覆盖 `etc/y900-root-id` 绑定自己的根卷；文件内容为 `make-root-id.sh` 生成的 `PARTUUID ext4-UUID` sha256sum 行）。
+4. `depmod`、生成 `modules.tar.gz`；打包 initramfs（`initramfs-early-gpucc.py` 在内建 SMMU 依赖处提前加载 GPUCC，再 `mkinitramfs.py` 写入 `init`/`check-root`/`modules.tar.gz`）。默认写入 `portable` root-id（跳过 PARTUUID+ext4 UUID 绑定，但仍校验 `PARTNAME=userdata`、ext4 标签 `arch`、`/etc/y900-arch-root` 的 board/root 行与文件系统健康）；`Y900_PORTABLE_ROOT_ID=0` + `Y900_ROOT_ID_FILE=<文件路径>` 才写强制绑定行。
 5. 打包 `Image`/`Image.gz`/DTB/`SHA256SUMS` 与 NPU/IRIS/相机/AON service 及脚本。
 
 **每次更新内核必须遵守**：不得跳过 NPU bundle、IRIS、Gaze、AON 模块的构建与安装。
 模块 vermagic/DT/固件校验不过会导致 NPU 不激活、视频硬解失效、相机或注视不息屏不可用。
 
-### 根卷身份（root-id）
+### 根卷身份（root-id / SKU 通用）
 
-`y900/check-root` 在首次挂载前离线检查 `/dev/sda16` 分区几何、ext4 身份与
-`/etc/y900-root-id`。`etc/y900-root-id` 的格式是一行 `sha256sum`：
+`y900/init` 启动时按 `/sys/class/block/*/uevent` 的 `PARTNAME=userdata` **动态发现根分区**，`y900/check-root` 不再写死 `sda16`、`PARTN=16`、起始扇区或 userdata 大小；它检查:
+- 分区 `PARTNAME=userdata`、block 设备存在、未挂载、无 holders、有 PARTUUID；
+- ext4 魔数、卷标 `arch`、`/etc/y900-arch-root` 含 `board=lenovo-tb522fu` 与 `root=arch` 两行；
+- 文件系统健康（离线 e2fsck/debugfs 检查）；
+- 若 `/etc/y900-root-id` 不是 `portable`，再校验 `sha256(PARTUUID ext4-UUID)`。
+
+**发布用默认 portable**：一个 `Image`/`boot_b` 通用 12+256 与 16+512 及任意自建 rootfs，不再要求为新机器重编译内核。只有需要防止挂错卷的严格部署才用：
 
 ```bash
-# 在主机上，用自己的 rootfs 镜像 + 平板 userdata 分区 PARTUUID 计算
+# 在主机上用自己的 rootfs 镜像 + userdata PARTUUID 计算
 ./flash/arch/make-root-id.sh /tmp/arch.img "<PARTUUID>" > /tmp/y900-root-id
-# 本地构建
-Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kernel.sh
-# GitHub Actions workflow_dispatch 输入 root_id=<64 位 hex 哈希>（workflow 自己生成 sha256sum 行文件）
+Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kernel.sh
 ```
 
-板端 PARTUUID 可在已启动 Linux 的平板读取：
-`sed -n 's/^PARTUUID=//p' /sys/class/block/sda16/uevent`；首次刷机要直接用最新内核时，
-先在主机从 2.1 的 `gpt-lun0/gpt.primary.bin` 解析 userdata 分区条目（见
-[REPRODUCE.md](REPRODUCE.md) 2.5），或先用旧 release `arch-kit-20261221` 的
-`boot_b-y900-loom10-20261219-1023-gaze.img` 启动一次再升级（旧 initramfs 没有 root
-检查，不要求这一步）；最新 `arch-kit-20261224` 的 `boot_b` 对应 `5d909632b`，只适用于
-参考 rootfs 或按上面的 `Y900_ROOT_ID_FILE` 重建。
+板端可从 `/sys/class/block/<userdata>/uevent` 读取 `PARTUUID`；**12+256 与 16+512 的分区起点/大小可能不同**，安装/写入必须用 `flash/arch/gpt-part-info.py` 解析本机 GPT（见 REPRODUCE 2.1/2.6）。参考机旧的 `arch-kit-20261224` boot_b 是严格参考 rootfs 版本，仅作历史/回退。
 
-## 2. 板端部署与回退
+## 2. 板端安装、更新与回退（只给维护者核对，用户看 REPRODUCE）
 
-参考机的 `flash/arch/board/prepare-boot-loom10.sh` 与 `select-kernel.loom9/loom10`
-内置了作者机器的会话用户/电量/guard/服务检查，仅作参考；新安装按
-[REPRODUCE.md](REPRODUCE.md) 2.10 的通用 `dd`/回读流程。
+板端安装/首启/自更新/回退统一在 **[REPRODUCE.md](REPRODUCE.md)**：2.5 获取 release `boot_b`，2.6 按本机 GPT 写入，2.10 release 自更新脚本（含 `boot_b` 回读校验与备份）。本节不再重复命令。
 
-参考机更新流程（loom9→loom10）：
-
-```bash
-# 停 DroidLoom，卸 SD 卡，确认电量/会话/guard；artifact 目录含 Image 与 NPU 文件
-sudo bash /path/to/prepare-boot-loom10.sh /path/to/artifacts/Image
-sudo /var/lib/tb522fu/boot-loom10/select-kernel loom10 install --desktop-boot \
-  "$(cat /proc/sys/kernel/random/boot_id):$(loginctl show-seat seat0 -p ActiveSession --value)"
-sudo systemctl reboot
-```
-
-回退：用更新前备份的 `boot_b` 镜像写回 `/dev/disk/by-partlabel/boot_b`（回读 SHA-256）或
-9008 恢复，重启；参考机保留 `/var/lib/tb522fu/boot-loom10/loom9.img` 与 `select-kernel`。
-
-板端服务安装（每次内核更新后核对）：
-
-```bash
-# NPU bundle（同 release 的模块必须存在）
-sudo install -d -m755 /usr/local/libexec/y900-npu /usr/local/lib/y900-npu
-sudo bash /usr/local/libexec/y900-npu/install-npu-bundle.sh \
-  --release 7.4.0-rc7-tb522fu-loom10 --dir /path/to/artifacts
-# IRIS / 相机 / AON
-sudo install -Dm755 artifacts/activate-iris.sh /usr/local/libexec/tb522fu-iris-activate
-sudo install -Dm644 artifacts/tb522fu-iris-loom10.service /etc/systemd/system/
-sudo install -Dm644 artifacts/tb522fu-camera-loom10.service /etc/systemd/system/
-sudo install -Dm644 artifacts/tb522fu-aon-cam.service /etc/systemd/system/
-sudo install -Dm644 artifacts/70-tb522fu-aon-cam.rules /etc/udev/rules.d/
-sudo systemctl daemon-reload && sudo udevadm control --reload && sudo udevadm trigger
-sudo systemctl enable --now tb522fu-camera-loom10.service tb522fu-iris-loom10.service tb522fu-aon-cam.service
-```
-
-板型门禁文件 `/etc/tb522fu/board` 内容为 `lenovo-tb522fu`（模板在 `configs/y900/system/`）。
+维护者发布新内核时必须同步核对：
+- Release 同时上传 `Image`、`modules.tar.gz`、`sm8750-lenovo-y900-acm.dtb`、`boot_b-y900-loom10-<tag>.img`、`y900-userspace-<date>.tar.gz` 与含新资产校验的 `SHA256SUMS`；
+- NPU bundle、IRIS、Gaze、AON 模块/服务文件与内核同 release；`y900-porting` 的 `self-update.sh` 默认 tag 与 [RELEASES.md](RELEASES.md) 同步；
+- 发布前做本机 `y900/build-kernel.sh` 构建和 DTB/模块/alias 静态校验；板端 `boot_b` 回读与功能验收完成前在 release notes 标注「待板端复验」。
 
 ## 3. 模块激活路径
 
