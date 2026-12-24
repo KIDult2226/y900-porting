@@ -4,18 +4,27 @@
 
 ## 1. 内核 + 模块一起构建（强制）
 
-内核源码在 [`KIDult2226/linux`](https://github.com/KIDult2226/linux) 分支 `y900/loom10`
-（2026-12-24 head `e2539e91c`，含相机、ath12k WoWLAN/resume、原生手写笔/CPS8601 与 SKU 通用 rootfs 检查）；`y900/build-kernel.sh` 是维护者一键构建入口。**普通用户/板端更新不需要本文件，直接按 [REPRODUCE.md](REPRODUCE.md) 2.10 拉 release**；当前 fork 仓库的 GitHub Actions 被禁用，维护者在本机/ARM64 构建后上传 release：
+内核源码在 [`KIDult2226/linux`](https://github.com/KIDult2226/linux) 分支 `y900/loom10`（**当前默认分支**；具体 head 随提交更新，不写死 commit）；`y900/build-kernel.sh` 是构建入口。**普通用户/板端更新不需要本文件，直接按 [REPRODUCE.md](REPRODUCE.md) 2.10 拉 release**。
+
+**编译铁律**：内核只在 **GitHub-hosted Action**（首选发版）或**本机工作站交叉编译**（次选小步测试推板验证）构建，**绝不在 Y900 平板上编译**，也不使用 self-hosted runner。`linux` fork 的 GitHub Actions 已启用，`loom10-build.yml` 为仅 `workflow_dispatch` 的发版 workflow（普通 push 不触发构建）：
 
 ```bash
-# 本机完整构建（默认 portable root-id，8+128/12+256/16+512 与任意 rootfs 通用，推荐发布用）
-cd ~/Y900/private/work/consolidate/linux-loom10-update
-OUT=/tmp/y900-kernel-release-$(date +%Y%m%d) bash y900/build-kernel.sh
-# 可选严格绑定某台 rootfs（需先用 flash/arch/make-root-id.sh 计算；8+128/12+256 用自己的 PARTUUID/rootfs）
-Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id \
-  OUT=/tmp/y900-kernel-release-$(date +%Y%m%d) bash y900/build-kernel.sh
-# 若以后 GitHub Actions 恢复，可 workflow_dispatch 输入 root_id=<64位hex> 或留空 portable
+# 首选：GitHub-hosted Action 发版编译（ubuntu-latest，带 changelog 发布完整 release）
+gh workflow run loom10-build.yml -R KIDult2226/linux --ref y900/loom10 \
+  -f release_tag=y900-loom10-$(date +%Y%m%d)-universal \
+  -f changelog="- 内核更新说明 1\n- 内核更新说明 2"
+# 可选严格 root-id：追加 -f root_id=<64位hex>（默认留空为 portable root-id，全 SKU 通用）
+# 也可只编译不建 release：release_tag 留空，产物上传到 workflow artifact loom10-kernel。
+
+# 次选：本机工作站交叉编译测试版（推到平板只做安装测试和抓 log，不用于正式发版）
+cd ~/Y900/private/work/consolidate/linux-loom10-update   # 或你自己的 KIDult2226/linux y900/loom10 clone
+OUT=/tmp/y900-kernel-test-$(date +%Y%m%d) bash y900/build-kernel.sh
+# 本机测试发布必须补 portable boot_b 与“无目录条目、0:0 属主”的安全 userspace tar：
+# - boot_b：用 y900-porting 的 flash/arch/make-bootimg.sh 从上一版 release 的 portable boot_b 换 kernel 生成
+# - userspace：用 flash/arch/board/make-userspace-release.sh 生成（严禁在普通目录 tar -czf 打包系统目录）
 ```
+
+GitHub-hosted `loom10-build.yml` 在 `y900/build-kernel.sh` 之外还会自动调用 `y900-porting` 的 `make-bootimg.sh` 与 `make-userspace-release.sh`，生成 `boot_b-<tag>.img`、`y900-userspace-<tag>.tar.gz` 和 `self-update.sh`，把它们的哈希并入 `SHA256SUMS`（`sha256sum -c` 自检）后发布 release 并写入 changelog，因此 release 一定能被板端 `self-update.sh` 完整消费。
 
 `y900/build-kernel.sh` 关键步骤：
 

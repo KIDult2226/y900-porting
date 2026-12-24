@@ -59,7 +59,7 @@
 | 项目 | 状态 |
 |---|---|
 | 启动 | 解锁 BL；原厂 `boot_a` 留 Android；`boot_b` 跑 Linux；整个 `userdata` ext4 根卷并首启扩满（512GB 参考机约 441 GiB；8+128/12+256 按实际 userdata 大小；portable `boot_b` 校验 `PARTNAME=userdata`/`arch` 标记，不再写死 16+512 几何） |
-| 内核 | `7.4.0-rc7-tb522fu-loom10`；[linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` head `e2539e91c`（相机 + ath12k WoWLAN/s2idle 修复 + 原生手写笔分辨率/CPS8601 充电/UPower + SKU 通用 rootfs 检查）；最新合适 release 由自更新脚本从 [Releases](https://github.com/KIDult2226/linux/releases) 按资产自动选择（portable `boot_b`、Image/modules/DTB、userspace tar 与 `SHA256SUMS`）；板端尚未联网执行复验；fork 仓库 Actions 被禁用 |
+| 内核 | `7.4.0-rc7-tb522fu-loom10`；[linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` （最新提交以远端 `y900/loom10` 分支为准，含相机、ath12k WoWLAN/s2idle 修复、手写笔/CPS8601 充电、SKU 通用 rootfs 检查）；最新合适 release 由自更新脚本从 [Releases](https://github.com/KIDult2226/linux/releases) 按资产自动选择（portable `boot_b`、Image/modules/DTB、userspace tar 与 `SHA256SUMS`）；fork 已启用 Actions（GitHub-hosted `loom10-build.yml` 发版） |
 | NPU / 视频 | CDSP HTP 按需启用与撤权；IRIS H.264/HEVC/VP9/AV1 硬解；Gaze HWKM 驱动、AON 相机模块随内核构建 |
 | 内存 / 存储 SKU | ZRAM 大小/`vm.min_free_kbytes` 由 `y900-zram-setup` 按 RAM 缩放；DroidLoom memory-pressure 阈值按 `MemTotal` 缩放；`userdata`/`boot_b` LBA 从本机 GPT 解析；portable root-id 兼容 8+128、12+256 与 16+512 |
 | 桌面（线 B） | 栈清单 `desktop-env-forks` `main` `0c32bfc`（发布分支 `release/tablet-ux-20261223` `d7e6161`；最新 release `desktop-2026.12.24.1`（Dux `cae001ca7`））：niri `04c58655`、Smithay `9d669a11`、Dux Shell `cae001ca7`（main 与 release `desktop-2026.12.24.1` 一致）、Dux Files `4fd25ca`、dux-qml-common `bcbf973`、dux-qt-runtime `9de2683`、Zones `8c16a42`、虚拟键盘 `e09d36d3`；`[y900]` 消费 GitHub Release `releases/latest/download`，`build-all.yml` 手动触发 |
