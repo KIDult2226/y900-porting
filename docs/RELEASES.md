@@ -27,7 +27,7 @@
 | `dux-plugin-transfer-shelf` | `1.0.0.r19.gdc5c344e-1` | GitHub `main` git source，每日调度重建 |
 | `cmb-firmbank` / `denial-wine` / `denial-fex-wine` | `12.0.0.7-1` / `12.0.rc1-1` / `2612-1` | 本地缓存 repack；`cmb-firmbank` 需内核 `CONFIG_HIDRAW=y` |
 | `wps-office-cn` / `todesk-bin` | `12.1.2.30327-2` / `5.2.5.0-3` | AUR/CDN 自动刷新（`update_wps`/`update_todesk`）；板端当前待更新:`wps 12.1.2.30327-1 -> 2`、`todesk 5.2.4.0-3 -> 5.2.5.0-3` |
-| `y900-porting-services` | `1.0.0-6`（当前） | 本地 helper 包；1.0.0-4 新增手写笔 UPower/udev 通知、`pen-charge-status` 与旧 NVT hwdb 清理，1.0.0-5 增加自适应 `y900-zram-setup`，1.0.0-6 增加按需 `y900-charge`/`y900-bypass-bar` 旁路后端、动态 active UID/socket 与 polkit/socket 安装；具体版本以 `[y900-local]` 构建结果为准 |
+| `y900-porting-services` | `1.0.0-7`（当前） | 本地 helper 包；1.0.0-4 新增手写笔 UPower/udev 通知、`pen-charge-status` 与旧 NVT hwdb 清理，1.0.0-5 增加自适应 `y900-zram-setup`，1.0.0-6 增加按需 `y900-charge`/`y900-bypass-bar` 旁路后端、动态 active UID/socket 与 polkit/socket 安装，1.0.0-7 将自适应 ZRAM 调到 `MemTotal` 50%（上限 8GiB、下限 1GiB）避免微信/QQ 与后台应用用尽 4G swap；具体版本以 `[y900-local]` 构建结果为准 |
 | `v4l2loopback-y900` | `0.15.4-2` | 预编译内核模块；内核更新后按同内核树重建（`manual`，需 `allow_manual=true`） |
 | `niri-screenshare` / `dux-handwriting` / `dux-imefocus` | 已发布 | 本地/上游源码配方 |
 

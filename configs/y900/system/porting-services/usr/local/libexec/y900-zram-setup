@@ -1,6 +1,6 @@
 #!/bin/bash
 # SKU-neutral ZRAM/tuning setup for Y900 (12+256 / 16+512).
-# ZRAM size scales with MemTotal (30%, capped at 4096 MiB, floor 512 MiB)
+# ZRAM size scales with MemTotal (50%, capped at 8192 MiB, floor 1024 MiB)
 # and vm.min_free_kbytes scales with RAM (32..64 MiB) instead of hardcoding
 # the 16+512 reference values.
 set -euo pipefail
@@ -14,9 +14,9 @@ fi
 mem_kb=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
 mem_kb=${mem_kb:-0}
 if (( mem_kb > 0 )); then
-    size_mb=$(( mem_kb / 1024 * 30 / 100 ))
-    (( size_mb > 4096 )) && size_mb=4096
-    (( size_mb < 512 )) && size_mb=512
+    size_mb=$(( mem_kb / 1024 * 50 / 100 ))
+    (( size_mb > 8192 )) && size_mb=8192
+    (( size_mb < 1024 )) && size_mb=1024
     min_free_kb=$(( mem_kb / 250 ))
     (( min_free_kb < 32768 )) && min_free_kb=32768
     (( min_free_kb > 65536 )) && min_free_kb=65536
