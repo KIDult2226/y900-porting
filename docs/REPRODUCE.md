@@ -72,7 +72,7 @@
 | UBL 解锁包（`TB522_xbl_s_devprg_ns.melf`、`B_GPT_main4.bin`、`Unlock_8E_UEFI.img` 等） | 酷安 [74842401](https://www.coolapk.com/feed/74842401)（作者 `@啊对对对6`）；哈希见 `~/Y900/private/ubl-restore/README.md` | `~/Y900/TB522_UBL_酷安@啊对对对6/` | 否（第三方文件，按哈希核对） |
 | 原厂固件包 | ZUI 全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（仅作恢复/参考，别拿它的 GPT 当 2.5.10.076）；设备实际运行 2.5.10.076 | `~/Y900/TB522_ZUXOS_2.0.15.026_Tool.7z` | 否（13 GB，超过 GitHub 限制） |
 | 内核 Image / 模块 / 脚本 / boot_b | [linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` head `e2539e91c`；最新合适 release 从 [Releases](https://github.com/KIDult2226/linux/releases) 按资产自动选择（选最新含 `Image`、`modules.tar.gz`、`sm8750-lenovo-y900-acm.dtb`、`boot_b-*.img`、`y900-*userspace-*.tar.gz` 与 `SHA256SUMS` 的非草稿 release；具体 tag/资产名会变） | 板端联网用 `flash/arch/board/self-update.sh` 直接拉取并选择（见 2.10），或维护者本机 `y900/build-kernel.sh` 发布 | 板端安装/更新不需要编译；Actions 在 fork 被禁用，维护者构建后发布 |
-| 桌面栈包 | [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) `releases/latest/download`（release `desktop-2026.12.23.1`，含 `y900.db` 与 aarch64/x86_64 各 7 个包）或按 `stacks/desktop.json` 当前 pin（`main` `1adc18e` / `release/tablet-ux-20261223` `d55d957`）构建 | 配 `[y900]` 后 `pacman -S`，或下载后 `pacman -U` | 最新版已进 release；需要更新栈时手动 `workflow_dispatch` 或本地构建 |
+| 桌面栈包 | [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) `releases/latest/download`（release `desktop-2026.12.24.1`，含 `y900.db` 与 aarch64/x86_64 各 7 个包）或按 `stacks/desktop.json` 当前 pin（`main` `0c32bfc` / `release/tablet-ux-20261223` `d7e6161`）构建 | 配 `[y900]` 后 `pacman -S`，或下载后 `pacman -U` | 最新版已进 release；需要更新栈时手动 `workflow_dispatch` 或本地构建 |
 | 刷机套件 | 本仓库 [`flash/arch/`](../flash/arch/)（overlay/manifest、`make-rootfs.sh`、`gpt-part-info.py`、`board/self-update.sh`）；portable `boot_b` 从 `KIDult2226/linux` 最新合适 release 取（脚本自动选择） | 克隆本仓库；或下载 release | 是；旧 `arch-kit-*` release 仅历史回退 |
 | 配置模板 | 本仓库 [`configs/y900/`](../configs/y900/README.md)：niri/DMS/EasyEffects/ambient/system | 同上 | 是 |
 | vendor 固件（87 个文件） | 从**自己的**设备 dump（`y900-fw.tar`，提取到 `~/Y900/private/firmware/extracted/vendor`）或官方全量包提取；目标清单与 SHA-256 见 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) | `~/Y900/private/firmware/`、`~/Y900/private/build/arch-overlay/` | **不随仓库分发**（厂商二进制），用脚本从自己的转储生成；音频拓扑 `TB522FU-tplg.bin` 与 UCM 已随 `flash/arch/overlay` 提供 |
@@ -328,7 +328,7 @@ yay -S --needed fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
   easyeffects python3-dbus python3-gobject
 ```
 
-> 桌面栈的 pin 以 `desktop-env-forks/stacks/desktop.json`（当前 `main` `1adc18e`，发布分支 `release/tablet-ux-20261223` `d55d957`（release 仍 pin Dux `433abc6a`））为准；`[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.23.1`（aarch64 7 个 + x86_64 7 个包，niri `04c58655`、Dux `c9266aa4`（release 仍 `433abc6a`）、虚拟键盘 `e09d36d3` 等）。需要改 pin 时用 `desktop-env-forks` 手动 `workflow_dispatch`（`build-all.yml`）或按 `packages/*/PKGBUILD.in` 自行构建对应架构桌面包后发布；AUR 配方在 `desktop-env-forks/aur/`。
+> 桌面栈的 pin 以 `desktop-env-forks/stacks/desktop.json`（当前 `main` `0c32bfc`，发布分支 `release/tablet-ux-20261223` `d7e6161`（release pin Dux `cae001ca7`））为准；`[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.24.1`（aarch64 7 个 + x86_64 7 个包，niri `04c58655`、Dux `cae001ca7`、虚拟键盘 `e09d36d3` 等）。需要改 pin 时用 `desktop-env-forks` 手动 `workflow_dispatch`（`build-all.yml`）或按 `packages/*/PKGBUILD.in` 自行构建对应架构桌面包后发布；AUR 配方在 `desktop-env-forks/aur/`。
 
 **插件**（在 `~/.config/dms/plugins/`）：
 

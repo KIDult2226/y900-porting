@@ -6,7 +6,7 @@ Y900 的软件通过两个 pacman 源分发，职责不重复：
 
 | 源 | 仓库 / 构建 | 内容 | 前端 |
 |---|---|---|---|
-| `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) 官方双架构 GitHub Release（最新 `desktop-2026.12.23.1`） | 7 个栈包:niri、Dux Shell/Files/qml-common/qt-runtime、Quickshell、Zones、虚拟键盘（qcom-va-driver 与 dux-greeter 不在 release 内，按 `aur/`/外部安装） | `Server = .../releases/latest/download`，`y900.db` 索引 |
+| `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) 官方双架构 GitHub Release（最新 `desktop-2026.12.24.1`） | 7 个栈包:niri、Dux Shell/Files/qml-common/qt-runtime、Quickshell、Zones、虚拟键盘（qcom-va-driver 与 dux-greeter 不在 release 内，按 `aur/`/外部安装） | `Server = .../releases/latest/download`，`y900.db` 索引 |
 | `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs) 在 Y900 自托管 ARM64 runner 原生构建 | 新应用落地、本地 repack、源码/fork 包、硬件 overlay、系统 helper | `Server = file:///srv/y900-local-repo`，`y900-local.db.tar.gz` |
 
 ## 板端 `/etc/pacman.conf`
@@ -75,9 +75,9 @@ pacman -Qu
 
 ## 桌面栈 `[y900]` 发布（`desktop-env-forks`）
 
-`stacks/desktop.json` 是 pin 源（当前 `main` `1adc18e`，发布分支 `release/tablet-ux-20261223` `d55d957`（release 仍 pin Dux `433abc6a`））。`build-all.yml` 为手动 `workflow_dispatch`，接受 `stack`/`arch`/`project`/`release_tag`；传非空 `release_tag` 时在 Actions 内 `repo-add` 生成 `y900.db` 并上传 GitHub Release（包、`stack.json`、`SHA256SUMS`、`y900.db`）。`publish-pacman-repo.yml` 可为已有 release 重建 `y900.db`。
+`stacks/desktop.json` 是 pin 源（当前 `main` `0c32bfc`，发布分支 `release/tablet-ux-20261223` `d7e6161`（release pin Dux `cae001ca7`））。`build-all.yml` 为手动 `workflow_dispatch`，接受 `stack`/`arch`/`project`/`release_tag`；传非空 `release_tag` 时在 Actions 内 `repo-add` 生成 `y900.db` 并上传 GitHub Release（包、`stack.json`、`SHA256SUMS`、`y900.db`）。`publish-pacman-repo.yml` 可为已有 release 重建 `y900.db`。
 
-板端 `[y900]` 通过 `releases/latest/download` 直接消费最新 release；板端当前可见 `niri-dux-touch 26.04.r3181.g04c58655`、`dux-shell-touch 2.2.0.r6395.g433abc6a`、`dux-plugin-virtualkeyboard y900.20261218.r9.ge09d36d3` 等。更新 pin 后需要维护者手动 dispatch/本地构建并上传 release，不因普通 push 触发公开 fork CI。
+板端 `[y900]` 通过 `releases/latest/download` 直接消费最新 release；`desktop-2026.12.24.1` 已发布 `niri-dux-touch 26.04.r3181.g04c58655`、`dux-shell-touch 2.2.0.r6404.gcae001ca-1`、`dux-plugin-virtualkeyboard y900.20261218.r9.ge09d36d3` 等。更新 pin 后需要维护者手动 dispatch/本地构建并上传 release，不因普通 push 触发公开 fork CI。
 
 ## AUR / 外部边界
 

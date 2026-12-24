@@ -14,12 +14,12 @@
 
 ## 1. 桌面栈（`[y900]`，`desktop-env-forks`）
 
-`desktop-env-forks/stacks/desktop.json` 是 pin 源；当前 `main` `1adc18e`，发布分支 `release/tablet-ux-20261223` `d55d957`（release 仍 pin Dux `433abc6a`），最新 release 资产含 aarch64 7 个 + x86_64 7 个包与 `y900.db`。
+`desktop-env-forks/stacks/desktop.json` 是 pin 源；当前 `main` `0c32bfc`，发布分支 `release/tablet-ux-20261223` `d7e6161`（release pin Dux `cae001ca7`），最新 release 资产含 aarch64 7 个 + x86_64 7 个包与 `y900.db`。
 
 | 组件 | 源仓库 | 栈 pin（`stacks/desktop.json`） | 包名 | 更新方式 |
 |---|---|---|---|---|
 | niri | `KIDult2226/niri` | `04c58655` | `niri-dux-touch` | 改 pin/合并后手动 `build-all.yml`（`arch=both|arm64`，传 `release_tag`）或本地构建；板端 `pacman -Syu` 从 `[y900]` 拉最新 release |
-| Dux Shell | `KIDult2226/DankMaterialShell` | `c9266aa4` | `dux-shell-touch` | 已升到 main `c9266aa4`（恢复自动亮度＋注视不息屏快速设置）；release `desktop-2026.12.23.1` 包仍 `433abc6a`，待新构建 |
+| Dux Shell | `KIDult2226/DankMaterialShell` | `cae001ca7` | `dux-shell-touch` | 已升到 main `cae001ca7`（恢复自动亮度＋注视不息屏快速设置）；release `desktop-2026.12.24.1` 已包含 `cae001ca7` |
 | Dux Files | `KIDult2226/dux-files` | `4fd25caf` | `dux-files-touch` | 同上 |
 | Dux qml-common | `KIDult2226/dux-qml-common` | `bcbf9733` | 由 Dux Shell/Files 构建时嵌入 | 同上（随依赖包） |
 | Dux Qt Runtime | `KIDult2226/dux-qt-runtime` | `9de26830` | `dux-qt-runtime-git` | 同上 |
