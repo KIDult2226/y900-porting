@@ -48,10 +48,10 @@ pacman -Qu                    # 查看待更新
 
 ## `[y900-local]` GitHub-hosted 构建 → 板端同步流水线
 
-仓库：`KIDult2226/y900-local-pkgs`，workflow `.github/workflows/build-local.yml`（`runs-on: ubuntu-24.04`，**无定时 schedule**）。
+仓库：`KIDult2226/y900-local-pkgs`（正式 release 为累积式：继承上一稳定 release 中未重建的包；板端只需同步 `releases/latest`），workflow `.github/workflows/build-local.yml`（`runs-on: ubuntu-24.04-arm`（GitHub-hosted 原生 arm64），**无定时 schedule**）。
 
 - 触发：`workflow_dispatch`，输入 `package`（`auto` 或包名）、`release_tag`（非空才发布 release）、`changelog`（写入 release notes）、`rebuild`、`allow_manual`、`update_upstream`（需要刷新上游配方元数据时才设 `true`）。
-- 构建：QEMU + GPG 校验 ALARM aarch64 rootfs 容器内 `makepkg`（`scripts/build_container.sh` → `scripts/build_local.py`），缺源时从私有 prerelease `build-inputs` 拉取工作站打包的源码/模型输入；runner 上 `repo-add` 生成 `y900-local.db.tar.gz` 与 `SHA256SUMS`。
+- 构建：GPG 校验 ALARM aarch64 rootfs 容器内原生 arm64 `makepkg`（GitHub-hosted `ubuntu-24.04-arm`，无 QEMU）（`scripts/build_container.sh` → `scripts/build_local.py`），缺源时从私有 prerelease `build-inputs` 拉取工作站打包的源码/模型输入；runner 上 `repo-add` 生成 `y900-local.db.tar.gz` 与 `SHA256SUMS`。
 - 板端接收（零编译）：
   ```sh
   # 板端（有 token 时直接下载；脚本在 release 资产或 build-inputs release 中）

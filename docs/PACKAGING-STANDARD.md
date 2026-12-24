@@ -19,7 +19,7 @@
 
 ## 唯一来源与边界
 
-- 私有配方仓库：`KIDult2226/y900-local-pkgs`（`main`）：`inventory.json`、`packages/<pkg>/`、`scripts/`、`.github/workflows/build-local.yml`（仅 GitHub-hosted `ubuntu-24.04` + QEMU ALARM aarch64 构建，**无 cron 定时编译**）。
+- 私有配方仓库：`KIDult2226/y900-local-pkgs`（`main`）：`inventory.json`、`packages/<pkg>/`、`scripts/`、`.github/workflows/build-local.yml`（仅 GitHub-hosted `ubuntu-24.04-arm` 原生 ALARM aarch64 容器构建（无 QEMU），**无 cron 定时编译**）。
 - 私有输入归档源：`y900-local-pkgs` 的 **prerelease** release `build-inputs`（存放工作站打好的源码/模型 tar 与 `sync_release_repo.py`、`remove-y900-runner.sh` 工具；prerelease 保证 `releases/latest` 只指向二进制包 release）。
 - 板端本地源：`/srv/y900-local-repo`（`[y900-local]`，`file:///srv/y900-local-repo`），**只存放预编译包**；由 `scripts/sync_release_repo.py` 从 GitHub release 下载、校验 `SHA256SUMS` 并放入，再由 `y900-local-sync.path` 事件驱动刷新 DB。
 - 公共桌面栈 `[y900]`：继续由 `desktop-env-forks` GitHub-hosted `build-all.yml` 发布的双架构 release 提供（含 `y900.db`）。
