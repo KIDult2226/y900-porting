@@ -90,8 +90,9 @@ systemctl --user restart tb522fu-ambient.service
 | `etc/udev/rules.d/70-tb522fu-aon-cam.rules` | `/etc/udev/rules.d/` | `/dev/tb522fu-aon-cam` `root:video 0660` |
 | `etc/udev/rules.d/70-tb522fu-dma-heap.rules` | `/etc/udev/rules.d/` | `/dev/dma_heap/system` `root:render 0660`（libcamera/媒体编解码非 root 访问） |
 | `etc/udev/rules.d/81-mojito-ssc-accel.rules` | `/etc/udev/rules.d/` | 标记 fastrpc SSC 加速度/接近传感器及 IMU 安装矩阵（配合 iio-sensor-proxy） |
+| `etc/pacman.d/tb522fu.conf` | `/etc/pacman.d/tb522fu.conf`（`tb522fu-desktop-policy` 包拥有） | ABI/升级 IgnorePkg 策略；PPD 不再忽略，`[y900-local]` 直接更新 |
 | `etc/udev/rules.d/90-y900-charge.rules` | `/etc/udev/rules.d/` | Type-C partner 与 `qcom-battmgr-usb` 的 systemd alias/online 生命周期；控制器/旁路后端由 `y900-porting-services` 提供 |
-| `etc/power-profiles-daemon.conf.d/90-y900-power.conf.example` | `/etc/power-profiles-daemon.conf.d/90-y900-power.conf` | Y900 PPD 0.30-9 示例：power-saver 40% 上限与两档 schedutil rate limit（需 `power-profiles-daemon` 本地包） |
+| `etc/power-profiles-daemon.conf.d/90-y900-power.conf.example` | `/etc/power-profiles-daemon.conf.d/90-y900-power.conf` | Y900 PPD 0.30-10 示例：power-saver 40% 上限与两档 schedutil rate limit（需 `power-profiles-daemon` 本地包） |
 | `etc/systemd/user/tb522fu-gaze-awake.service` | `~/.config/systemd/user/`（或插件 `install.sh` 装到系统 user 目录） | 原厂 AON 注视不息屏 daemon；由 `dux-lenovo-extras` 提供 |
 | `etc/systemd/user/dms.service.d/90-y900-bluetooth-wait.conf` | `~/.config/systemd/user/dms.service.d/` | DMS 启动前等待 `org.bluez`（最多 30 s，超时仍继续） |
 | `usr/local/libexec/y900-wait-bluez` | `~/.local/libexec/`（chmod 755；unit 的 `ExecStartPre=%h/.local/libexec/y900-wait-bluez`） | 上一项调用的等待脚本 |
@@ -101,10 +102,10 @@ systemctl --user restart tb522fu-ambient.service
 | `etc/tb522fu-aon-gaze/settings.json.example` | `~/.config/tb522fu-aon-gaze/settings.json` | 注视释放延迟，默认 3.0 秒；Dux 插件设置页也会写这里 |
 | `wps-gpu/install.sh` | `/usr/local/share/wps-gpu-apply/`、`/etc/pacman.d/hooks/wps-gpu.hook` | 强制 WPS 使用 Skia EGL GPU；WPS 更新后 hook 自动重打；含回滚和 `WPS_NO_GPU=1` |
 | `wps-office-cn/PKGBUILD` | `/home/USER/.cache/y900-daily/apps/wps/` 或本地构建目录 | 官方 365 ARM64 `.deb` 的 aarch64 打包配方（不含 deb 二进制） |
-| `porting-services/usr/` | `/usr/local/bin`、`/usr/local/libexec`、`/usr/lib/systemd/{system,user}` | Y900 移植 service 脚本 + unit 的统一本地 Arch 包源码（正式 `[y900-local]` 配方在 `y900-local-pkgs/packages/y900-porting-services`，当前 1.0.0-7；提供 `tb522fu-stylus-notify`、`pen-charge-status`、ath12k WoWLAN、`y900-charge` 与 `y900-bypass-bar` 旁路后端；优先 `pacman -S y900-porting-services`） |
+| `porting-services/usr/` | `/usr/local/bin`、`/usr/local/libexec`、`/usr/lib/systemd/{system,user}` | Y900 移植 service 脚本 + unit 的统一本地 Arch 包源码（正式 `[y900-local]` 配方在 `y900-local-pkgs/packages/y900-porting-services`，当前 1.0.0-8；提供 `tb522fu-stylus-notify`、`pen-charge-status`、ath12k WoWLAN、`y900-charge` 与 `y900-bypass-bar` 旁路后端，以及 `zram-swap.service`/`90-y900-zram.conf`/`y900-zram-setup`；优先 `pacman -S y900-porting-services`） |
 | `porting-services/etc/`、`porting-services/usr/lib/systemd/system-sleep/` | 由 `y900-porting-services` 包安装 | `ath12k.wowlan_enable=0`、system-sleep WoWLAN 兜底、`90-tb522fu-stylus-notify.rules` 与 `90-y900-charge.rules`；`pen-charge-status` 直接读取 `tb522fu_stylus` 与模块参数 |
 | `dms/plugins/powerUsagePlugin/` | `~/.config/dms/plugins/powerUsagePlugin/`（先装上游插件后覆盖） | Y900 旁路供电 overlay（`BypassController`/`BypassTarget`/`PowerWidget`/`PowerService`/`ChargePulse`/`plugin.json`）；依赖 `y900-porting-services` 1.0.0-7 的 socket/polkit 后端和物理 PM5 验收标记 `/etc/y900-bypass-pm5` |
-| `system/etc/systemd/system/zram-swap.service`、`system/etc/sysctl.d/90-y900-zram.conf`、`system/usr/local/libexec/y900-zram-setup` | `/etc/systemd/system/`、`/etc/sysctl.d/`、`/usr/local/libexec/`（或 Release userspace tar） | **8+128 / 12+256 / 16+512 通用**：ZRAM 大小/`vm.min_free_kbytes` 按 `MemTotal` 自动缩放；DroidLoom memory-pressure 阈值也按 RAM 缩放 |
+| `system/etc/systemd/system/zram-swap.service`、`system/etc/sysctl.d/90-y900-zram.conf`、`system/usr/local/libexec/y900-zram-setup` | `/etc/systemd/system/`、`/etc/sysctl.d/`、`/usr/local/libexec/`（`y900-porting-services` 1.0.0-8 包或 Release userspace tar） | **8+128 / 12+256 / 16+512 通用**：ZRAM 大小/`vm.min_free_kbytes` 按 `MemTotal` 自动缩放；DroidLoom memory-pressure 阈值也按 RAM 缩放 |
 | `dux-handwriting/` | `/usr/libexec/dux-handwriting-service`（经 `dux-handwriting` 包安装） | 手写识别 D-Bus 服务，默认空闲 120 秒后退出释放约 42 MiB PSS |
 
 ```bash

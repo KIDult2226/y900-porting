@@ -8,7 +8,7 @@
 
 | 源 | 仓库 / 分支 | 内容 | 更新路径 |
 |---|---|---|---|
-| `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs) `main`（配方与脚本以远端 `main` 及最新二进制 release 为准；不写死 commit） | `packages/` + `inventory.json` + GitHub release 预编译包;**Y900 绝不编译**，由 `sync_release_repo.py` 下载 release 预编译包到 `/srv/y900-local-repo`（保留 manual 包）并 `repo-add` 建索引;源码/模型输入在私有 prerelease `build-inputs` | `build-local.yml`(**仅 GitHub-hosted `ubuntu-24.04` + QEMU ALARM aarch64**，无 cron，手动 dispatch 带 `release_tag`/`changelog`);`update_upstream=true` 可选刷新元数据;板端 `y900-local-sync.path` 事件刷新;GUI Update all |
+| `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs) `main`（配方与脚本以远端 `main` 及最新二进制 release 为准；不写死 commit） | `packages/` + `inventory.json` + GitHub release 预编译包;**Y900 绝不编译**，由 `sync_release_repo.py` 下载 release 预编译包到 `/srv/y900-local-repo`（保留 manual 包）并 `repo-add` 建索引;源码/模型输入在私有 prerelease `build-inputs` | `build-local.yml`(**仅 GitHub-hosted `ubuntu-24.04-arm` 原生 ALARM aarch64 容器**，无 cron，手动 dispatch 带 `release_tag`/`changelog`；正式 release 累积继承上一稳定 release 的未重建包，latest 当前 `y900-local-2026-12-25.2`);`update_upstream=true` 可选刷新元数据;板端 `y900-local-sync.path` 事件刷新;GUI Update all |
 | `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) `main` / 发布分支 `release/tablet-ux-20261223`（以 `stacks/desktop.json` 为 pin 源，不写死分支 commit）；latest 当前为 `desktop-2026.12.25.1` | 双架构桌面栈；`Dux Shell` 含控制中心触摸选块/调尺寸、锁屏空白门控、双击熄屏与竖屏时钟、`dms.service` 忽略旧 `DMS_SHELL_DIR`、epoch=1 升级修复；release 含 aarch64 7 个 + x86_64 7 个包、`y900.db`、`stack.json`、`SHA256SUMS`（具体 commit pin 以 `stacks/desktop.json`/release `stack.json` 为准） | `build-all.yml` 手动 dispatch 后发布 GitHub Release；板端 `[y900]` 指向 `releases/latest/download`；`publish-pacman-repo.yml` 重建 `y900.db` |
 | `y900-porting` | `main`（本仓库） | `flash/arch` 脚本/overlay/manifest、`gpt-part-info.py`、`board/self-update.sh`、配置模板；内核/boot_b/userspace 由 `board/self-update.sh` 从 `KIDult2226/linux` 最新合适 release 自动选择（不写死 tag） | 新安装按 [REPRODUCE.md](REPRODUCE.md) 2.1–2.9；板端自更新见 2.10（`--plan` 预览、`RELEASE_TAG` 可固定）；旧 `arch-kit-*` 已清理废弃 |
 | [`linux`](https://github.com/KIDult2226/linux) | `y900/loom10`（默认分支，具体 head 随提交更新，不写死 commit；含相机、WoWLAN、手写笔/充电等主线修复） | 从 [Releases](https://github.com/KIDult2226/linux/releases) 选择最新且资产齐备的 portable release（`Image`/`modules.tar.gz`/DTB/`boot_b-*.img`/`y900-*userspace-*.tar.gz`/`SHA256SUMS`；具体 tag 与 userspace 文件名随发布变化，脚本自动选择）；SKU 通用（8+128/12+256/16+512）；详见 [REPRODUCE.md 2.10](REPRODUCE.md#210-板端自更新release-直装与回退)；板端待复验 | 发 release 用 GitHub-hosted `loom10-build.yml`（默认分支 `y900/loom10`，手动 `workflow_dispatch` 传 `release_tag` + `changelog`，自动产出完整资产与 changelog）；小步测试可本机交叉编译推板测试；板端用 portable `boot_b`，按 [REPRODUCE.md](REPRODUCE.md) 2.5–2.10 安装/更新；旧 release 仅历史 |
@@ -22,12 +22,14 @@
 | `wemeet-bin` | `3.26.10.401-9` | 腾讯会议 ARM64 deb repack（含 niri 缩放/屏幕共享补丁）；版本升级需更新 `pkgver`/哈希/patch |
 | `mark-shot-dux` | `0.2.9.r433.g2763594c-1` | `mark-shot` fork 缓存源码 + VAAPI H.264 补丁；更新缓存后手动重建 |
 | `dux-gallery` | `0.0.0.r20.g2c2e1a33-1` | 本地源码/model 缓存；按 `packages/dux-gallery/BUILD.md` 刷新 |
-| `dux-camera` / `braun` | `0.1.0.r29.g1df5c1e-1` / `2026.12.23.r19-1`（相机分支已合入 `y900-local-pkgs` main，内核相机分支仍由相机 session 推进） | 改源码后刷新缓存/`pkgver`；`braun` 为 `build: manual` |
+| `dux-camera` / `braun` | `0.1.0.r31.g9a662ca-1` / `2026.12.25.r20-1` | `dux-camera` 最新帧消费/异步特效/SHM 持久纹理/并行照片 develop；`braun` 为 `build: manual`，并行 develop/快速 AF/GPU demosaic |
 | `gnome-clocks` | `51.0-10` | 本地 fork 源码缓存（节假日跳过 + RTC 唤醒） |
 | `dux-plugin-transfer-shelf` | `1.0.0.r19.gdc5c344e-1` | GitHub `main` git source，手动 dispatch `build-local.yml` 构建 |
 | `cmb-firmbank` / `denial-wine` / `denial-fex-wine` | `12.0.0.7-1` / `12.0.rc1-1` / `2612-1` | 本地缓存 repack；`cmb-firmbank` 需内核 `CONFIG_HIDRAW=y` |
 | `wps-office-cn` / `todesk-bin` | `12.1.2.30327-2` / `5.2.5.0-3` | AUR/CDN 自动刷新（`update_wps`/`update_todesk`）；板端当前待更新:`wps 12.1.2.30327-1 -> 2`、`todesk 5.2.4.0-3 -> 5.2.5.0-3` |
-| `y900-porting-services` | `1.0.0-7`（当前） | 本地 helper 包；1.0.0-4 新增手写笔 UPower/udev 通知、`pen-charge-status` 与旧 NVT hwdb 清理，1.0.0-5 增加自适应 `y900-zram-setup`，1.0.0-6 增加按需 `y900-charge`/`y900-bypass-bar` 旁路后端、动态 active UID/socket 与 polkit/socket 安装，1.0.0-7 将自适应 ZRAM 调到 `MemTotal` 50%（上限 8GiB、下限 1GiB）避免微信/QQ 与后台应用用尽 4G swap；具体版本以 `[y900-local]` 构建结果为准 |
+| `power-profiles-daemon` | `0.30-10` | Y900/SCMI 补丁版本；已不再在 `tb522fu-desktop-policy` 的 `IgnorePkg` 中，后续可直接由 `[y900-local]` 更新 |
+| `tb522fu-desktop-policy` | `20261225-1` | 提供 ABI/升级策略与 `/etc/pacman.d/tb522fu.conf`；移除 PPD 忽略规则；由 GitHub-hosted 构建 |
+| `y900-porting-services` | `1.0.0-8`（当前） | 本地 helper 包；1.0.0-4 新增手写笔 UPower/udev 通知、`pen-charge-status` 与旧 NVT hwdb 清理，1.0.0-5 增加自适应 `y900-zram-setup`，1.0.0-6 增加按需 `y900-charge`/`y900-bypass-bar` 旁路后端、动态 active UID/socket 与 polkit/socket 安装，1.0.0-7 将自适应 ZRAM 调到 `MemTotal` 50%（上限 8GiB、下限 1GiB）；1.0.0-8 把 `zram-swap.service` 与 `90-y900-zram.conf` 纳入包并去掉 `Before=swap.target` 修复 systemd ordering cycle；具体版本以 `[y900-local]` 构建结果为准 |
 | `v4l2loopback-y900` | `0.15.4-2` | 预编译内核模块；内核更新后按同内核树重建（`manual`，需 `allow_manual=true`） |
 | `niri-screenshare` / `dux-handwriting` / `dux-imefocus` | 已发布 | 本地/上游源码配方 |
 
