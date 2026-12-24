@@ -1,5 +1,11 @@
 # Y900 / TB522FU Linux Porting Hub
 
+> **自建仓库 / self-built（无上游 fork）** — 维护者 [KIDult2226](https://github.com/KIDult2226)。
+>
+> **通用 / Universal**：双架构桌面软件复现 skill、发布/打包流程、配置模板与板端自更新工具。
+>
+> **Y900 / 8E (SM8750) 专用 / specific**：TB522FU 内核/设备树/固件、键盘/灯环/电源/相机/音频/AON 资料与刷机复现教程。
+
 联想 Y900 13" 平板（Lenovo TB522FU，Qualcomm SM8750 / Snapdragon 8 Elite，Adreno 830）的 Arch Linux ARM64 移植主页：刷入教程、硬件能力矩阵、配置模板、各子仓库索引与编译发布导航。
 
 
