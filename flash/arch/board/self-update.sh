@@ -47,10 +47,13 @@ fi
 for c in curl python3 sha256sum tar; do
     command -v "$c" >/dev/null || { echo "missing tool: $c" >&2; exit 1; }
 done
-if [[ $PLAN_ONLY != 1 && $COMPANIONS_ONLY != 1 ]]; then
-    for c in dd depmod blockdev install; do
-        command -v "$c" >/dev/null || { echo "missing tool: $c" >&2; exit 1; }
-    done
+if [[ $PLAN_ONLY != 1 ]]; then
+    command -v install >/dev/null || { echo "missing tool: install" >&2; exit 1; }
+    if [[ $COMPANIONS_ONLY != 1 ]]; then
+        for c in dd depmod blockdev; do
+            command -v "$c" >/dev/null || { echo "missing tool: $c" >&2; exit 1; }
+        done
+    fi
 fi
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/y900-self-update.XXXXXX")
@@ -154,7 +157,7 @@ if [[ $EUID != 0 ]]; then
     echo "run as root: sudo bash $0 [--reboot | --companions-only]" >&2
     exit 1
 fi
-if [[ ! -f /etc/tb522fu/board || $(</etc/tb522fu/board) != lenovo-tb522fu ]]; then
+if [[ ! -f /etc/tb522fu/board ]] || [[ $(</etc/tb522fu/board) != lenovo-tb522fu ]]; then
     echo "refusing: /etc/tb522fu/board is not lenovo-tb522fu" >&2
     exit 1
 fi
@@ -193,18 +196,28 @@ for f in "${download_assets[@]}"; do
 done
 checksum_lines=()
 for f in "${check_assets[@]}"; do
-    esc=${f//./\\.}
-    line=$(grep -E "  (\\./)?${esc}\$" SHA256SUMS | head -n 1 || true)
+    # Read all of SHA256SUMS: do not pipe into head/grep -q, which can close
+    # early and make the producer fail under set -o pipefail (SIGPIPE).
+    line=$(awk -v want="$f" '
+        NF >= 2 {
+            name = $2
+            sub(/^\*/, "", name)
+            sub(/^\.\//, "", name)
+            if (name == want && !found) { print; found = 1 }
+        }' SHA256SUMS)
     [[ -n $line ]] || { echo "missing checksum entry: $f" >&2; exit 1; }
     checksum_lines+=("$line")
 done
 printf '%s\n' "${checksum_lines[@]}" | sha256sum --strict --check -
 
+# List the whole archive instead of exiting awk after the first match: an
+# early exit sends SIGPIPE to tar and aborts the script via pipefail.
 KREL=$(tar -tzf modules.tar.gz | awk -F/ '
     { i = ($1 == "." ? 2 : 1) }
-    $i == "usr" && $(i+1) == "lib" && $(i+2) == "modules" && $(i+3) != "" {
-        print $(i+3); exit
-    }')
+    krel == "" && $i == "usr" && $(i+1) == "lib" && $(i+2) == "modules" && $(i+3) != "" {
+        krel = $(i+3)
+    }
+    END { print krel }')
 [[ -n $KREL ]] || { echo "cannot determine kernel release from modules.tar.gz" >&2; exit 1; }
 if [[ $COMPANIONS_ONLY == 1 ]]; then
     RUNNING_KREL=$(uname -r)
@@ -241,7 +254,9 @@ if [[ ! -f $BK/userspace-old.tar.gz ]]; then
         usr/local/libexec/droidloom-memory-pressure
         usr/local/bin/pen-charge-status)
     existing=()
-    for p in "${old_users[@]}"; do [[ -e /$p ]] && existing+=("$p"); done
+    for p in "${old_users[@]}"; do
+        if [[ -e /$p ]]; then existing+=("$p"); fi
+    done
     if ((${#existing[@]})); then
         tar -czf "$BK/userspace-old.tar.gz" -C / "${existing[@]}" 2>/dev/null || true
     else
@@ -255,13 +270,18 @@ if [[ ! -f $BK/companions-old.tar.gz ]]; then
         usr/local/libexec/tb522fu-gaze-awake
         usr/local/libexec/y900-pm3-read-pon
         etc/systemd/system/tb522fu-aon-cam.service
-        etc/systemd/system/tb522fu-camera-*.service
-        etc/systemd/system/tb522fu-iris-*.service
         etc/systemd/system/y900-pm3-pon.service
-        etc/udev/rules.d/70-tb522fu-aon-cam.rules
-        var/lib/tb522fu/npu-*)
+        etc/udev/rules.d/70-tb522fu-aon-cam.rules)
     existing=()
-    for p in "${old_companions[@]}"; do [[ -e /$p ]] && existing+=("$p"); done
+    for p in "${old_companions[@]}"; do
+        if [[ -e /$p ]]; then existing+=("$p"); fi
+    done
+    # Globs must be expanded from /, not from $WORK (the current directory).
+    for p in /etc/systemd/system/tb522fu-camera-*.service \
+             /etc/systemd/system/tb522fu-iris-*.service \
+             /var/lib/tb522fu/npu-*; do
+        if [[ -e $p ]]; then existing+=("${p#/}"); fi
+    done
     if ((${#existing[@]})); then
         tar -czf "$BK/companions-old.tar.gz" -C / "${existing[@]}" 2>/dev/null || true
     else
@@ -285,12 +305,12 @@ tar -xzf "$userspace_asset" -C /
 for f in /etc/modprobe.d/90-y900-ath12k.conf \
     /etc/udev/rules.d/90-tb522fu-stylus-notify.rules \
     /etc/sysctl.d/90-y900-zram.conf /etc/systemd/system/zram-swap.service; do
-    [[ -e $f ]] && chmod 644 "$f"
+    if [[ -e $f ]]; then chmod 644 "$f"; fi
 done
 for f in /usr/lib/systemd/system-sleep/00-y900-ath12k-wowlan-disable \
     /usr/local/libexec/tb522fu-stylus-notify /usr/local/bin/pen-charge-status \
     /usr/local/libexec/y900-zram-setup /usr/local/libexec/droidloom-memory-pressure; do
-    [[ -e $f ]] && chmod 755 "$f"
+    if [[ -e $f ]]; then chmod 755 "$f"; fi
 done
 rm -f /etc/udev/hwdb.d/61-y900-nvt-pen.hwdb
 systemd-hwdb update >/dev/null 2>&1 || true

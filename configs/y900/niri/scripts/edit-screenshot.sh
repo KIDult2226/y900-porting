@@ -6,11 +6,13 @@ timeout_sec=30
 poll_interval=0.05
 
 clipboard_hash() {
-    wl-paste 2>/dev/null | sha1sum | cut -d' ' -f1
+    { wl-paste 2>/dev/null || true; } | sha1sum | cut -d' ' -f1
 }
 
 has_image_clipboard() {
-    wl-paste --list-types 2>/dev/null | grep -q '^image/'
+    local types
+    types=$(wl-paste --list-types 2>/dev/null || true)
+    [[ $types == *image/* ]]
 }
 
 start_hash="$(clipboard_hash)"

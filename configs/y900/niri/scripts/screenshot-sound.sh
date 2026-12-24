@@ -31,7 +31,7 @@ trap arm_trigger SIGUSR1
 # 只有当剪贴板真正发生变化时，这个子进程才会醒来
 wl-paste --watch bash -c "
     # A. 检查是不是图片
-    if wl-paste --list-types 2>/dev/null | grep -q 'image/'; then
+    if wl-paste --list-types 2>/dev/null | awk '/image/ { found=1 } END { exit !found }'; then
         
         # B. 检查有没有“上膛” (文件是否存在)
         if [ -f \"$TRIGGER_FILE\" ]; then
