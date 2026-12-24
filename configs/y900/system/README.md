@@ -23,6 +23,15 @@
   让系统走普通 suspend/resume（需配套内核 `ffd85b64a`；见 [KNOWN-ISSUES.md](../../../docs/KNOWN-ISSUES.md)）。
 - `usr/lib/systemd/system-sleep/00-y900-ath12k-wowlan-disable`：休眠前兜底清除运行时
   WoWLAN 配置（对旧模块/手动 `iw` 设置有效）。
+- `etc/udev/rules.d/90-tb522fu-stylus-notify.rules`、
+  `usr/local/libexec/tb522fu-stylus-notify`：离开/吸附/充电/满电的零常驻 udev→D-Bus
+  通知；配合内核 `tb522fu_pen_charger` 的 `power_supply` (`tb522fu_stylus`) 使用，先关旧
+  弹窗再发新通知，避免 DMS 吞掉过期 ID。
+- `usr/local/bin/pen-charge-status`：直接读取 `/sys/class/power_supply/tb522fu_stylus` 与
+  `/sys/module/tb522fu_pen_charger/parameters/`，不依赖 Python 守护进程。
+- 安装 `y900-porting-services` 1.0.0-4 时会删除旧的
+  `/etc/udev/hwdb.d/61-y900-nvt-pen.hwdb` 并刷新 `systemd-hwdb`(handwriting 分辨率
+  已由 `nt36536.c` 原生上报)。
 - `etc/tb522fu-aon-gaze/settings.json.example`：注视不息屏释放延迟示例。
 - `etc/tb522fu/board`：内容 `lenovo-tb522fu`，服务/脚本的板型门禁文件，装到 `/etc/tb522fu/board`。
 - `etc/greetd/config.toml.example`：可选 Dux greeter 登录页示例（需 greetd + dms-greeter，
@@ -43,7 +52,7 @@
   成功的 MIME/桌面关联检查，跳过每次组件启动的约 200 个 `gio/grep/awk` 子进程。
   需要 `wps-office-cn`、`bubblewrap`、`python`；本目录 `install.sh` 仅作应急修复。
 - `porting-services/`：上述 6 个 Y900 移植 Python 服务脚本与其 systemd 单元统一打包为
-  `y900-porting-services` 的源码/PKGBUILD（当前 `[y900-local]` 1.0.0-3；优先
+  `y900-porting-services` 的源码/PKGBUILD（当前 `[y900-local]` 1.0.0-4；优先
   `sudo pacman -S y900-porting-services`，仅本地源不可用时按此目录构建）；当前运行
   进程无需修改 homepage 辅助脚本 `tb522fu-media-key`/`tb522fu-power`。
 - `dux-handwriting/`：Zinnia 手写识别 D-Bus 服务源码和配方；默认空闲 120 秒退出并卸载模型，

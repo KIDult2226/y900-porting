@@ -15,6 +15,11 @@ one local aarch64 package (`y900-porting-services`).
   workaround for WCN7850/PEACH firmware crash after long s2idle with WoWLAN)
 - `usr/lib/systemd/system-sleep/00-y900-ath12k-wowlan-disable` (clears any
   runtime WoWLAN config before suspend; defense in depth for older modules)
+- `usr/local/libexec/tb522fu-stylus-notify` + `etc/udev/rules.d/90-tb522fu-stylus-notify.rules`
+  (zero-daemon UPower/udev stylus attach/charge/full/remove notifications)
+- `usr/local/bin/pen-charge-status` (reads the native `tb522fu_stylus` power_supply
+  and `/sys/module/tb522fu_pen_charger/parameters/` directly)
+- `.install` hook removes the obsolete `/etc/udev/hwdb.d/61-y900-nvt-pen.hwdb`
 
 The package does not install/enable units automatically. On the tablet,
 enable the units that should start with the graphical session and keep
@@ -24,7 +29,7 @@ Build on aarch64 with a UTF-8 locale:
 
 ```bash
 LC_ALL=C.UTF-8 LANG=C.UTF-8 CARCH=aarch64 makepkg -d -f --nocheck
-LC_ALL=C.UTF-8 sudo pacman -U --noconfirm y900-porting-services-1.0.0-3-aarch64.pkg.tar.zst
+LC_ALL=C.UTF-8 sudo pacman -U --noconfirm y900-porting-services-1.0.0-4-aarch64.pkg.tar.zst
 ```
 
 Compatibility symlinks from the previous home-local paths can point to the

@@ -16,7 +16,7 @@
 | D2 | 30/60/90/120/144 Hz 长稳 | 在机 | 🟡 | 等待 | NT36536 新模块实测 30/60/89.919/120/143.928 Hz，各两窗无双路欠载，已回 120。 | 五档补真实触摸四角、坏帧及高刷长稳和冷启。 | R/cp91/touch/modes.log |
 | D3 | 双背光亮度控制 | 在机 | ✅ | — | 两路绑定、4095 级、历史亮度保存与恢复；不等同物理唤醒。 | 自动亮度见 SN1；面板或背光驱动升级重验。 | R/receipts/installed-board.log |
 | D4 | NT36536 手指触摸 | 在机 | ✅ | — | 实机 int_trigger_type=2；已是下降沿，不能再按基础 DTS 判为上升沿。 | 风暴恢复见 PM4；高刷长稳见 D2。 | E/touch-wdt/source-audit.txt |
-| D5 | NVT 手写笔 | 无配件 | ⏸️ | 等待 | 有轴事件记录，但没有可用实笔。 | 用户有笔后再验压力、倾斜、侧键和书写。 | R/HARDWARE-CHECKLIST.md |
+| D5 | NVT 手写笔 | 在机 | 🟡 | P1 | 物理分辨率原生化已实现：`sm8750-lenovo-y900-acm.dts` 增加 `touchscreen-x-mm=183`/`y-mm=275`，`nt36536.c` 为 NVTCapacitivePen 设置 `ABS_X/Y` 约 140 units/mm、`ABS_TILT_X/Y` 57；CPS8601/OCH1909 原生充电驱动与 UPower `tb522fu_stylus` 已合入 `y900/loom10`（旧 `61-y900-nvt-pen.hwdb` 废弃）。 | 新镜像上板后复验压力/倾斜/侧键、`event` 分辨率、吸附充电与 UPower 上下线；长睡/满电截止见 `KNOWN-ISSUES`/参数。 | 4a16c234f |
 | D6 | HDR10：应用至面板 | 在机 | 🟡 | P1 | EDID 10 bpc、PQ、BT.2020；mpv 视频有 KMS 信号；1207/604 为声明值，不是测光。 | 对照原生 PQ 灰阶、同亮度原色与 SDR，核实 REGDMA/DSPP 实载和面板输出。 | CP39 |
 | D7 | 逐机出厂色彩 | 在机 | 🟡 | P2 | 三份逐机表已解出；mpv LUT 数字输出验证，不是全桌面色准。 | 区分 SDR 逐机表与 HDR QDCM，查系统应用点和仪器对照，避免叠加。 | R/factory-color/REPORT.md |
 | I1 | 磁吸键盘 UART | 在机 | ✅ | — | 有键码、触摸及持续心跳，不能用外壳磁吸或 input 节点存在代替。 | 自动弹屏与插拔见 UX3。 | E/cover-installed.log |
@@ -24,7 +24,7 @@
 | I3 | 键盘彩灯和效果 | 原厂 | ✅ | — | 主线驱动 `rgb`/`mode`/`speed` 已按原厂 Zui `setRGBBacklight()` 11 字节帧 + 补零 14 字节发送，先 0x34 后 RGB；支持常亮/彩色律动/白色呼吸与 slow/medium/fast 周期；Dux「联想附加功能」设置页及 `plugin_lenovoKbdLight` 快控瓦片已接入。用户于 2026-12-18 目视确认灯效生效。 | 持续检查不同固件/键盘版本兼容性；见 [DUX-LENOVO-EXTRAS.md](DUX-LENOVO-EXTRAS.md)、[ANDROID-HARDWARE-EVIDENCE.md](ANDROID-HARDWARE-EVIDENCE.md)。 | 用户目视确认（2026-12-18）；stock system/services.jar `KeyboardInfo.setRGBBacklight`；kernel `lenovo-yoga-keyboard.c` |
 | I4 | 键盘触控板 | 在机 | ✅ | — | 用户确认原装键盘触控板正常，多指、滚动、触控帧及实体点击均无问题。 | 更换键盘或驱动后复核。 | 用户确认（2026-12-18） |
 | I5 | 合盖与底座开关事件 | 在机 | ✅ | — | SW_LID 与 SW_TABLET_MODE 有独立来源；后者仅处理键盘重扫。 | 策略与实物整体验收见 PM2。 | E/guest-disp.log |
-| I6 | 独立霍尔检测 | 原厂 | ⛔ | 等待 | OCH1909/hall_detect 未见实载绑定；event5 合盖信号来自键盘驱动 GPIO11，GPIO43 仅表示底座。 | 独立器件需可验证的原厂绑定和应答，不用键盘开关替代。 | R/cp85/cover-ambient86.log |
+| I6 | 独立霍尔检测 | 在机 | 🟡 | P1 | OCH1909 `hall@c` 已声明 GPIO54 主霍尔 + GPIO67 辅助霍尔；`tb522fu_pen_charger` 注册两路 hall 中断用于手写笔吸附/取下识别（event5 合盖仍来自键盘驱动 GPIO11，不混用）。 | 新镜像上板验证两路 hall 边沿/去抖与吸附识别；不用键盘开关替代。 | 4a16c234f |
 | I7 | 侧边电源键事件与锁定 | 在机 | ✅ | — | 已有电源键触发锁屏、背光关及恢复的记录；未触发系统挂起。 | 重复物理回显另见 PM1。 | R/HARDWARE-CHECKLIST.md |
 | L1 | 背部 AW22xxx 灯环和灯带 | 原厂 | ✅ | — | 已释放 GPIO28–29 并启用 i2c8；`leds-aw22127` 在 0x6a probe 成功(chip ID 0x27)，按原厂时序发送复位/固件；Dux helper 可写颜色/亮度/steady-rotation-cycle。`LenovoExtrasDaemon` 已实现充电电量颜色、通知分类闪灯并实测 sysfs/真实通知；`plugin_lenovoRingLight` 总开关瓦片已加入。用户确认灯环通过。 | 后续可按原厂通知/充电场景继续细化颜色表与时长。 | 用户确认（2026-12-18）、[ANDROID-HARDWARE-EVIDENCE.md](ANDROID-HARDWARE-EVIDENCE.md)、[DUX-LENOVO-EXTRAS.md](DUX-LENOVO-EXTRAS.md)；R/cp85/ring-live.log |
 | L2 | 后置补光灯 | 原厂 | ✅ | — | PM8550 4 通道(源 1+4)torch 已在主线 `leds-qcom-flash` 中补 0x65 master switch，DTS 启用；用户已确认灯珠点亮。原厂 camera `torchStrengthMaxLevel=5`，Dux 手电筒 tile/设置页按 5 档映射(约 100–500 mA，总限流 500 mA)。 | 相机 HAL strobe/闪光拍照路径后续可继续接入;保持 torch 热/电流回归观察。 | 用户确认（2026-12-18）、[DUX-LENOVO-EXTRAS.md](DUX-LENOVO-EXTRAS.md)、R/cp91/daily/display95/flash-targeted.log |
@@ -43,7 +43,7 @@
 | A2 | WCD939x 双麦与 USB-C 音频 | 在机 | 🟡 | P1 | CP180 原始第二路起录前 64 帧满幅，PipeWire 也有尖峰。分路解静音 v3 已编译，分析器 11 例通过，未加载。 | 独立启动对比两路从第 0 帧起的峰值、快速重开及停流恢复。USB-C 音频另待实物。 | CP182 |
 | A3 | 原厂六路动态保护及声压 | 在机 | 🟡 | 等待 | 日用静音直入 1023，首次短超时回 767，三份新反馈后同流渐升，实测约 4.09 秒；再断或手动联锁不升。相同输入两档双麦差 23.89–24.30 dB。 | 自然复发时查首次过期的有效轮数、采样间隔、总线与 DSP 耗时。独立验证各路音圈热限幅、恢复与标定声压。 | CP198 |
 | A4 | 3.5 mm 接口 | 未见 | ➖ | — | 本 SKU 无独立耳机孔。 | 外接走 A2。 | R/factory-gap-audit/inventory.tsv |
-| N1 | WCN7861 Wi-Fi | 在机 | 🟡 | P1 | 5 GHz 关联/DHCP/SSH/重连通过;CP360 修正 PEACH hw2.0 固件布局。**ISSUE-1**：#86 长时 s2idle 启用 WoWLAN 路径后固件 MHI SYS ERROR/RAMDUMP、唤醒后 WiFi 不可用且后续 resume 多等 20s；根因与修复见 [KNOWN-ISSUES.md](KNOWN-ISSUES.md)（`ath12k.wowlan_enable=0` + sleep hook；内核 `ffd85b64a` 补全失败时 restart 完成信号）。 | 部署 `y900-porting-services` 1.0.0-3 与新内核后做长时 s2idle 复验；不保证 6 GHz 或峰值速率。 | CP360/ISSUE-1/ffd85b64a |
+| N1 | WCN7861 Wi-Fi | 在机 | 🟡 | P1 | 5 GHz 关联/DHCP/SSH/重连通过;CP360 修正 PEACH hw2.0 固件布局。**ISSUE-1**：#86 长时 s2idle 启用 WoWLAN 路径后固件 MHI SYS ERROR/RAMDUMP、唤醒后 WiFi 不可用且后续 resume 多等 20s；根因与修复见 [KNOWN-ISSUES.md](KNOWN-ISSUES.md)（`ath12k.wowlan_enable=0` + sleep hook；内核 `ffd85b64a` 补全失败时 restart 完成信号）。 | 部署 `y900-porting-services` 1.0.0-4 与新内核后做长时 s2idle 复验；不保证 6 GHz 或峰值速率。 | CP360/ISSUE-1/ffd85b64a |
 | N2 | 蓝牙控制、配对及 A2DP | 在机 | ✅ | — | 实体接收端 aptX HD 双声道 96000 帧，断开后内放效果恢复。 | HFP、休眠后恢复不在本次范围。 | CP74 |
 | N3 | NFC | 未见 | ➖ | — | 最终覆盖禁用，未见本 SKU 支持。 | 出现新硬件证据再判。 | R/factory-gap-audit/inventory.tsv |
 | N4 | 蜂窝与物理 GNSS | 未见 | ➖ | — | 原厂未列，不等于 Android 虚拟 provider 能定位。 | 网络定位见 DL6。 | R/factory-gap-audit/inventory.tsv |
@@ -53,7 +53,7 @@
 | S3 | USB 外设模式与调试 | 在机 | ✅ | — | UDC configured、high-speed，ACM 传输有回执。 | 改 Type-C 前保留独立回程。 | E/usb-display/runtime77.log |
 | S4 | USB Host/OTG | 在机 | 🟡 | P1 | CP317 USB2 OTG 候选枚举 Hub/PD/1TB USB 存储;/CP322 修复 USB3 冷启动竞态后冷启即枚举 VIA USB3 Hub 5000M 与 JMicron 5000M;物理拔出/热插回退与 USB HID 长稳仍待补。 | 补热插/拔出/键鼠与 HIDRAW 回归;保留 Type-C 调试回程。 | CP317/CP322 |
 | S5 | USB-C DP 外屏 | 在机 | 🟡 | P1 | CP317/CP322 在参考机 `#61/#84` 内核(含 `a65e30568` DP altmode + `ab2f65cc0` USB3/DP)上报 DP-1 4K60 与内置 DSI 120Hz 同亮,正常回退;公开 `y900/loom10` 当前 `d41ea3501` 含该提交,热插/长稳/多屏边界按矩阵继续复验。 | 补外屏热插/冷插、HDR/音频、回退与长稳测试。 | CP317/CP322 |
-| S6 | 无线充电 | 待定 | ⏳ | 等待 | 仅 CPS8601 配置线索，wls 节点不证明硬件存在。 | 先取得原厂本 SKU 能力或配件证据。 | R/factory-gap-audit/inventory.tsv |
+| S6 | 无线充电(磁吸手写笔) | 在机 | 🟡 | P1 | DTS 声明 CPS8601 `charger@41`：GPIO127 5V boost、GPIO129 TX enable、GPIO87 falling IRQ、`lenovo,hall-sensor`；驱动 `CONFIG_CHARGER_TB522FU_PEN=m` 解析 Qi ASK 0x84/0x85，满电截止/低电流 12s/180s CV/24h 复检，动态注册 UPower `battery_tb522fu_stylus`。 | 新镜像上板复验 GPIO 控制、I2C/IRQ 应答、满电 3s/低电流截止和 24h 复检；不替代 5V 升压/线圈硬件检查。 | 4a16c234f |
 | S7 | 电量、充放电方向与有线充电 | 在机 | ✅ | — | battmgr 与 UPower 有线充电已验。CP187 用户确认充电头拔下，掉电期间固件 auto、无旁路，临时监听已停。 | 不按功率符号单独判定；旁路带载重插另见 PM5。 | CP187 |
 | S8 | 断电后硬件 RTC | 在机 | 🟡 | 等待 | 实机 RTC 连续走时但日历仍在 1970。HCTOSYS/SYSTOHC 未编入，DT 未给偏移存储或直写许可。 | 核实原厂偏移来源和无网冷启对照，不能把 NTP 校时算作硬件持久。 | R/cp85/power-live.log |
 | S9 | 温度监测与降频 | 在机 | ✅ | — | 54 个热区，实测过温降频；热点不是平均温度。 | 监测画面与功率联测，保留热保护。 | R/foreground-cpu/README.md |

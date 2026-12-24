@@ -1,0 +1,23 @@
+#!/bin/sh
+# Read the native tb522fu stylus charger state (no daemon, no polling).
+set -u
+
+PSY=/sys/class/power_supply/tb522fu_stylus
+
+if [ -d "$PSY" ]; then
+	echo "present=1"
+	for attr in capacity status online present model_name manufacturer; do
+		[ -r "$PSY/$attr" ] || continue
+		printf '%s=%s\n' "$attr" "$(cat "$PSY/$attr" 2>/dev/null)"
+	done
+else
+	echo "present=0"
+fi
+
+if [ -d /sys/module/tb522fu_pen_charger/parameters ]; then
+	echo "[module parameters]"
+	for f in /sys/module/tb522fu_pen_charger/parameters/*; do
+		[ -r "$f" ] || continue
+		printf '%s=%s\n' "${f##*/}" "$(cat "$f" 2>/dev/null)"
+	done
+fi

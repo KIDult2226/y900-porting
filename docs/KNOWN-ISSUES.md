@@ -26,7 +26,7 @@
       （接口 teardown + 唤醒后 firmware restart）。
     - `ath12k_core_resume_early()` power-up 失败和 `ath12k_core_restart()` recovery 失败时
       立即 complete `restart_completed`，消除 20 秒黑屏等待。
-  - `[y900-local]` 包 `y900-porting-services` 1.0.0-3 安装：
+  - `[y900-local]` 包 `y900-porting-services` 1.0.0-4 安装：
     - `/etc/modprobe.d/90-y900-ath12k.conf`：`options ath12k wowlan_enable=0`
     - `/usr/lib/systemd/system-sleep/00-y900-ath12k-wowlan-disable`：pre 阶段清空运行时
       WoWLAN 配置（对旧模块/手动 `iw phy ... wowlan enable` 的兜底）。
@@ -42,4 +42,4 @@
   nmcli -f DEVICE,STATE,CONNECTION device status
   ```
 
-- **状态**：内核补丁已推送（`ffd85b64a`）并发布 [`y900-loom10-20261224-wifi-fix`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-wifi-fix)（29 资产，SHA256SUMS 校验通过）；`y900-porting-services` 1.0.0-3 配方已提交到 `[y900-local]`（`cf1e34d`）。板端当前离线/休眠，待开机后安装新模块+配置并做真实 s2idle 复验。
+- **状态**：内核补丁已推送（`ffd85b64a`）并发布 [`y900-loom10-20261224-wifi-fix`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-wifi-fix)（29 资产，SHA256SUMS 校验通过）；`y900-porting-services` 1.0.0-4 配方已提交到 `[y900-local]`（`ecadc76`）。板端当前离线/休眠，待开机后安装新模块+配置并做真实 s2idle 复验。

@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Zero-daemon UPower-/udev-driven stylus notification helper.
+
+Invoked synchronously by udev; the actual D-Bus work runs in a transient
+systemd unit via `systemd-run --no-block`, keeping udev workers fast.  A
+per-user flock serializes add/change/remove events.  The previous DMS
+notification is explicitly closed before Notify with replaces_id=0, so DMS
+does not hold an expired notification id.
+"""
+import fcntl
+import os
+import pwd
+import re
+import subprocess
+import sys
+import time
+
+SELF = "/usr/local/libexec/tb522fu-stylus-notify"
+PSY = "/sys/class/power_supply/tb522fu_stylus"
+NOTIFY_APP = "Lenovo Stylus"
+NOTIFY_TIMEOUT_MS = 5000
+ICON = "battery-good-symbolic"
+
+
+def read_attr(name):
+    try:
+        with open(os.path.join(PSY, name), "r", encoding="ascii") as fh:
+            return fh.read().strip()
+    except OSError:
+        return None
+
+
+def find_user():
+    root = "/run/user"
+    try:
+        uids = sorted(int(n) for n in os.listdir(root) if n.isdigit())
+    except OSError:
+        return None
+    for uid in uids:
+        bus = os.path.join(root, str(uid), "bus")
+        if not os.path.exists(bus):
+            continue
+        try:
+            entry = pwd.getpwuid(uid)
+        except KeyError:
+            continue
+        return uid, entry.pw_gid, entry.pw_dir, bus
+    return None
+
+
+def launch_worker(action):
+    user = find_user()
+    if not user:
+        return 0
+    uid, gid, home, bus = user
+    runtime = os.path.join("/run/user", str(uid))
+    unit = "tb522fu-stylus-notify-%d-%d" % (uid, int(time.time() * 1e6))
+    cmd = [
+        "systemd-run",
+        "--no-block",
+        "--collect",
+        "--quiet",
+        "--unit=" + unit,
+        "--property=Type=oneshot",
+        "--uid=%d" % uid,
+        "--gid=%d" % gid,
+        "--setenv=HOME=" + home,
+        "--setenv=XDG_RUNTIME_DIR=" + runtime,
+        "--setenv=DBUS_SESSION_BUS_ADDRESS=unix:path=" + bus,
+        SELF,
+        "--worker",
+        action,
+        str(uid),
+    ]
+    try:
+        subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+    return 0
+
+
+def gdbus_notify(method, *args):
+    cmd = [
+        "gdbus", "call", "--session",
+        "--dest", "org.freedesktop.Notifications",
+        "--object-path", "/org/freedesktop/Notifications",
+        "--method", "org.freedesktop.Notifications." + method,
+        *args,
+    ]
+    try:
+        out = subprocess.check_output(cmd, stderr=subprocess.DEVNULL,
+                                      text=True, timeout=5)
+        return out.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def worker(action, uid):
+    runtime = "/run/user/%d" % uid
+    lock_path = os.path.join(runtime, "tb522fu-stylus-notify.lock")
+    id_path = os.path.join(runtime, "tb522fu-stylus-notify.id")
+    state_path = os.path.join(runtime, "tb522fu-stylus-notify.state")
+    os.makedirs(runtime, exist_ok=True)
+
+    with open(lock_path, "a+") as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+
+        present = os.path.isdir(PSY)
+        cap = read_attr("capacity") if present else None
+        status = read_attr("status") if present else None
+        online = read_attr("online") if present else None
+
+        if action == "remove" or not present:
+            new_state = "removed"
+            title = "手写笔已取下"
+            body = "Lenovo Stylus 已离开磁吸充电区"
+        else:
+            if cap is None:
+                return 0
+            new_state = "%s|%s|%s" % (cap, status, online)
+            title = "手写笔 · %s%%" % cap
+            if status == "Charging" or online == "1":
+                if cap == "100":
+                    body = "Lenovo Stylus 已充满 100%"
+                else:
+                    body = "Lenovo Stylus 正在充电 · %s%%" % cap
+            elif status == "Full" or cap == "100":
+                body = "Lenovo Stylus 已充满 100%"
+            else:
+                body = "Lenovo Stylus 已吸附 · %s%%" % cap
+
+        try:
+            with open(state_path, "r", encoding="ascii") as fh:
+                old_state = fh.read().strip()
+        except OSError:
+            old_state = ""
+        if old_state == new_state:
+            return 0
+
+        # Close the previous notification first, then post with replace_id=0.
+        try:
+            with open(id_path, "r", encoding="ascii") as fh:
+                old_id = fh.read().strip()
+        except OSError:
+            old_id = ""
+        if old_id:
+            gdbus_notify("CloseNotification", old_id)
+
+        out = gdbus_notify(
+            "Notify",
+            NOTIFY_APP,
+            "0",
+            ICON,
+            title,
+            body,
+            "[]",
+            "{}",
+            str(NOTIFY_TIMEOUT_MS),
+        )
+        match = re.search(r"uint32\s+(\d+)", out)
+        if match:
+            try:
+                with open(id_path, "w", encoding="ascii") as fh:
+                    fh.write(match.group(1))
+            except OSError:
+                pass
+        else:
+            try:
+                os.unlink(id_path)
+            except OSError:
+                pass
+        try:
+            with open(state_path, "w", encoding="ascii") as fh:
+                fh.write(new_state)
+        except OSError:
+            pass
+    return 0
+
+
+def main():
+    if len(sys.argv) >= 4 and sys.argv[1] == "--worker":
+        action = sys.argv[2]
+        try:
+            uid = int(sys.argv[3])
+        except ValueError:
+            return 0
+        return worker(action, uid)
+
+    action = sys.argv[1] if len(sys.argv) > 1 else "change"
+    return launch_worker(action)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

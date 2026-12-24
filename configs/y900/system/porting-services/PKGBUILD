@@ -2,11 +2,12 @@
 # Local Y900/AArch64 porting helper services.
 pkgname=y900-porting-services
 pkgver=1.0.0
-pkgrel=3
-pkgdesc='Y900 porting helper services, scripts and systemd units (incl. ath12k WoWLAN fix)'
+pkgrel=4
+pkgdesc='Y900 porting helper services, scripts and systemd units (incl. ath12k WoWLAN and stylus support)'
 arch=('aarch64')
 license=('custom')
-depends=('python')
+depends=('python' 'glib2')
+install=y900-porting-services.install
 source=()
 sha256sums=()
 

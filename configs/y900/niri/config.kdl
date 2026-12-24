@@ -98,6 +98,10 @@ input {
     touch {
         map-to-output "DSI-1"
     }
+
+    tablet {
+        map-to-output "DSI-1"
+    }
 }
 // 自动启动
 // spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"

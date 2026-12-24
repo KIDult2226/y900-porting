@@ -1,0 +1,3 @@
+# Native UPower stylus supply: notify on attach/change/remove without a daemon.
+SUBSYSTEM=="power_supply", KERNEL=="tb522fu_stylus", ACTION=="add|change", RUN+="/usr/local/libexec/tb522fu-stylus-notify add"
+SUBSYSTEM=="power_supply", KERNEL=="tb522fu_stylus", ACTION=="remove", RUN+="/usr/local/libexec/tb522fu-stylus-notify remove"
