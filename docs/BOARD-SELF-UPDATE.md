@@ -22,7 +22,8 @@
 平板联网后执行（需要 `curl`、`sha256sum`、`tar`、`dd`；`sudo` 或 root）：
 
 ```bash
-sudo git clone https://github.com/KIDult2226/y900-porting.git /tmp/y900-porting 2>/dev/null || true
+rm -rf /tmp/y900-porting
+git clone https://github.com/KIDult2226/y900-porting.git /tmp/y900-porting
 cd /tmp/y900-porting
 sudo bash flash/arch/board/self-update-stylus.sh
 ```
