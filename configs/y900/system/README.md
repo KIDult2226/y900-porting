@@ -18,6 +18,11 @@
   DMS 启动前最多等 30 秒 `org.bluez`，超时照常启动（CP284）。
 - `etc/modprobe.d/90-tb522fu-bluetooth.conf.example`：`hci_qca` `qca_bdaddr` 参数，
   需填原厂蓝牙地址并设为 `root:root 0600`（CP294）。
+- `etc/modprobe.d/90-y900-ath12k.conf`：`options ath12k wowlan_enable=0`。Y900 的
+  WCN7850/PEACH 固件在长时 s2idle + WoWLAN 后会 page fault/MHI SYS ERROR；禁用 WoWLAN
+  让系统走普通 suspend/resume（需配套内核 `ffd85b64a`；见 [KNOWN-ISSUES.md](../../../docs/KNOWN-ISSUES.md)）。
+- `usr/lib/systemd/system-sleep/00-y900-ath12k-wowlan-disable`：休眠前兜底清除运行时
+  WoWLAN 配置（对旧模块/手动 `iw` 设置有效）。
 - `etc/tb522fu-aon-gaze/settings.json.example`：注视不息屏释放延迟示例。
 - `etc/tb522fu/board`：内容 `lenovo-tb522fu`，服务/脚本的板型门禁文件，装到 `/etc/tb522fu/board`。
 - `etc/greetd/config.toml.example`：可选 Dux greeter 登录页示例（需 greetd + dms-greeter，
@@ -38,7 +43,7 @@
   成功的 MIME/桌面关联检查，跳过每次组件启动的约 200 个 `gio/grep/awk` 子进程。
   需要 `wps-office-cn`、`bubblewrap`、`python`；本目录 `install.sh` 仅作应急修复。
 - `porting-services/`：上述 6 个 Y900 移植 Python 服务脚本与其 systemd 单元统一打包为
-  `y900-porting-services` 的源码/PKGBUILD（当前 `[y900-local]` 1.0.0-2；优先
+  `y900-porting-services` 的源码/PKGBUILD（当前 `[y900-local]` 1.0.0-3；优先
   `sudo pacman -S y900-porting-services`，仅本地源不可用时按此目录构建）；当前运行
   进程无需修改 homepage 辅助脚本 `tb522fu-media-key`/`tb522fu-power`。
 - `dux-handwriting/`：Zinnia 手写识别 D-Bus 服务源码和配方；默认空闲 120 秒退出并卸载模型，

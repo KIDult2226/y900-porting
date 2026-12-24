@@ -43,7 +43,7 @@
 | A2 | WCD939x 双麦与 USB-C 音频 | 在机 | 🟡 | P1 | CP180 原始第二路起录前 64 帧满幅，PipeWire 也有尖峰。分路解静音 v3 已编译，分析器 11 例通过，未加载。 | 独立启动对比两路从第 0 帧起的峰值、快速重开及停流恢复。USB-C 音频另待实物。 | CP182 |
 | A3 | 原厂六路动态保护及声压 | 在机 | 🟡 | 等待 | 日用静音直入 1023，首次短超时回 767，三份新反馈后同流渐升，实测约 4.09 秒；再断或手动联锁不升。相同输入两档双麦差 23.89–24.30 dB。 | 自然复发时查首次过期的有效轮数、采样间隔、总线与 DSP 耗时。独立验证各路音圈热限幅、恢复与标定声压。 | CP198 |
 | A4 | 3.5 mm 接口 | 未见 | ➖ | — | 本 SKU 无独立耳机孔。 | 外接走 A2。 | R/factory-gap-audit/inventory.tsv |
-| N1 | WCN7861 Wi-Fi | 在机 | ✅ | — | 5 GHz 关联、DHCP、SSH 与重连有实测;CP360 修正 PEACH hw2.0 固件布局(`board.bin` 由 `bdwlan.elf` `.data` 段提取)后 `wlp1s0` 正常;不保证 6 GHz 或峰值速率。 | 更换 WLAN 固件或监管配置再测。 | CP360 |
+| N1 | WCN7861 Wi-Fi | 在机 | 🟡 | P1 | 5 GHz 关联/DHCP/SSH/重连通过;CP360 修正 PEACH hw2.0 固件布局。**ISSUE-1**：#86 长时 s2idle 启用 WoWLAN 路径后固件 MHI SYS ERROR/RAMDUMP、唤醒后 WiFi 不可用且后续 resume 多等 20s；根因与修复见 [KNOWN-ISSUES.md](KNOWN-ISSUES.md)（`ath12k.wowlan_enable=0` + sleep hook；内核 `ffd85b64a` 补全失败时 restart 完成信号）。 | 部署 `y900-porting-services` 1.0.0-3 与新内核后做长时 s2idle 复验；不保证 6 GHz 或峰值速率。 | CP360/ISSUE-1/ffd85b64a |
 | N2 | 蓝牙控制、配对及 A2DP | 在机 | ✅ | — | 实体接收端 aptX HD 双声道 96000 帧，断开后内放效果恢复。 | HFP、休眠后恢复不在本次范围。 | CP74 |
 | N3 | NFC | 未见 | ➖ | — | 最终覆盖禁用，未见本 SKU 支持。 | 出现新硬件证据再判。 | R/factory-gap-audit/inventory.tsv |
 | N4 | 蜂窝与物理 GNSS | 未见 | ➖ | — | 原厂未列，不等于 Android 虚拟 provider 能定位。 | 网络定位见 DL6。 | R/factory-gap-audit/inventory.tsv |

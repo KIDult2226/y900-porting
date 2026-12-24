@@ -409,8 +409,11 @@ install -Dm644 configs/y900/system/etc/systemd/user/tb522fu-keyboard-rescan.serv
   ~/.config/systemd/user/tb522fu-keyboard-rescan.service
 systemctl --user daemon-reload
 # 移植辅助服务包（SD 自动挂载、键盘灯、侧键、y900-sound 等；按需启用 units）
-# 已配置 [y900-local] 时优先从本地源安装（当前 1.0.0-2）：
+# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-3,含 ath12k WoWLAN 规避):
 sudo pacman -S --needed y900-porting-services
+# 若不用本地源,手动安装 ISSUE-1 规避模板:
+# sudo install -Dm644 configs/y900/system/etc/modprobe.d/90-y900-ath12k.conf /etc/modprobe.d/
+# sudo install -Dm755 configs/y900/system/usr/lib/systemd/system-sleep/00-y900-ath12k-wowlan-disable /usr/lib/systemd/system-sleep/
 # 仅本地源不可用时才按 configs/y900/system/porting-services 模板构建；正式配方以 y900-local-pkgs 为准
 sudo systemctl enable --now tb522fu-keyboard-light.service
 systemctl --user enable tb522fu-sd-mount.service tb522fu-sidekeys.service

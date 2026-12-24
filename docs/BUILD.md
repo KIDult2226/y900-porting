@@ -5,7 +5,7 @@
 ## 1. 内核 + 模块一起构建（强制）
 
 内核源码在 [`KIDult2226/linux`](https://github.com/KIDult2226/linux) 分支 `y900/loom10`
-（2026-12-24 head `5d909632b`，已合并 OV13B10/GT9772B/SC820ACS 相机分支）；
+（2026-12-24 head `ffd85b64a`，含相机合并与 ath12k WoWLAN/resume 修复）；
 `y900/build-kernel.sh` 是一键构建入口。当前 fork 仓库的 GitHub Actions 被禁用，
 推荐在本机/ARM64 构建机直接构建后上传 release：
 
