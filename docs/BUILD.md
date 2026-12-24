@@ -98,13 +98,13 @@ Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kern
 - 栈清单/构建配方在 [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks)：
   `stacks/desktop.json`（当前 `main` `0c32bfc`）、`packages/*/PKGBUILD.in`、
   `.github/workflows/build-all.yml`（仅手动触发）、`aur/*`。
-- 当前 pin：smithay `9d669a11`、niri `04c58655`、Dux Shell `cae001ca7`（main 与 release `desktop-2026.12.24.1` 一致）、qml-common `bcbf973`、
+- 当前 pin：smithay `9d669a11`、niri `04c58655`、Dux Shell `cae001ca7`（main 与 release `desktop-2026.12.25.1` 一致）、qml-common `bcbf973`、
   dux-files `4fd25ca`、dux-qt-runtime `9de2683`、upstream quickshell `9b0f339b`、
   dux-zones `8c16a42`、dux-virtualkeyboard `e09d36d`。
 - 目标包：`niri-dux-touch`、`dux-shell-touch`、`dux-files-touch`、`dux-plugin-zones`、
   `dux-plugin-virtualkeyboard`、`dux-qt-runtime-git`、`quickshell-git`（旧 release 中
   dux-qt-base-git 与 dux-qt-runtime-git 为同一依赖提供）。
-- `[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.24.1`（含 `y900.db`、`stack.json`、aarch64 7 个 + x86_64 7 个包；含 Dux `cae001ca7` 与控制栏/锁屏恢复、dms.service 包装器）；旧 dated release 已清理废弃。改 pin 后需用 `gh workflow run build-all.yml`（需自己 fork/权限，手动）或本地按 PKGBUILD 构建并发布；遵循“攒 commit 不自动发 release，发 release 时带 changelog 触发 GitHub-hosted Action（`build-all.yml`/`loom10-build.yml`/`build-local.yml`）”。普通 push 不应触发 kernel/desktop release 构建。
+- `[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.25.1`（含 `y900.db`、`stack.json`、aarch64 7 个 + x86_64 7 个包；含 Dux `cae001ca7` 与控制栏/锁屏恢复、dms.service 包装器）；旧 dated release 已清理废弃。改 pin 后需用 `gh workflow run build-all.yml`（需自己 fork/权限，手动）或本地按 PKGBUILD 构建并发布；遵循“攒 commit 不自动发 release，发 release 时带 changelog 触发 GitHub-hosted Action（`build-all.yml`/`loom10-build.yml`/`build-local.yml`）”。普通 push 不应触发 kernel/desktop release 构建。
 - 内核/面板/触控/音频/相机等硬件专属代码不进桌面包；只通过 linux 内核、DTB、
   板端 rootfs 与固件生效。
 

@@ -19,7 +19,7 @@
 | 组件 | 源仓库 | 栈 pin（`stacks/desktop.json`） | 包名 | 更新方式 |
 |---|---|---|---|---|
 | niri | `KIDult2226/niri` | `04c58655` | `niri-dux-touch` | 改 pin/合并后手动 `build-all.yml`（`arch=both|arm64`，传 `release_tag`）或本地构建；板端 `pacman -Syu` 从 `[y900]` 拉最新 release |
-| Dux Shell | `KIDult2226/DankMaterialShell` | `cae001ca7` | `dux-shell-touch` | 已升到 main `cae001ca7`（恢复自动亮度＋注视不息屏快速设置）；release `desktop-2026.12.24.1` 已包含 `cae001ca7` |
+| Dux Shell | `KIDult2226/DankMaterialShell` | `cae001ca7` | `dux-shell-touch` | 已升到 main `cae001ca7`（恢复自动亮度＋注视不息屏快速设置）；release `desktop-2026.12.25.1` 已包含 `cae001ca7` |
 | Dux Files | `KIDult2226/dux-files` | `4fd25caf` | `dux-files-touch` | 同上 |
 | Dux qml-common | `KIDult2226/dux-qml-common` | `bcbf9733` | 由 Dux Shell/Files 构建时嵌入 | 同上（随依赖包） |
 | Dux Qt Runtime | `KIDult2226/dux-qt-runtime` | `9de26830` | `dux-qt-runtime-git` | 同上 |

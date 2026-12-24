@@ -8,7 +8,7 @@ Y900 的软件通过两个 pacman 二进制源分发：
 
 | 源 | 仓库 / 构建方式 | 内容 | 前端 |
 |---|---|---|---|
-| `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) GitHub-hosted `build-all.yml` 发布的双架构 Release（当前 `desktop-2026.12.24.1`） | 7 个栈包：`niri-dux-touch`、`dux-shell-touch`、`dux-files-touch`、`dux-qt-runtime-git`、`quickshell-git`、`dux-plugin-zones`、`dux-plugin-virtualkeyboard` | `Server = .../releases/latest/download`，`y900.db` 索引 |
+| `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) GitHub-hosted `build-all.yml` 发布的双架构 Release（当前 `desktop-2026.12.25.1`） | 7 个栈包：`niri-dux-touch`、`dux-shell-touch`、`dux-files-touch`、`dux-qt-runtime-git`、`quickshell-git`、`dux-plugin-zones`、`dux-plugin-virtualkeyboard` | `Server = .../releases/latest/download`，`y900.db` 索引 |
 | `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs) GitHub-hosted `build-local.yml` 构建的预编译 GitHub release，由 `sync_release_repo.py` 同步到平板 | 新应用落地、repack、源码/fork 包、硬件 overlay、系统 helper | `Server = file:///srv/y900-local-repo` |
 
 ## 板端 `/etc/pacman.conf`
@@ -73,7 +73,7 @@ pacman -Qu
 
 ## 桌面栈 `[y900]` 发布（`desktop-env-forks`）
 
-`stacks/desktop.json` 是 pin 源。`build-all.yml` 为 GitHub-hosted 手动 `workflow_dispatch`（`ubuntu-24.04` / `ubuntu-24.04-arm`），输入 `stack`/`arch`/`project`/`release_tag`/`changelog`；传非空 `release_tag` 时生成 `y900.db` 并发布包含双架构包、`stack.json`、`SHA256SUMS` 和 changelog 的 GitHub Release。当前 release `desktop-2026.12.24.1` 含 `dux-shell-touch 2.2.0.r6404.gcae001ca-1` 等双架构包；旧 dated release 与旧 `arch-kit` 已清理。板端 `[y900]` 用 `releases/latest/download` 自动跟随最新 release，无需在板端编译。
+`stacks/desktop.json` 是 pin 源。`build-all.yml` 为 GitHub-hosted 手动 `workflow_dispatch`（`ubuntu-24.04` / `ubuntu-24.04-arm`），输入 `stack`/`arch`/`project`/`release_tag`/`changelog`；传非空 `release_tag` 时生成 `y900.db` 并发布包含双架构包、`stack.json`、`SHA256SUMS` 和 changelog 的 GitHub Release。当前 release `desktop-2026.12.25.1` 含 `dux-shell-touch 2.2.0.r6404.gcae001ca-1` 等双架构包；旧 dated release 与旧 `arch-kit` 已清理。板端 `[y900]` 用 `releases/latest/download` 自动跟随最新 release，无需在板端编译。
 
 ## 板端残留 runner 清理
 
