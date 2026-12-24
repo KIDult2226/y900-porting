@@ -315,12 +315,12 @@ systemctl --user enable --now niri-rotate.service
 sudo pacman -S --needed kitty niri-screenshare wemeet-bin gnome-clocks \
   dux-gallery dux-plugin-transfer-shelf dux-handwriting dux-imefocus \
   y900-porting-services cmb-firmbank denial-wine denial-fex-wine \
-  wps-office-cn todesk-bin
+  wps-office-cn todesk-bin power-profiles-daemon
 # 相机/其它本地缓存包：dux-camera mark-shot-dux（相机 session 合并/缓存刷新后）
 
 # 中文输入、音频/主题/系统服务等常用依赖
 yay -S --needed fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
-  easyeffects python3-dbus python3-gobject power-profiles-daemon
+  easyeffects python3-dbus python3-gobject
 ```
 
 > 桌面栈的 pin 以 `desktop-env-forks/stacks/desktop.json`（当前 `main` `ef154cd0`，发布分支 `release/tablet-ux-20261223` `bc91c94`（release 仍 pin Dux `433abc6a`））为准；`[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.23.1`（niri `04c58655`、Dux `c9266aa4`（release 仍 `433abc6a`）、虚拟键盘 `e09d36d3` 等）。需要改 pin 时用 `desktop-env-forks` 手动 `workflow_dispatch`（`build-all.yml`）或按 `packages/*/PKGBUILD.in` 自行构建 aarch64 包后发布；AUR 配方在 `desktop-env-forks/aur/`。
@@ -354,6 +354,14 @@ git clone https://github.com/KIDult2226/dms-wifi-qr-scanner ~/.config/dms/plugin
 # 4) 其它 Dux 插件（如 Network-Indicator、dmsThemeSync、easyEffects、chineseCalendar、
 #    powerUsagePlugin、systemMonitorPlus 等）从各自仓库或 Dux 插件商店安装；
 #    插件开关模板见 configs/y900/dms/plugin_settings.json。
+#
+# 4b) powerUsagePlugin 的 Y900 旁路供电 overlay：先安装上游插件，再覆盖本仓库文件。
+#     需要 polkit（pkexec）与 inotify-tools（inotifywait）。
+mkdir -p ~/.config/dms/plugins/powerUsagePlugin
+cp -a ~/Y900/repos/y900-porting/configs/y900/dms/plugins/powerUsagePlugin/. \
+  ~/.config/dms/plugins/powerUsagePlugin/
+sudo systemctl enable --now y900-bypass-bar.socket
+# 只有完成物理 PM5 验收后才创建 /etc/y900-bypass-pm5；在此之前弹窗显示 locked 是设计行为。
 ```
 
 **Y900 配置模板**（关键：先备份，再把占位替换成自己的家目录/设备）：
@@ -394,9 +402,15 @@ install -Dm644 configs/y900/system/etc/systemd/user/dms.service.d/90-y900-blueto
 install -Dm644 configs/y900/system/etc/systemd/user/tb522fu-keyboard-rescan.service \
   ~/.config/systemd/user/tb522fu-keyboard-rescan.service
 systemctl --user daemon-reload
-# 移植辅助服务包（SD 自动挂载、键盘灯、侧键、y900-sound、手写笔 UPower/udev 通知等；按需启用 units）
-# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-5; runner workflow 51535964288 已构建成功; 含 ath12k WoWLAN 规避、手写笔通知/状态脚本与 zram helper):
+# 移植辅助服务包（SD 自动挂载、键盘灯、侧键、y900-sound、手写笔 UPower/udev 通知、
+# y900-charge 旁路控制器与 y900-bypass-bar 只读 socket 等；按需启用 units）
+# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-6; 含 ath12k WoWLAN 规避、
+# 手写笔通知/状态脚本、zram helper 与旁路供电后端):
 sudo pacman -S --needed y900-porting-services
+# 首次从手工安装的 /usr/local/bin/y900-charge、/usr/local/libexec/y900-charge/*、
+# /usr/local/libexec/y900-bypass-bar、/etc/systemd/system/y900-* 迁移时，如 pacman 报
+# exists in filesystem，按 packages/y900-porting-services/README.md 用一次 --overwrite。
+sudo systemctl enable --now y900-bypass-bar.socket
 # 若不用本地源,手动安装 ISSUE-1/手写笔模板:
 # sudo install -Dm644 configs/y900/system/etc/modprobe.d/90-y900-ath12k.conf /etc/modprobe.d/
 # sudo install -Dm755 configs/y900/system/usr/lib/systemd/system-sleep/00-y900-ath12k-wowlan-disable /usr/lib/systemd/system-sleep/
@@ -409,6 +423,9 @@ sudo pacman -S --needed y900-porting-services
 sudo install -Dm755 configs/y900/system/usr/local/libexec/y900-zram-setup /usr/local/libexec/y900-zram-setup
 sudo install -Dm644 configs/y900/system/etc/systemd/system/zram-swap.service /etc/systemd/system/zram-swap.service
 sudo install -Dm644 configs/y900/system/etc/sysctl.d/90-y900-zram.conf /etc/sysctl.d/90-y900-zram.conf
+# Y900 PPD 0.30-9 配置（本地 power-profiles-daemon 包；改后重启）
+sudo install -Dm644 configs/y900/system/etc/power-profiles-daemon.conf.d/90-y900-power.conf.example /etc/power-profiles-daemon.conf.d/90-y900-power.conf
+sudo systemctl restart power-profiles-daemon
 sudo systemctl daemon-reload
 sudo systemctl enable --now zram-swap.service
 # 已有 droidloom-memory-pressure 时，用 Release userspace tar 或 droidloom 最新 contrib/y900/memory-pressure 更新

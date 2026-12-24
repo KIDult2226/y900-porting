@@ -1,0 +1,5 @@
+[cpufreq]
+# Y900/TB522FU reference profile tuning (CP290). Restart power-profiles-daemon after edits.
+PowerSaverMaxFrequency=40%
+PowerSaverSchedutilRateLimitUs=100
+BalancedSchedutilRateLimitUs=100

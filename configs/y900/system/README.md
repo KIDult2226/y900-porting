@@ -32,8 +32,8 @@
 - `usr/local/libexec/y900-zram-setup`、`etc/systemd/system/zram-swap.service`、
   `etc/sysctl.d/90-y900-zram.conf`：ZRAM 大小与 `vm.min_free_kbytes` 按 `MemTotal` 自适应
   （8+128、12+256 与 16+512 通用；旧固定 4G/64MB 配置不再使用）；DroidLoom memory-pressure 阈值同样按 RAM 缩放。
-- 安装 `y900-porting-services` 1.0.0-5（或 Release userspace tar）会同时提供 `y900-zram-setup`。
-- 安装 `y900-porting-services` 1.0.0-5 时会删除旧的
+- 安装 `y900-porting-services` 1.0.0-6（或 Release userspace tar）会同时提供 `y900-zram-setup`。
+- 安装 `y900-porting-services` 1.0.0-6 时会删除旧的
   `/etc/udev/hwdb.d/61-y900-nvt-pen.hwdb` 并刷新 `systemd-hwdb`(handwriting 分辨率
   已由 `nt36536.c` 原生上报)。
 - `etc/tb522fu-aon-gaze/settings.json.example`：注视不息屏释放延迟示例。
@@ -55,10 +55,21 @@
   `wpsoffice /prometheus` 保持 Raster 以消除启动延迟；并缓存 `assocheck.sh`
   成功的 MIME/桌面关联检查，跳过每次组件启动的约 200 个 `gio/grep/awk` 子进程。
   需要 `wps-office-cn`、`bubblewrap`、`python`；本目录 `install.sh` 仅作应急修复。
-- `porting-services/`：上述 6 个 Y900 移植 Python 服务脚本与其 systemd 单元统一打包为
-  `y900-porting-services` 的源码/PKGBUILD（当前 `[y900-local]` 1.0.0-5；优先
-  `sudo pacman -S y900-porting-services`，仅本地源不可用时按此目录构建）；当前运行
-  进程无需修改 homepage 辅助脚本 `tb522fu-media-key`/`tb522fu-power`。
+- `etc/power-profiles-daemon.conf.d/90-y900-power.conf.example`：Y900
+  `power-profiles-daemon` 0.30-9 示例（power-saver 40% 上限、schedutil rate limit
+  100）；装到 `/etc/power-profiles-daemon.conf.d/90-y900-power.conf`，改后重启
+  `power-profiles-daemon`。正式本地包配方在
+  `y900-local-pkgs/packages/power-profiles-daemon`。
+- `y900-porting-services` 1.0.0-6 还提供按需 PD 旁路控制器 `y900-charge` /
+  `y900-charge-hold@.service` / `90-y900-charge.rules` 与 Dux `powerUsagePlugin`
+  后端 `y900-bypass-bar` / `y900-bypass-bar.socket` / polkit policy；不会在开机或插电
+  自动开启。`/etc/y900-bypass-pm5` 只能在物理 PM5 验收后手工生成（命令见
+  `y900-local-pkgs/packages/y900-porting-services/README.md` 和
+  `configs/y900/dms/plugins/powerUsagePlugin/README.md`）。
+- `dms/plugins/powerUsagePlugin/`：Y900 旁路供电 overlay（`BypassController`、
+  `BypassTarget`、`PowerWidget`、`PowerService`、`ChargePulse`、`plugin.json` 等），
+  先安装上游 `powerUsagePlugin` 后覆盖到 `~/.config/dms/plugins/powerUsagePlugin/`；
+  依赖 `polkit`、`inotify-tools` 与 `y900-porting-services` 的 root 后端。
 - `dux-handwriting/`：Zinnia 手写识别 D-Bus 服务源码和配方；默认空闲 120 秒退出并卸载模型，
   下次 D-Bus 调用自动重启。
 - `wps-office-cn/`：官方 WPS 365 ARM64 `.deb` 的历史参考副本（当前 `pkgrel=1`，**不是**最新配方）；

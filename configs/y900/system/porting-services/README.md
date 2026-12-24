@@ -1,5 +1,9 @@
 # Y900 porting helper services package
 
+> 正式且唯一的配方在私有仓库 `KIDult2226/y900-local-pkgs`
+> `packages/y900-porting-services`（当前 `1.0.0-6`，含 `y900-charge`/`y900-bypass-bar`）。
+> 本目录是历史参考模板；更新请先改正式配方并通过 `build-local` 构建发布。
+
 Unifies the Y900 porting Python service scripts and their systemd units into
 one local aarch64 package (`y900-porting-services`).
 
@@ -30,7 +34,7 @@ Build on aarch64 with a UTF-8 locale:
 
 ```bash
 LC_ALL=C.UTF-8 LANG=C.UTF-8 CARCH=aarch64 makepkg -d -f --nocheck
-LC_ALL=C.UTF-8 sudo pacman -U --noconfirm y900-porting-services-1.0.0-5-aarch64.pkg.tar.zst
+LC_ALL=C.UTF-8 sudo pacman -U --noconfirm y900-porting-services-1.0.0-6-aarch64.pkg.tar.zst
 ```
 
 Compatibility symlinks from the previous home-local paths can point to the
