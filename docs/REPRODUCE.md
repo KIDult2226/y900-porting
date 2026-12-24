@@ -564,7 +564,7 @@ Gaze 锁屏（可选）：Gaze/PAM 包（`gaze-y900`、`gaze-y900-camera-gui`）
 
 - 浏览器：Thorium（包/源按当前 Arch ARM64 取得）。
 - 截图/OCR：优先 `[y900-local]` 的 `mark-shot-dux`（含 Y900 VAAPI/GIF/尺寸修复；`sudo pacman -S mark-shot-dux`）；上游 release `mark-shot` `dux-v0.2.9-3` 仅作 x86_64/兼容回退。
-- 视频：`PiliPlus` release `v2.2.1+5705-arm64`（历史 tag；含 amd64 + arm64 双架构包，纯 Wayland + IRIS 硬解）；`mpv-dux-y900` release（mpv 配置 + Dux OSD + 面板 LUT）。
+- 视频：`PiliPlus` release `v2.2.1+5705`（含 amd64 + arm64 双架构包，纯 Wayland + IRIS 硬解）；`mpv-dux-y900` release（mpv 配置 + Dux OSD + 面板 LUT）。
 - 参考机本地包：SPlayer-Next 1.2.1 aarch64、WPS、Miyu 等不随仓库分发；WPS 崩溃修复见第 5 节。
 - 音频调音：EasyEffects 模板；STAX AutoEq 已在 `configs/y900/easyeffects/`。
 
