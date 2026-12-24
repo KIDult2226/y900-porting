@@ -1,45 +1,38 @@
-# Y900 打包标准（2026-12-24 起持续适用）
+# Y900 打包与构建标准（2026-12-25 修订）
 
-适用于 Y900 / TB522FU 所有新的应用落地、本地打包、ARM64 `.deb`/AUR repack、源码/fork 包、硬件 overlay 与后续更新。详细操作手册在私有仓库 `KIDult2226/y900-local-pkgs` 的 `STANDARD.md` 及 managed skill `y900-local-pkgs-standard`；每个仓库/应用到包的映射与更新路径见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。
+适用于 Y900 / TB522FU 所有新的应用落地、本地打包、ARM64 `.deb`/AUR repack、源码/fork 包、硬件 overlay 与后续更新。完整操作手册在私有仓库 `KIDult2226/y900-local-pkgs` 的 `STANDARD.md` 及 managed skill `y900-local-pkgs-standard`；每个仓库/应用到包的映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。
 
-## 边界
+## 第一铁律：Y900 平板绝不编译
 
-- 私有配方/构建仓库：`KIDult2226/y900-local-pkgs`（`main`）；清单 `inventory.json`；配方 `packages/<pkg>/`；脚本 `scripts/`；workflow `.github/workflows/build-local.yml`。
-- 板端发布源：`/srv/y900-local-repo`，`[y900-local]`，数据库 `y900-local.db.tar.gz`；桌面栈 `[y900]` 继续由 `desktop-env-forks` 双架构 release 提供。
-- `KIDult2226/desktop-env-forks` 的 `[y900]` 继续只作为双架构桌面栈的既有发布源，不重复搬移；新落地包仍登记到私有仓库。
-- x86_64-only AUR 配方不得直接作为 Y900 aarch64 更新配方；必须改配方/repack 后进私有仓库。
+- **Y900 只用来接收 release 包、运行测试和抓日志。** 不得在 Y900 上运行 `makepkg`、内核/模块编译、CMake/Cargo/meson 编译或由 `yay`/`makepkg` 触发的 AUR 源码构建。
+- 编译只允许两个位置：
+  1. **首选：GitHub-hosted Actions**（`runs-on: ubuntu-24.04` / `ubuntu-24.04-arm` / `ubuntu-latest`；禁止 `self-hosted` 和 `y900` runner 标签）。
+  2. **次选：本机工作站**（本机交叉编译/容器编译出测试包，推给 Y900 安装后只做运行测试和抓 log）。
+- GitHub 上所有 `y900-tablet` / `y900-tablet-2` self-hosted runner 注册已删除。板端如还有旧 runner service 残留，执行一次 `y900-local-pkgs` 的 `scripts/remove-y900-runner.sh`。
+
+## 开发 → 测试 → Release 流程
+
+1. 本机编译小步改动 → 装到 Y900 上测试并抓 log。
+2. 测试通过后：
+   - 产物直接可用于 release → 上传 GitHub Release，写好 release notes / changelog。
+   - 还需攒 commit → 先攒 commit；发 release 时把 **changelog 写进 release notes**，调用 GitHub-hosted release 编译 Action（`y900-local-pkgs` 的 `build-local.yml`、`desktop-env-forks` 的 `build-all.yml`、`linux` 的 `loom10-build.yml`），由 GitHub 编译并发布 release。
+
+## 唯一来源与边界
+
+- 私有配方仓库：`KIDult2226/y900-local-pkgs`（`main`）：`inventory.json`、`packages/<pkg>/`、`scripts/`、`.github/workflows/build-local.yml`（仅 GitHub-hosted `ubuntu-24.04` + QEMU ALARM aarch64 构建，**无 cron 定时编译**）。
+- 私有输入归档源：`y900-local-pkgs` 的 **prerelease** release `build-inputs`（存放工作站打好的源码/模型 tar 与 `sync_release_repo.py`、`remove-y900-runner.sh` 工具；prerelease 保证 `releases/latest` 只指向二进制包 release）。
+- 板端本地源：`/srv/y900-local-repo`（`[y900-local]`，`file:///srv/y900-local-repo`），**只存放预编译包**；由 `scripts/sync_release_repo.py` 从 GitHub release 下载、校验 `SHA256SUMS` 并放入，再由 `y900-local-sync.path` 事件驱动刷新 DB。
+- 公共桌面栈 `[y900]`：继续由 `desktop-env-forks` GitHub-hosted `build-all.yml` 发布的双架构 release 提供（含 `y900.db`）。
+- x86_64-only AUR 配方不得直接当 Y900 aarch64 更新配方；需要 repack/改配方后进 `y900-local-pkgs`。
 
 ## 自动更新约定
 
-- AUR/官方 `.deb` repack 走 `scripts/update_upstream.py` 的既有逻辑。
-- 指向 GitHub release 资产的配方，在 `inventory.json` 条目加：
-  ```json
-  "update": {
-    "type": "github-release",
-    "repo": "KIDult2226/<repo>",
-    "tag_regex": "^y900-.*",
-    "asset_regex": "^<asset>-.*\\.tar\\.xz$",
-    "pkgver_group": 1,
-    "tag_var": "_release_tag",
-    "asset_var": "_release_asset"
-  }
-  ```
-  并在 PKGBUILD 用 `_release_tag`/`_release_asset` 构造 release URL；更新器下载到 `~/.cache/y900-daily/apps/<pkg>/`、算 SHA-256、更新 PKGBUILD/`inventory.json`。当前模板：`kitty`。
-- 跟随 GitHub tag 源码包的配方用 `"type": "github-tag-archive"`（模板：`niri-screenshare`）。
-- 缓存源/私有硬件包（`local_sources`、`build: manual`）不能伪装自动更新；按各 `BUILD.md` 刷新缓存、版本和 hash 后手工/带 `allow_manual` 构建。
-- 网络操作必须带超时/有限重试；网络失败保留旧配方和旧包；更新器失败不能让 workflow 发布半更新。
-
-## 标准流程
-
-1. **盘点并登记**：查 `inventory.json`，确定 `repack` / `local-source` / `fork-source` / `local-overlay` / `manual` / `aur` / `upstream-release` / `desktop-env-forks`；记录 upstream、pin、补丁和私有产物路径。
-2. **配方**：`packages/<pkg>/` 放 `PKGBUILD`、补丁、`.install`、桌面项/systemd 单元；同步 `inventory.json`。大二进制/私有源码不进 git；不可在 runner 重建的硬件包标 `build: "manual"`。
-3. **自动更新**：官方 `.deb`/AUR 镜像配方用 `scripts/update_upstream.py`；先查 AUR RPC 版本，未变不 clone；网络操作必须有超时/重试；失败保留旧配方和旧包。
-4. **ARM64 构建发布**：只在 Y900 自托管 runner（`self-hosted,linux,aarch64,y900`）原生 `makepkg`；`build-local.yml` 手动/auto 构建；`repo-add --remove` 发布到 `/srv/y900-local-repo`。不得用主机 x86 冒充 ARM64 包；失败不得污染已发布包。更新元数据由 workflow 提交并 `git push origin HEAD:main`。
-5. **板端同步**：`[y900-local]` 使用 `Server = file:///srv/y900-local-repo`。`y900-local-sync.path` 用 inotify 监听 `y900-local.db.tar.gz`（事件驱动，不是轮询），触发 `y900-local-sync.service` 执行 `pacman --config /etc/y900-local-sync.conf -Sy --noconfirm`，只刷新 `y900-local` sync DB。不要手动替换 `/var/lib/pacman/sync` 数据库；失败看 `journalctl -u y900-local-sync.service`。
-6. **GUI 更新**：CachyOS Package Installer → Updates → Update all；`pacman -Qu <pkg>` 验证更新 pending。除用户明确要求外不自动升级。
+- 默认不自动定时重建。需要刷新 AUR/GitHub release 元数据时，在手动触发 `build-local.yml` 时设置 `update_upstream=true`（或在本机运行 `scripts/update_upstream.py` 后 commit）。
+- `inventory.json` 的 `update` 元数据格式（`github-release` / `github-tag-archive`）保持不变（模板：`kitty`、`niri-screenshare`）。
+- 本地源码/模型输入用工作站打包上传到 `build-inputs` release，并在 `PKGBUILD` `sha256sums` 固定哈希；`build-inputs` 里没有且只在平板缓存存在的源对应包标 `build: "manual"`（例如 `cmb-firmbank`），板端已有包保留。
 
 ## 验收
 
-- workflow success；`pacman -Sl y900-local` 列出新版本；`pacman -Qu <pkg>` 显示预期 pending。
-- `y900-local-sync.path` active 且触发日志成功；旧失败包仍可用。
-- `inventory.json`/配方/README/notes 同步；不泄露私有源码/凭据；不覆盖他人未提交工作；不 force-push；不为普通改动触发无关公开 fork CI。
+- 所有相关 workflow `runs-on` 为 GitHub-hosted，Y900 上无 runner 进程、未运行编译。
+- GitHub release 含预编译 `.pkg.tar.zst`、`SHA256SUMS`、changelog 与 `sync_release_repo.py`；板端同步后 `pacman -Sl y900-local` / `pacman -Qu` 正常，`y900-local-sync.path` active。
+- 不泄露私有源码/凭据；不覆盖他人未提交工作；不 force-push；未经用户明确要求不自动升级或触发无关 CI。

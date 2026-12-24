@@ -8,7 +8,7 @@
 | 源 | 仓库 | 配置 | 内容 |
 |---|---|---|---|
 | `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) Release（`releases/latest/download`） | 双架构桌面栈的 `y900.db` | 7 个栈包:niri-dux-touch / dux-shell-touch / dux-files-touch / dux-qt-runtime-git / quickshell-git / dux-plugin-zones / dux-plugin-virtualkeyboard |
-| `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs)（Y900 自托管 runner 构建） | 板端 `/srv/y900-local-repo`，`y900-local-sync.path` 事件刷新 | 所有 Y900 新应用落地、本地 repack、源码/fork 包、硬件 overlay 与更新 |
+| `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs)（**GitHub-hosted** `ubuntu-24.04` + QEMU ALARM 构建成预编译 release，板端只下载同步） | 板端 `/srv/y900-local-repo`，`sync_release_repo.py` 同步 + `y900-local-sync.path` 事件刷新 | 所有 Y900 新应用落地、本地 repack、源码/fork 包、硬件 overlay 与更新（**Y900 绝不编译**） |
 
 > `y900-porting` 负责文档、配置模板、刷机套件与内核/固件；内核与刷机镜像不进 pacman。`y900-local-pkgs` 的 `inventory.json` 是本地包唯一清单，`packages/<pkg>/` 是唯一配方。不要在临时目录维护只在某台机器上存在的 PKGBUILD。
 
@@ -43,19 +43,19 @@
 | `niri-screenshare` | `pantarune/niri-screenshare` GitHub tag archive | `update.type=github-tag-archive`，匹配 `vX.Y.Z` | 原生 aarch64 构建；上游 release 预编译仅 x86_64 |
 | `wps-office-cn` | AUR `wps-office-365` + WPS CDN ARM64 deb | `update_wps` 查 AUR RPC；版本不变不 clone | 含 `wps-gpu` overlay（pkgrel≥2） |
 | `todesk-bin` | AUR `todesk-bin` + ToDesk ARM64 deb | `update_todesk` 查 AUR 版本、下载并算 SHA-256 | AUR 无 aarch64 时由本仓库 repack |
-| `dux-plugin-transfer-shelf` | `KIDult2226/dux-transfer-shelf` main | git source；动态 `pkgver()`，每日自动重建 | 代理或 runner 拉取 GitHub main |
+| `dux-plugin-transfer-shelf` | `KIDult2226/dux-transfer-shelf` main | git source；动态 `pkgver()`，手动 dispatch 构建 | GitHub-hosted 构建或本机工作站拉取 GitHub main |
 
 ### 2.2 需刷新本地缓存/手工触发的配方
 
-这些配方已登记并可从 `[y900-local]` 安装，但源是本地缓存或私有硬件产物（`inventory.json` 的 `local_sources` / `build` 明确标注）。改源码后按对应 `BUILD.md` 更新缓存、`pkgver`、`sha256sums`、`inventory.json`，再 `build_local.py --package <pkg> --rebuild` 或手动 dispatch：
+这些配方已登记在 `inventory.json`。源码/模型输入先在工作站打包上传到私有 prerelease `build-inputs`（不编译），更新 `pkgver`/`pkgrel`/`sha256sums`/`inventory.json`，然后触发 GitHub-hosted `build-local.yml`（传 `release_tag`/`changelog`）；Y900 只运行 `sync_release_repo.py` 同步预编译包。仅平板缓存有输入或私有硬件产物的标 `build: "manual"`，不在 Y900 重编：
 
 | 包 | 来源/状态 | 更新触发 | 说明 |
 |---|---|---|---|
 | `gnome-clocks` | 本地 `gnome-clocks` fork（`y900` 分支） | 刷新 `gnome-clocks-src.tar.zst` 缓存 | 法定节假日跳过 + RTC alarm 唤醒 |
 | `dux-gallery` | 本地 `dux-gallery`（当前 `r20`） | 刷新 src/models 缓存 | QNN HTP 文件夹由系统提供 |
 | `dux-camera` | 本地 `dux-camera`（r29 已合并入 `y900-local-pkgs` main；相机 session 持续迭代时以 `origin/main` 为准） | 刷新 src 缓存并 bump pkgver | 私有原厂美颜库/许可证不随包分发 |
-| `mark-shot-dux` | `KIDult2226/mark-shot` fork + 本地硬件编码补丁 | 刷新 src 缓存 + patch | VAAPI H.264/GIF/尺寸回退修复 |
-| `cmb-firmbank` | 本地缓存 app tar + `denial-wine`/`denial-fex-wine` repack | 刷新 app tar 缓存 | 需内核 `CONFIG_HIDRAW=y`；无后台服务 |
+| `mark-shot-dux` | `KIDult2226/mark-shot` fork `fc501193` | 工作站更新 `build-inputs` 源包后 GitHub-hosted 构建 | VAAPI H.264/GIF/尺寸回退修复 |
+| `cmb-firmbank` | `build: "manual"`；app tar 只在平板缓存 | 平板已有包保留不重编；重建须在工作站备好 tar 上传 `build-inputs` | 需内核 `CONFIG_HIDRAW=y`；无后台服务 |
 | `dux-handwriting`、`dux-imefocus`、`y900-porting-services` | 配方目录内 vendored 源码/脚本 | 直接改配方目录并 bump pkgrel | `y900-porting-services` 含 SD 挂载/侧键/键盘灯等 helper |
 | `v4l2loopback-y900` | 本地预编译模块（对应当前内核） | 内核更新后用同一内核树重建模块并更新配方 | `build: manual`，workflow 需 `allow_manual=true` |
 | `tb522fu-camera-isp`、`braun`、`gaze-y900`、`gaze-y900-camera-gui`、`wowtype-npu` | 私有 ISP/Gaze/QNN 产物或本地 overlay | 相机/Gaze session 产出后刷新 | 不在公开仓库分发私有二进制；按 `BUILD.md` 本地构建 |
@@ -66,15 +66,15 @@
 |---|---|---|
 | DroidLoom（`droidloom-base/gapps/image/runtime`） | 上游 `denialwm/droidloom` release 仓库（外部源，`inventory` 标 `upstream-release`/`external`） | 按上游 install.sh/仓库更新；升级后恢复 Y900 `cell.json` 覆盖与自定义 IME/AndroidX jar |
 | Dux 插件（`dms-wifi-qr-scanner`、`Network-Indicator` 等） | 复制到 `~/.config/dms/plugins/`（`dux-transfer-shelf` 已有本地包；`dux-lenovo-extras` 用 `install.sh --system`） | 仓库 main 更新后复制；后续新包按 `[y900-local]` 标准补配方 |
-| `PiliPlus`、`mpv-dux-y900`、`media-kit` | 各自 GitHub Release 资产（手动 `pacman -U`/解包配置） | 从 Release 下载最新资产；需要纳入自动更新时补 `[y900-local]` 配方与 `update` 元数据 |
-| AUR 包（`dux-edit-bin`、`splayer-next`、`thorium-browser-beta-bin`、`yay-bin` 等） | AUR/yay（仅当 PKGBUILD 声明 aarch64） | `yay -Syu`；禁止把 x86_64-only AUR 配方直接当 Y900 源 |
-| 内核 `linux`（`y900/loom10`）+ `y900-porting` 刷机套件 | GitHub Actions artifact / `arch-kit` Release；不是 pacman 包 | 见 [BUILD.md](BUILD.md) / [REPRODUCE.md](REPRODUCE.md) |
+| `PiliPlus`、`mpv-dux-y900` | 各自 GitHub Release 资产（`pacman -U`/解包配置）；`media-kit` 按 git commit pin | 从 Release 下载最新资产；`media-kit` 由 PiliPlus 构建机拉取 pin commit |
+| AUR / 外部包 | AUR 源码包**禁止在 Y900 上用 `yay`/`makepkg` 编译**；仅装工作站/GitHub-hosted 编好的预编译 `.pkg.tar.zst`（`pacman -U`），或上游 aarch64 预编译包 | 在工作站/GitHub-hosted 构建后上传 release 或 `pacman -U`；禁止 x86_64-only 配方冒充 aarch64 |
+| 内核 `linux`（`y900/loom10`）+ `y900-porting` 刷机套件 | GitHub-hosted `loom10-build.yml` 发布的完整 `linux` Release + 仓库 `flash/arch/`；不是 pacman 包 | 见 [BUILD.md](BUILD.md) / [REPRODUCE.md](REPRODUCE.md)；Y900 只刷入/自更新预编译产物 |
 
 ## 3. 板端标准安装顺序（复现本机）
 
 1. 按 [REPRODUCE.md](REPRODUCE.md) 刷入、扩盘、联网、建用户；
 2. `/etc/pacman.conf` 同时配置 `[y900]`（以上 `/releases/latest/download`）与 `[y900-local]`（`file:///srv/y900-local-repo`）；
-3. 安装桌面栈 `[y900]` 包与 `yay`/常用依赖；
+3. 用 `pacman -S` 安装桌面栈 `[y900]` 包与官方仓库常用依赖（不跑 `yay`/`makepkg` 编译）；
 4. 安装本地包（按需）：
    ```bash
    sudo pacman -Sy
@@ -90,17 +90,17 @@
    pacman -Sl y900-local
    pacman -Qu
    ```
-6. 日常更新：CachyOS Package Installer → Updates → **Update all**（或 `yay -Syu`）；不自动替用户升级。自动更新流水线只刷新配方/包并写入 `/srv/y900-local-repo`，不同步即不覆盖用户已装包。
+6. 日常更新：先在维护者侧触发 GitHub-hosted 构建发布 release，Y900 运行 `sync_release_repo.py` 接收预编译包，再用 CachyOS Package Installer → Updates → **Update all**；不自动替用户升级，绝不在 Y900 编译。
 
 ## 4. 复核命令（维护者）
 
 ```bash
-# 在私有配方仓库本机/板端检查
+# 在维护者工作站检查（严禁在 Y900 上执行 build_local.py）
 cd ~/Y900/repos/y900-local-pkgs
 python3 scripts/validate_inventory.py
-python3 -m py_compile scripts/build_local.py scripts/update_upstream.py
-# 只构建一个 auto 包（Y900 上）
-python3 scripts/build_local.py --package kitty
+python3 -m py_compile scripts/build_local.py scripts/update_upstream.py scripts/sync_release_repo.py
+# 正式构建走 GitHub-hosted Action（可在工作站用 --repo-dir /tmp/y900-repo 试编，build_local.py 在 Y900 上会直接拒绝）
+gh workflow run build-local.yml -R KIDult2226/y900-local-pkgs -f package=kitty -f release_tag=""
 # 板端 sync 日志与待更新
 systemctl is-active y900-local-sync.path
 pacman -Sl y900-local

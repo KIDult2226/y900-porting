@@ -62,7 +62,7 @@
   ```bash
   sudo pacman -S --needed android-tools e2fsprogs fakeroot openssl python3 7zip util-linux
   ```
-- 构建内核（如果不用现成 Image）：Linux 主机 + clang/lld/llvm、bc/bison/flex、libssl-dev/libelf-dev、cpio/gzip/xz-utils/kmod、python3、libclang-dev、Rust stable + `rust-src`、`bindgen-cli`；或使用 `linux` 仓库的 GitHub Actions `loom10-build.yml`。
+- 内核只在**工作站交叉编译**或 **`linux` 仓库 GitHub-hosted `loom10-build.yml`**（手动 `workflow_dispatch`，`ubuntu-latest`）构建，**绝不在 Y900 平板上编译**。发版时给 `loom10-build.yml` 传 `release_tag` 和 `changelog`，Action 自动产出 `Image`/`modules.tar.gz`/DTB/companion/portable `boot_b`/`userspace` tar（`0:0`、无目录条目）和 `SHA256SUMS` 并发布 release。
 
 ### 1.2 需要准备的文件
 
@@ -73,14 +73,14 @@
 | 原厂固件包 | ZUI 全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（仅作恢复/参考，别拿它的 GPT 当 2.5.10.076）；设备实际运行 2.5.10.076 | `~/Y900/TB522_ZUXOS_2.0.15.026_Tool.7z` | 否（13 GB，超过 GitHub 限制） |
 | 内核 Image / 模块 / 脚本 / boot_b | [linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` head `e2539e91c`；最新合适 release 从 [Releases](https://github.com/KIDult2226/linux/releases) 按资产自动选择（选最新含 `Image`、`modules.tar.gz`、`sm8750-lenovo-y900-acm.dtb`、`boot_b-*.img`、`y900-*userspace-*.tar.gz` 与 `SHA256SUMS` 的非草稿 release；具体 tag/资产名会变） | 板端联网用 `flash/arch/board/self-update.sh` 直接拉取并选择（见 2.10），或维护者本机 `y900/build-kernel.sh` 发布 | 板端安装/更新不需要编译；Actions 在 fork 被禁用，维护者构建后发布 |
 | 桌面栈包 | [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) `releases/latest/download`（release `desktop-2026.12.24.1`，含 `y900.db` 与 aarch64/x86_64 各 7 个包）或按 `stacks/desktop.json` 当前 pin（`main` `0c32bfc` / `release/tablet-ux-20261223` `d7e6161`）构建 | 配 `[y900]` 后 `pacman -S`，或下载后 `pacman -U` | 最新版已进 release；需要更新栈时手动 `workflow_dispatch` 或本地构建 |
-| 刷机套件 | 本仓库 [`flash/arch/`](../flash/arch/)（overlay/manifest、`make-rootfs.sh`、`gpt-part-info.py`、`board/self-update.sh`）；portable `boot_b` 从 `KIDult2226/linux` 最新合适 release 取（脚本自动选择） | 克隆本仓库；或下载 release | 是；旧 `arch-kit-*` release 仅历史回退 |
+| 刷机套件 | 本仓库 [`flash/arch/`](../flash/arch/)（overlay/manifest、`make-rootfs.sh`、`gpt-part-info.py`、`board/self-update.sh`）；portable `boot_b` 从 `KIDult2226/linux` 最新合适 release 取（脚本自动选择） | 克隆本仓库；或下载 release | 是；旧 `arch-kit-*` release 已清理废弃，不再使用 |
 | 配置模板 | 本仓库 [`configs/y900/`](../configs/y900/README.md)：niri/DMS/EasyEffects/ambient/system | 同上 | 是 |
 | vendor 固件（87 个文件） | 从**自己的**设备 dump（`y900-fw.tar`，提取到 `~/Y900/private/firmware/extracted/vendor`）或官方全量包提取；目标清单与 SHA-256 见 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) | `~/Y900/private/firmware/`、`~/Y900/private/build/arch-overlay/` | **不随仓库分发**（厂商二进制），用脚本从自己的转储生成；音频拓扑 `TB522FU-tplg.bin` 与 UCM 已随 `flash/arch/overlay` 提供 |
 | Magisk v30.7 APK | [topjohnwu/Magisk](https://github.com/topjohnwu/Magisk/releases/tag/v30.7) | `~/Y900/private/magisk/Magisk-v30.7.apk` | 否（第三方） |
 | `dux-lenovo-extras` | <https://github.com/KIDult2226/dux-lenovo-extras> `main` `4d91541` | git clone | 是 |
 | 其它应用包 | `mark-shot` / `PiliPlus` / `mpv-dux-y900` / `media-kit` release；SPlayer-Next、Thorium、WPS、Gaze 等 | 按第 2.9 节 | 部分在各自 release；Gaze/SPlayer 等为参考机本地包 |
 
-> 刷机脚本以本仓库 `main` 为准；内核/`boot_b`/DTB/modules/userspace 统一从 `KIDult2226/linux` 最新合适 Release（脚本按资产自动发现，或用 `RELEASE_TAG` 固定）下载。旧 `arch-kit-*` release 仅作历史回退，不再用于新装。
+> 刷机脚本以本仓库 `main` 为准；内核/`boot_b`/DTB/modules/userspace 统一从 `KIDult2226/linux` 最新合适 Release（脚本按资产自动发现，或用 `RELEASE_TAG` 固定）下载。旧 `arch-kit-*` release 已清理废弃，不再使用。
 
 ### 1.3 参考机与板端路径约定
 
@@ -200,7 +200,7 @@ root=arch
   <原厂 boot_b 备份> /path/to/Image /tmp/boot_b.img
 ```
 
-`make-bootimg.sh` 从原厂 `boot_b` 取 AVB 元数据（参考哈希 `c82349c7…`）和空 ramdisk，保留布局，不是厂商签名；详见 [BUILD.md](BUILD.md)。旧 `arch-kit-20261221` 仅作历史首启回退，不再需要。
+`make-bootimg.sh` 从原厂 `boot_b` 取 AVB 元数据（参考哈希 `c82349c7…`）和空 ramdisk，保留布局，不是厂商签名；详见 [BUILD.md](BUILD.md)。旧 `arch-kit-*` 非通用 root-id `boot_b` 已清理废弃，不再使用。
 
 ### 2.6 9008 写入并重启（LBA 从本机 GPT 解析）
 
@@ -288,47 +288,38 @@ passwd y900
 SigLevel = Optional TrustAll
 Server = https://github.com/KIDult2226/desktop-env-forks/releases/latest/download
 ```
-`[y900]` 是 `desktop-env-forks` 双架构桌面栈的公共 Release 源（当前 release 见 [RELEASES.md](RELEASES.md)）。`[y900-local]` 是参考机/作者私有 `y900-local-pkgs` 在 Y900 自托管 runner 原生构建并 `repo-add` 到 `/srv/y900-local-repo` 的本地源（由 `y900-local-sync.path` 事件刷新）。**只有该目录/数据库已经存在（或你自己构建了本地源）时才把它加入 `pacman.conf`**；全新公共机器先跳过，按各仓库 `PKGBUILD`/Release 自行构建对应本地栈、服务与配置，不要从临时目录找旧包：
+`[y900]` 是 `desktop-env-forks` 双架构桌面栈的公共 Release 源（当前 release 见 [RELEASES.md](RELEASES.md)）。`[y900-local]` 是私有 `y900-local-pkgs` 由 GitHub-hosted `build-local.yml` 构建预编译 GitHub release，再由 `sync_release_repo.py` 下载同步到 `/srv/y900-local-repo` 的本地源（由 `y900-local-sync.path` 事件刷新；**Y900 绝不编译**）。**只有该目录/数据库已经存在（或你自己构建了本地源）时才把它加入 `pacman.conf`**；全新公共机器先跳过，按各仓库 `PKGBUILD`/Release 自行构建对应本地栈、服务与配置，不要从临时目录找旧包：
 ```ini
 # 可选：仅已有 /srv/y900-local-repo 时加入
 [y900-local]
 SigLevel = Optional TrustAll
 Server = file:///srv/y900-local-repo
 ```
-并参考 [PACMAN-REPO-Y900.md](PACMAN-REPO-Y900.md) 安装 `base-devel git` 与 `yay`（或直接 `pacman -U` 下载的包）：
+**Y900 平板绝不编译**：本节全部使用二进制 `pacman` 包或预编译 `.pkg.tar.*`，**不在 Y900 上跑 `makepkg`、`yay` 构建 AUR 源码包或编译内核**。需要的 AUR/本地源码包在本机工作站（或 GitHub-hosted Action）编成 `.pkg.tar.zst` 后传到平板 `sudo pacman -U` 安装，或放入下方两个预编译源。`[y900-local]` 是 `y900-local-pkgs` 在 GitHub-hosted Action 构建成预编译 GitHub release 后，用 `scripts/sync_release_repo.py` 下载同步到 `/srv/y900-local-repo` 的本地源（由 `y900-local-sync.path` 事件刷新）。公共机器若没有 `/srv/y900-local-repo` 可先不加 `[y900-local]`：
 
-```bash
-sudo pacman -S --needed base-devel git
-git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin
-(cd /tmp/yay-bin && makepkg -sir --noconfirm)
-```
-
-安装桌面栈：
+安装桌面栈与官方仓库依赖（只装二进制包）：
 
 ```bash
 sudo pacman -Sy
-yay -S --needed niri-dux-touch dux-shell-touch dux-files-touch \
+sudo pacman -S --needed niri-dux-touch dux-shell-touch dux-files-touch \
   dux-qt-runtime-git quickshell-git dux-plugin-zones dux-plugin-virtualkeyboard
 systemctl --user enable --now niri-rotate.service
-# 若当前 release/本地 AUR 含独立 dux-qml-common-touch 包可另行安装；
-# 旧 release 的 dux-qt-base-git 与 dux-qt-runtime-git 提供同一依赖
 
-# 仅当已配置 [y900-local] / /srv/y900-local-repo 可用时执行；
-# 全新公共机器跳过本段，按需从源码配方/各 repo release 安装（不要伪装有私有源）
 if [ -d /srv/y900-local-repo ] && grep -q '^\[y900-local\]' /etc/pacman.conf; then
   sudo pacman -S --needed kitty niri-screenshare wemeet-bin gnome-clocks \
     dux-gallery dux-plugin-transfer-shelf dux-handwriting dux-imefocus \
     y900-porting-services cmb-firmbank denial-wine denial-fex-wine \
     wps-office-cn todesk-bin power-profiles-daemon
-  # 相机/其它本地缓存包：dux-camera mark-shot-dux（相机 session 合并/缓存刷新后）
 fi
 
-# 中文输入、音频/主题/系统服务等常用依赖
-yay -S --needed fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
+# 中文输入、音频/主题/系统服务等（ALARM 官方仓库预编译 aarch64 包）
+sudo pacman -S --needed fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
   easyeffects python3-dbus python3-gobject
 ```
 
-> 桌面栈的 pin 以 `desktop-env-forks/stacks/desktop.json`（当前 `main` `0c32bfc`，发布分支 `release/tablet-ux-20261223` `d7e6161`（release pin Dux `cae001ca7`））为准；`[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.24.1`（aarch64 7 个 + x86_64 7 个包，niri `04c58655`、Dux `cae001ca7`、虚拟键盘 `e09d36d3` 等）。需要改 pin 时用 `desktop-env-forks` 手动 `workflow_dispatch`（`build-all.yml`）或按 `packages/*/PKGBUILD.in` 自行构建对应架构桌面包后发布；AUR 配方在 `desktop-env-forks/aur/`。
+其余不在上述源中的包，在工作站或 GitHub-hosted Action 构建好 `.pkg.tar.zst` 后传到平板执行 `sudo pacman -U ./<pkg>-*.pkg.tar.zst`；平板只负责运行测试和抓日志。
+
+> 桌面栈的 pin 以 `desktop-env-forks/stacks/desktop.json`（pin 源为 `main` 与发布分支 `release/tablet-ux-20261223` 的 `stacks/desktop.json`，具体 commit 随提交更新，不写死分支哈希）为准；`[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.24.1`（aarch64 7 个 + x86_64 7 个包，niri `04c58655`、Dux `cae001ca7`、虚拟键盘 `e09d36d3` 等）。需要改 pin 时用 `desktop-env-forks` 手动 `workflow_dispatch`（`build-all.yml`）或按 `packages/*/PKGBUILD.in` 自行构建对应架构桌面包后发布；AUR 配方在 `desktop-env-forks/aur/`。
 
 **插件**（在 `~/.config/dms/plugins/`）：
 
@@ -775,7 +766,7 @@ camera/IRIS/AON services、NPU activate verify、zramctl/free/内存压力服务
 - `audio/loom10-stock/`：StockDAX 用户态源码、profile 打包/部署/回滚脚本（私有输入经 `Y900_AUDIO_PRIVATE` 传入）。
 - 文档：`README.md`、`docs/Y900.md`、`docs/UNIVERSAL.md`、`docs/REPRODUCE.md`、`docs/REPOS.md`、`docs/BUILD.md`、`docs/RELEASES.md` 等。
 
-最新合适内核 release 由 [Releases](https://github.com/KIDult2226/linux/releases) 按资产发现（见 2.10；portable `boot_b`、Image/modules/DTB、userspace tar（含自适应 zram/memory-pressure 与手写笔/ath12k 模板）和 `SHA256SUMS`）；板端自更新见 2.10。旧 `arch-kit-*` release 的 boot_b 仍是严格参考 rootfs 版，仅作历史/回退参考。
+最新合适内核 release 由 [Releases](https://github.com/KIDult2226/linux/releases) 按资产发现（见 2.10；portable `boot_b`、Image/modules/DTB、userspace tar（含自适应 zram/memory-pressure 与手写笔/ath12k 模板）和 `SHA256SUMS`）；板端自更新见 2.10。旧 `arch-kit-*` 非通用 root-id `boot_b` release 已清理废弃，不再使用。
 
 留在本机、未上传的文件：原厂全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（13 GB）、UBL 包（第三方）、`y900-fw.tar` 与 87 个 vendor 固件、`arch.img`/`arch-rootfs.tar.gz`（含固件）、Gaze/SPlayer/WPS 等本地包、原厂 DAX/IR/3D LUT 数据。复现时按脚本从自己的设备或官方包生成。
 

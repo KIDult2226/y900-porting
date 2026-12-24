@@ -51,7 +51,7 @@ Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id \
 Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kernel.sh
 ```
 
-板端可从 `/sys/class/block/<userdata>/uevent` 读取 `PARTUUID`；**8+128、12+256 与 16+512 的分区起点/大小可能不同**，安装/写入必须用 `flash/arch/gpt-part-info.py` 解析本机 GPT（见 REPRODUCE 2.1/2.6）。旧 `arch-kit-*` release 的 `boot_b` 是严格参考 rootfs 版本，仅作历史/回退参考。
+板端可从 `/sys/class/block/<userdata>/uevent` 读取 `PARTUUID`；**8+128、12+256 与 16+512 的分区起点/大小可能不同**，安装/写入必须用 `flash/arch/gpt-part-info.py` 解析本机 GPT（见 REPRODUCE 2.1/2.6）。早期 `arch-kit-*` 的非通用 root-id `boot_b` release 已清理废弃；统一使用 `linux` release 的 portable `boot_b`。
 
 ## 2. 板端安装、更新与回退（只给维护者核对，用户看 REPRODUCE）
 
@@ -95,7 +95,7 @@ Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kern
 - 目标包：`niri-dux-touch`、`dux-shell-touch`、`dux-files-touch`、`dux-plugin-zones`、
   `dux-plugin-virtualkeyboard`、`dux-qt-runtime-git`、`quickshell-git`（旧 release 中
   dux-qt-base-git 与 dux-qt-runtime-git 为同一依赖提供）。
-- `[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.24.1`（含 `y900.db`、`stack.json`、aarch64 7 个 + x86_64 7 个包；含 Dux `cae001ca7` 与控制栏/锁屏恢复、dms.service 包装器）；`desktop-2026.12.19.3` 只作旧版留档。改 pin 后需用 `gh workflow run build-all.yml`（需自己 fork/权限，手动）或本地按 PKGBUILD 构建并发布；遵循“不触发 Actions 除非明确要求”。
+- `[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.24.1`（含 `y900.db`、`stack.json`、aarch64 7 个 + x86_64 7 个包；含 Dux `cae001ca7` 与控制栏/锁屏恢复、dms.service 包装器）；旧 dated release 已清理废弃。改 pin 后需用 `gh workflow run build-all.yml`（需自己 fork/权限，手动）或本地按 PKGBUILD 构建并发布；遵循“攒 commit 不自动发 release，发 release 时带 changelog 触发 GitHub-hosted Action（`build-all.yml`/`loom10-build.yml`/`build-local.yml`）”。普通 push 不应触发 kernel/desktop release 构建。
 - 内核/面板/触控/音频/相机等硬件专属代码不进桌面包；只通过 linux 内核、DTB、
   板端 rootfs 与固件生效。
 

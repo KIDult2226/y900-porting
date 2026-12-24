@@ -30,7 +30,7 @@ original is kept as `/usr/local/share/wps-gpu-rollback/assocheck.sh.orig`.
 
 Primary deployment is the private local recipe `packages/wps-office-cn` in
 `KIDult2226/y900-local-pkgs` (pkgrel 2+). It embeds this overlay, builds on the
-native ARM64 Y900 via `build_local.py` or `build-local.yml`, and publishes to
+on GitHub-hosted `build-local.yml` (never on Y900), to a GitHub release; the tablet syncs prebuilt packages via `sync_release_repo.py` into
 `/srv/y900-local-repo`; install/update through CachyOS Package Installer →
 Updates → Update all. Do not run `install.sh` for normal deployment.
 

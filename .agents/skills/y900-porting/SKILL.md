@@ -17,6 +17,7 @@ metadata:
 
 - **主机**：运行当前 harness 的机器（参考机为 Linux/x86_64，也可为 Windows/WSL2/macOS 配合 Linux 容器）。主机负责下载、校验、生成 rootfs/固件 overlay（可选）、执行 9008/fastboot 命令、保存证据。**不要在普通主机上执行板端写分区/重启命令。**
 - **目标板**：Y900 平板，必须满足 `/etc/tb522fu/board` 内容为 `lenovo-tb522fu`，且已运行目标发行版时才可执行板端 `self-update.sh` 的写入模式。
+- **Y900 绝不编译（铁律）**：平板只用来接收 release 包/预编译镜像、安装预编译 `.pkg.tar.*`、运行测试和抓 log。严禁在 Y900 上运行 `makepkg`、内核/模块编译、`yay`/`cargo`/`cmake` 构建或启动 GitHub self-hosted runner 编译任务。编译首选 GitHub-hosted Actions（`ubuntu-latest`/`ubuntu-24.04`/`ubuntu-24.04-arm`），次选本机工作站编小进程后推给平板测试；发 release 时带 `changelog` 触发 GitHub-hosted release 编译 Action。
 - 先核对当前上下文：`uname -m`、`ssh`/串口/9008/fastboot 可达性、目标设备的启动槽与板型；不要把 SSH 主机或 x86 主机误认为平板。
 - 板端操作必须由板端联网会话或以 root 身份执行；如果只在主机侧，不要声称设备已经更新、刷入或重启。
 

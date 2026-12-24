@@ -1,8 +1,10 @@
+> **警告：以下命令只允许在本机工作站（非 Y900）执行，严禁在 Y900 平板上运行 `makepkg` 编译。** 正式包请走 GitHub-hosted `build-local.yml` 发布预编译 release 后在板端 `sync_release_repo.py` 同步安装。
+
 # Y900 porting helper services package
 
 > 正式且唯一的配方在私有仓库 `KIDult2226/y900-local-pkgs`
 > `packages/y900-porting-services`（当前 `1.0.0-7`，含 `y900-charge`/`y900-bypass-bar`）。
-> 本目录是历史参考模板；更新请先改正式配方并通过 `build-local` 构建发布。
+> 本目录是历史参考模板；更新请先改正式配方并通过 GitHub-hosted `build-local` 构建发布（Y900 绝不编译）。
 
 Unifies the Y900 porting Python service scripts and their systemd units into
 one local aarch64 package (`y900-porting-services`).

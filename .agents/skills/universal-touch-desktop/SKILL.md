@@ -51,8 +51,7 @@ gh release view "$TAG" -R KIDult2226/desktop-env-forks --json assets \
 
 截至 2026-12-24 的观察（只作判断依据，不是永久保证）：
 
-- 2026-12-24 更新后，最新 `desktop-2026.12.23.1` 同时发布 **aarch64 与 x86_64 各 7 个桌面包**、`SHA256SUMS`、`stack.json` 和 `y900.db`。
-- `desktop-2026.12.19.3` 等旧版本也各有双架构包，但 pin 较旧；不要跨 release 混装包。
+- 当前 `desktop-2026.12.24.1` 同时发布 **aarch64 与 x86_64 各 7 个桌面包**、`SHA256SUMS`、`stack.json` 和 `y900.db`（由 GitHub-hosted `ubuntu-24.04`/`ubuntu-24.04-arm` 构建）。旧 dated release 已清理，只保留当前规范 release；不要跨 release 混装包。
 - `PiliPlus` 最新 release `v2.2.1+5705-arm64` 现已同时包含 `amd64`（AppImage/deb/rpm/tar.gz）与 `arm64`（deb/tar.gz）资产；tag 仍保留历史 `-arm64` 后缀。`mark-shot` 的 `dux-v0.2.9-3` 有双架构 tarball；`mpv-dux-y900` 等其它仓库可能只有 aarch64，仍须逐个 release 看资产，按 `uname -m` 选。
 
 若最新 tag 没有你的架构：

@@ -48,8 +48,8 @@
   `[y900-local]` 事件驱动 sync DB 刷新（inotify 监听 `y900-local.db.tar.gz`，只刷新本地源）。
 - `wps-gpu/`：WPS Office Adreno Skia-EGL 强制开启脚本、pacman hook、回滚说明与
   参考实现；正式落地/更新走私有仓库 `KIDult2226/y900-local-pkgs` 的
-  `packages/wps-office-cn`（pkgrel 2+ 内置 overlay，`build-local` 在 Y900 原生
-  ARM64 构建并发布到 `/srv/y900-local-repo`，CachyOS Package Installer 更新）。
+  `packages/wps-office-cn`（pkgrel 2+ 内置 overlay，`build-local` 在 GitHub-hosted
+  ALARM aarch64 容器构建并发布到 GitHub release（板端 `sync_release_repo.py` 同步到 `/srv/y900-local-repo`），CachyOS Package Installer 更新）。
   脚本通过 `bwrap` 私有 namespace 向 WPS 暴露假 DRM PCI ID（`1002:1900`），只给
   文档组件（`office6/{wps,et,wpp,wpspdf}`）注入 `-gfxhardware -forceskia`，融合宿主
   `wpsoffice /prometheus` 保持 Raster 以消除启动延迟；并缓存 `assocheck.sh`

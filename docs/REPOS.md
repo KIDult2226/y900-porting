@@ -13,7 +13,7 @@
 | [dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras) | 自建 Dux 插件 | `main` (`4d91541`) | 键盘 RGB/灯效/速度、AW22127 灯环（颜色/亮度/充电与通知自动化）、PM8550 5 档手电筒、原厂 AON 注视不息屏（开关/释放延迟/实时状态）、Dux 核心补丁（toggle-on-tap、tap-to-sleep、portrait-clock、pinyin-sort）、`power/` 电源策略 |
 | [droidloom](https://github.com/KIDult2226/droidloom) | fork `denialwm/droidloom` | `main` (`c7e183f`) | 通用：hwrng、返回键/标题栏 hit-box、触摸路由、10-bit 格式；Y900 专用：tablet 身份/400 dpi/Activity Embedding、平行视界（Settings/微信）、QQ/微信平板登录、Monet bridge/timer 15s、idle-stop、route/tun、PSI memory-pressure、THP madvise、wrapper 校验；运行时配套在 `contrib/y900/` |
 | [y900-porting](https://github.com/KIDult2226/y900-porting) | 自建 hub | `main` (本仓库) | 文档、硬件矩阵、配置模板 `configs/y900/`、`flash/arch/` 刷机套件、`audio/loom10-stock/` StockDAX 用户态源码、[新落地打包标准](PACKAGING-STANDARD.md) |
-| `y900-local-pkgs`（私有） | 自建本地打包/更新仓库 | `main` | `inventory.json`、本地 PKGBUILD/补丁、Y900 自托管 ARM64 runner 构建、`[y900-local]` 发布；所有 Y900 新应用落地的唯一来源 |
+| `y900-local-pkgs`（私有） | 自建本地打包/更新仓库 | `main` | `inventory.json`、本地 PKGBUILD/补丁、GitHub-hosted `build-local.yml` 构建预编译 release、`[y900-local]` 预编译包同步（Y900 绝不编译）；所有 Y900 新应用落地的唯一来源 |
 | [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | `main` (`0c32bfc`) + `release/tablet-ux-20261223` (`d7e6161`) | 桌面栈 manifest、PKGBUILD、双架构构建 workflow、AUR 配方、`[y900]` pacman 源；`stacks/desktop.json` 同时服务两条线；`build-all.yml` 手动发布 release |
 
 ## 线 B · Universal 通用仓库

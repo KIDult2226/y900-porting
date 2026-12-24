@@ -54,7 +54,7 @@ sudo pacman -U niri-dux-touch-*.pkg.tar.zst dux-shell-touch-*.pkg.tar.zst \
   dux-plugin-zones-*.pkg.tar.zst dux-plugin-virtualkeyboard-*.pkg.tar.zst
 ```
 
-`[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.24.1`（niri `04c58655`、Dux `cae001ca7`、虚拟键盘 `e09d36d3` 等，带 `y900.db`）；旧 `desktop-2026.12.19.3` 只作留档。**架构注意**：查询各 release assets 后再选包；2026-12-24 更新后的最新 `desktop-2026.12.24.1` 已同时包含 aarch64 与 x86_64 各 7 个桌面包（旧 `desktop-2026.12.19.3` 等也保留双架构但 pin 较旧）。不要混装不同 tag 或不同架构的包；后续若某 release 缺当前架构，再按通用 skill 的源码/PKGBUILD 路线构建。需要改 pin 时用 `desktop-env-forks` 的手动 `workflow_dispatch`（`build-all.yml`，需自己 fork/有权限）或本地按 `packages/*/PKGBUILD.in` 构建；AUR-style 配方在 `aur/`。
+`[y900]` 的 `releases/latest/download` 当前为 `desktop-2026.12.24.1`（niri `04c58655`、Dux `cae001ca7`、虚拟键盘 `e09d36d3` 等，带 `y900.db`）；旧 dated release 已清理废弃。**架构注意**：`desktop-2026.12.24.1` 同时包含 aarch64 与 x86_64 各 7 个桌面包（由 GitHub-hosted `ubuntu-24.04`/`ubuntu-24.04-arm` 构建）。不要混装不同 tag 或不同架构的包；后续若某 release 缺当前架构，再按通用 skill 的源码/PKGBUILD 路线构建。需要改 pin 时用 `desktop-env-forks` 的手动 `workflow_dispatch`（`build-all.yml`，需自己 fork/有权限）或本地按 `packages/*/PKGBUILD.in` 构建；AUR-style 配方在 `aur/`。
 
 ### 2. 其它发行版 / 从源码
 

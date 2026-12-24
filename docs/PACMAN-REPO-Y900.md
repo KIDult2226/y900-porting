@@ -1,13 +1,15 @@
-# Y900 pacman 分发与自动更新渠道
+# Y900 pacman 分发与更新渠道
 
 [返回 Hub](../README.md) · [打包标准](PACKAGING-STANDARD.md) · [打包矩阵](PACKAGING-MATRIX.md)
 
-Y900 的软件通过两个 pacman 源分发，职责不重复：
+> **Y900 绝不编译**：平板只安装二进制 pacman 仓库包或预编译 `.pkg.tar.*`，从不运行 `makepkg` 或 AUR 源码构建（不在 Y900 上跑 `yay` 构建源码包）。编译首选 GitHub-hosted Actions，次选本机工作站（测试包推给平板安装测试）。
 
-| 源 | 仓库 / 构建 | 内容 | 前端 |
+Y900 的软件通过两个 pacman 二进制源分发：
+
+| 源 | 仓库 / 构建方式 | 内容 | 前端 |
 |---|---|---|---|
-| `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) 官方双架构 GitHub Release（最新 `desktop-2026.12.24.1`） | 7 个栈包:niri、Dux Shell/Files/qml-common/qt-runtime、Quickshell、Zones、虚拟键盘（qcom-va-driver 与 dux-greeter 不在 release 内，按 `aur/`/外部安装） | `Server = .../releases/latest/download`，`y900.db` 索引 |
-| `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs) 在 Y900 自托管 ARM64 runner 原生构建 | 新应用落地、本地 repack、源码/fork 包、硬件 overlay、系统 helper | `Server = file:///srv/y900-local-repo`，`y900-local.db.tar.gz` |
+| `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) GitHub-hosted `build-all.yml` 发布的双架构 Release（当前 `desktop-2026.12.24.1`） | 7 个栈包：`niri-dux-touch`、`dux-shell-touch`、`dux-files-touch`、`dux-qt-runtime-git`、`quickshell-git`、`dux-plugin-zones`、`dux-plugin-virtualkeyboard` | `Server = .../releases/latest/download`，`y900.db` 索引 |
+| `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs) GitHub-hosted `build-local.yml` 构建的预编译 GitHub release，由 `sync_release_repo.py` 同步到平板 | 新应用落地、repack、源码/fork 包、硬件 overlay、系统 helper | `Server = file:///srv/y900-local-repo` |
 
 ## 板端 `/etc/pacman.conf`
 
@@ -21,50 +23,46 @@ SigLevel = Optional TrustAll
 Server = file:///srv/y900-local-repo
 ```
 
-> `/etc/pacman.d/tb522fu.conf` 的 `IgnorePkg` 用于保护定制内核、Mesa/PPD、greeter ABI、vendor IME、DroidLoom 与私有 ISP/VA 驱动；显式安装时按提示确认即可。不要为了更新而随意删掉这些保护。
+> `y900-porting-services` 等包更新到含旁路/充电后端的新版本后，把 `y900-porting-services` 的 `.pkg.tar.zst` 由 `sync_release_repo.py` 放入 `/srv/y900-local-repo` 再 `pacman -S` 安装即可。
 
-## 安装与更新
+## 安装与更新（全部只装预编译包）
 
 ```bash
-# 同步两个源的数据库（只刷新元数据）
 sudo pacman -Sy
-
-# 桌面栈（[y900]）
 sudo pacman -S --needed niri-dux-touch dux-shell-touch dux-files-touch \
   dux-qt-runtime-git quickshell-git dux-plugin-zones dux-plugin-virtualkeyboard
 
-# 本地包示例（[y900-local]，按需）
+# 本地包按需（[y900-local] 已有预编译包时）
 sudo pacman -S --needed kitty niri-screenshare wemeet-bin gnome-clocks \
   dux-gallery dux-camera mark-shot-dux dux-plugin-transfer-shelf \
   dux-handwriting dux-imefocus y900-porting-services \
   cmb-firmbank denial-wine denial-fex-wine wps-office-cn todesk-bin
 
-# 查询/更新
-pacman -Sl y900
-pacman -Sl y900-local
-pacman -Qu                    # 待更新（含 y900 / y900-local）
-yay -Syu                      # 或 CachyOS Package Installer → Updates → Update all
+pacman -Qu                    # 查看待更新
+# GUI：CachyOS Package Installer → Updates → Update all
 ```
 
-`yay -Sy` 只同步数据库；真正升级用 `yay -Syu`/`pacman -Syu` 或 GUI 的 **Update all**。按照标准，维护者/代理不替用户自动执行升级，只准备好 pending 更新。
+不在 `[y900]`/`[y900-local]` 里的包：
+- 官方 ALARM 仓库包直接用 `sudo pacman -S <pkg>`（仓库提供预编译 aarch64 包）。
+- AUR 源码包**不要在 Y900 上用 `yay`/`makepkg` 编译**；在 GitHub-hosted Action 或本机工作站编成 `.pkg.tar.zst` 后传到平板 `sudo pacman -U`（或登记到 `y900-local-pkgs` 走 release 流程）。AUR `-bin` 包也要先核对有 aarch64 预编译二进制再装。
 
-## 自动更新流水线（`[y900-local]`）
+## `[y900-local]` GitHub-hosted 构建 → 板端同步流水线
 
-仓库：`KIDult2226/y900-local-pkgs`，workflow `.github/workflows/build-local.yml`（Y900 自托管 runner）。
+仓库：`KIDult2226/y900-local-pkgs`，workflow `.github/workflows/build-local.yml`（`runs-on: ubuntu-24.04`，**无定时 schedule**）。
 
-- **手动**：Actions → `build-local` → `package=<name>` 或 `auto`，可选 `rebuild=true`/`allow_manual=true`。
-- **定时**：每日 `17 3 * * *` UTC 运行 `package=auto`。
-- **步骤**：
-  1. `scripts/update_upstream.py` 刷新 AUR/官方 deb（WPS/ToDesk）以及 `inventory.json` 中带 `update.type=github-release` / `github-tag-archive` 的 GitHub release/tag 配方（如 `kitty`、`niri-screenshare`）；网络失败保留旧配方。
-  2. 若配方/inventory 变化，机器人提交回 `main`（仅 `packages/` 与 `inventory.json`）。
-  3. `scripts/build_local.py` 在 Y900 原生 `makepkg` 构建版本有变化的包（静态 `pkgver/pkgrel` 精确匹配已发布文件；动态 `pkgver()` 的 git 配方每次重建），`repo-add --remove` 写入 `/srv/y900-local-repo`。
-  4. 板端 `y900-local-sync.path` 用 inotify 监听 `y900-local.db.tar.gz`，变化即执行 `y900-local-sync.service`（`pacman --config /etc/y900-local-sync.conf -Sy --noconfirm`），只刷新 `[y900-local]`，不是轮询。
-- **失败保护**：更新/构建失败时旧包仍在 `/srv/y900-local-repo`；不要手工替换 `/var/lib/pacman/sync`。
+- 触发：`workflow_dispatch`，输入 `package`（`auto` 或包名）、`release_tag`（非空才发布 release）、`changelog`（写入 release notes）、`rebuild`、`allow_manual`、`update_upstream`（需要刷新上游配方元数据时才设 `true`）。
+- 构建：QEMU + GPG 校验 ALARM aarch64 rootfs 容器内 `makepkg`（`scripts/build_container.sh` → `scripts/build_local.py`），缺源时从私有 prerelease `build-inputs` 拉取工作站打包的源码/模型输入；runner 上 `repo-add` 生成 `y900-local.db.tar.gz` 与 `SHA256SUMS`。
+- 板端接收（零编译）：
+  ```sh
+  # 板端（有 token 时直接下载；脚本在 release 资产或 build-inputs release 中）
+  sudo --preserve-env=GH_TOKEN python3 ./sync_release_repo.py --tag y900-local-YYYYMMDD
+  # 或本机 gh release download 后 scp 到板端：sudo python3 ./sync_release_repo.py --from-dir ./rel
+  ```
+  `sync_release_repo.py` 校验 `SHA256SUMS`，放入新预编译包、清理同包旧版本（保留 release 之外的 manual 包如 `cmb-firmbank`）并 `repo-add` 索引预编译包（仅建库，不编译），更新 `y900-local.db.tar.gz` 后由 `y900-local-sync.path` 自动 `pacman -Sy` 刷新 `[y900-local]`。
 
 ```bash
-# 触发一次指定包重构（用户明确要求后才 dispatch）
 gh workflow run build-local.yml -R KIDult2226/y900-local-pkgs \
-  -f package=kitty -f rebuild=true
+  -f package=kitty -f rebuild=true -f release_tag=y900-local-2026-12-25 -f changelog="- kitty 更新"
 
 # 板端核查
 systemctl is-active y900-local-sync.path
@@ -75,13 +73,13 @@ pacman -Qu
 
 ## 桌面栈 `[y900]` 发布（`desktop-env-forks`）
 
-`stacks/desktop.json` 是 pin 源（当前 `main` `0c32bfc`，发布分支 `release/tablet-ux-20261223` `d7e6161`（release pin Dux `cae001ca7`））。`build-all.yml` 为手动 `workflow_dispatch`，接受 `stack`/`arch`/`project`/`release_tag`；传非空 `release_tag` 时在 Actions 内 `repo-add` 生成 `y900.db` 并上传 GitHub Release（包、`stack.json`、`SHA256SUMS`、`y900.db`）。`publish-pacman-repo.yml` 可为已有 release 重建 `y900.db`。
+`stacks/desktop.json` 是 pin 源。`build-all.yml` 为 GitHub-hosted 手动 `workflow_dispatch`（`ubuntu-24.04` / `ubuntu-24.04-arm`），输入 `stack`/`arch`/`project`/`release_tag`/`changelog`；传非空 `release_tag` 时生成 `y900.db` 并发布包含双架构包、`stack.json`、`SHA256SUMS` 和 changelog 的 GitHub Release。当前 release `desktop-2026.12.24.1` 含 `dux-shell-touch 2.2.0.r6404.gcae001ca-1` 等双架构包；旧 dated release 与旧 `arch-kit` 已清理。板端 `[y900]` 用 `releases/latest/download` 自动跟随最新 release，无需在板端编译。
 
-板端 `[y900]` 通过 `releases/latest/download` 直接消费最新 release；`desktop-2026.12.24.1` 已发布 `niri-dux-touch 26.04.r3181.g04c58655`、`dux-shell-touch 2.2.0.r6404.gcae001ca-1`、`dux-plugin-virtualkeyboard y900.20261218.r9.ge09d36d3` 等。更新 pin 后需要维护者手动 dispatch/本地构建并上传 release，不因普通 push 触发公开 fork CI。
+## 板端残留 runner 清理
 
-## AUR / 外部边界
+GitHub 上 Y900 的 self-hosted runner 注册已全部删除。平板联网后执行一次：
 
-- 本地 AUR-ready 配方在 [`desktop-env-forks/aur/`](https://github.com/KIDult2226/desktop-env-forks/tree/main/aur)；尚未推送到 AUR。
-- 仅当 AUR PKGBUILD 明确支持 aarch64 时直接 `yay`；x86_64-only AUR 配方（如 WPS 主包）必须改配方/repack 并登记到 `y900-local-pkgs`。
-- release 包未签名（`SigLevel = Optional TrustAll`），必要时先校验 release 的 `SHA256SUMS`；后续可接签名密钥。
-- `inventory.json` 的完整类别、缓存源/手工包和映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。
+```sh
+# 从 build-inputs release 或仓库 checkout 获取 remove-y900-runner.sh
+sudo bash remove-y900-runner.sh
+```

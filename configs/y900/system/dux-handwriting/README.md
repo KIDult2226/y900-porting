@@ -1,3 +1,5 @@
+> **警告：以下命令只允许在本机工作站（非 Y900）执行，严禁在 Y900 平板上运行 `makepkg` 编译。** 正式包请走 GitHub-hosted `build-local.yml` 发布预编译 release 后在板端 `sync_release_repo.py` 同步安装。
+
 # dux-handwriting local D-Bus service
 
 Local Zinnia + Tegaki Simplified Chinese handwriting recognizer used by the
