@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Board-side self update: pull y900-loom10-20261224-universal from GitHub,
+# Board-side self update (all Y900 SKUs, 8+128/12+256/16+512): pull y900-loom10-20261224-universal from GitHub,
 # verify SHA-256, install modules/DTB/Image/userspace, flash boot_b and
 # verify by readback. Run as root on the Y900 tablet (it needs internet).
 #
@@ -125,7 +125,7 @@ echo "  uname -r"
 echo "  cat /sys/module/tb522fu_pen_charger/parameters/*"
 echo "  cat /sys/class/power_supply/tb522fu_stylus/capacity"
 echo "  pen-charge-status"
-echo "after boot, confirm 12/16GB adaptive zram, memory-pressure, stylus UPower and hall/CPS IRQs."
+echo "after boot, confirm RAM-scaled adaptive zram (8/12/16GB), memory-pressure, stylus UPower and hall/CPS IRQs."
 if [[ $REBOOT == 1 ]]; then
     echo "rebooting..."
     sync

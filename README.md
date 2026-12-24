@@ -7,7 +7,7 @@
 
 - **已有 Arch 系统的平板更新/修复** → 直接看 [REPRODUCE.md 2.10 板端自更新](docs/REPRODUCE.md#210-板端自更新release-直装与回退)。板端联网拉 `KIDult2226/linux` Release `y900-loom10-20261224-universal`，脚本校验 SHA-256、备份、安装、回读核验 `boot_b`；不需要编译内核或应用。可复制 [BOARD-SELF-UPDATE-REQUEST.md](docs/BOARD-SELF-UPDATE-REQUEST.md) 给板端会话。
 - **全新安装** → 按 [REPRODUCE.md](docs/REPRODUCE.md) 2.1–2.9。内核、`boot_b`、模块、DTB 用 Release 预编译资产；桌面栈用 `[y900]` Release 包；只需要从自己的原厂转储生成固件 overlay 与拼装 rootfs（`make-rootfs.sh`，不编译）。只有维护者改内核/发 Release 时才需要 [BUILD.md](docs/BUILD.md)。
-- **12+256 / 16+512 通用**：`y900/check-root` 动态发现 `PARTNAME=userdata`，不再写死 `sda16`、起始扇区、userdata 大小或 PARTUUID；Release `boot_b` 使用 portable root-id；ZRAM 大小、`vm.min_free_kbytes` 与 DroidLoom memory-pressure 阈值按 `MemTotal` 自动缩放。参考 LBA/`441 GiB` 只作 16+512 示例，12+256 必须用自己的 GPT（`flash/arch/gpt-part-info.py`）和实际分区大小。
+- **8+128 / 12+256 / 16+512 通用**：`y900/check-root` 动态发现 `PARTNAME=userdata`，不再写死 `sda16`、起始扇区、userdata 大小或 PARTUUID；Release `boot_b` 使用 portable root-id；ZRAM 大小、`vm.min_free_kbytes` 与 DroidLoom memory-pressure 阈值按 `MemTotal` 自动缩放。参考 LBA/`441 GiB` 只作 16+512 示例，8+128 / 12+256 必须用自己的 GPT（`flash/arch/gpt-part-info.py`）和实际分区大小。
 
 本仓库按**两条线**组织，互不混淆：
 
@@ -50,16 +50,16 @@
 
 | 项目 | 状态 |
 |---|---|
-| 启动 | 解锁 BL；原厂 `boot_a` 留 Android；`boot_b` 跑 Linux；整个 `userdata` ext4 根卷并首启扩满（512GB 参考机约 441 GiB，256GB 按实际；portable `boot_b` 校验 `PARTNAME=userdata`/`arch` 标记，不再写死 16+512 几何） |
+| 启动 | 解锁 BL；原厂 `boot_a` 留 Android；`boot_b` 跑 Linux；整个 `userdata` ext4 根卷并首启扩满（512GB 参考机约 441 GiB；8+128/12+256 按实际 userdata 大小；portable `boot_b` 校验 `PARTNAME=userdata`/`arch` 标记，不再写死 16+512 几何） |
 | 内核 | `7.4.0-rc7-tb522fu-loom10`；[linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` head `e2539e91c`（相机 + ath12k WoWLAN/s2idle 修复 + 原生手写笔分辨率/CPS8601 充电/UPower + SKU 通用 rootfs 检查）；最新 release [`y900-loom10-20261224-universal`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-universal)（31 资产，含 portable `boot_b`、Image/modules/DTB、userspace tar 与 `SHA256SUMS`）；板端尚未联网执行复验；fork 仓库 Actions 被禁用 |
 | NPU / 视频 | CDSP HTP 按需启用与撤权；IRIS H.264/HEVC/VP9/AV1 硬解；Gaze HWKM 驱动、AON 相机模块随内核构建 |
-| 内存 / 存储 SKU | ZRAM 大小/`vm.min_free_kbytes` 由 `y900-zram-setup` 按 RAM 缩放；DroidLoom memory-pressure 阈值按 `MemTotal` 缩放；`userdata`/`boot_b` LBA 从本机 GPT 解析；portable root-id 兼容 12+256 与 16+512 |
+| 内存 / 存储 SKU | ZRAM 大小/`vm.min_free_kbytes` 由 `y900-zram-setup` 按 RAM 缩放；DroidLoom memory-pressure 阈值按 `MemTotal` 缩放；`userdata`/`boot_b` LBA 从本机 GPT 解析；portable root-id 兼容 8+128、12+256 与 16+512 |
 | 桌面（线 B） | 栈清单 `desktop-env-forks` `main` `c03ab8e`（发布分支 `release/tablet-ux-20261223` `bc91c94`）：niri `04c58655`、Smithay `9d669a11`、Dux Shell `433abc6a`、Dux Files `4fd25ca`、dux-qml-common `bcbf973`、dux-qt-runtime `9de2683`、Zones `8c16a42`、虚拟键盘 `e09d36d3`；`[y900]` 消费 GitHub Release `releases/latest/download`，`build-all.yml` 手动触发 |
 | Y900 定制 | 联想附加功能（键盘 RGB、灯环、手电筒、原厂 AON 注视不息屏）、自动亮度、电源策略、配置模板；本地包与 PWA 类应用统一走私有 `[y900-local]` 源（见 [PACKAGING-MATRIX.md](docs/PACKAGING-MATRIX.md)） |
 | 音频 | 六路 AW88461 上限 1023 + Awinic 监测回退；内核 `y900/audio` + `audio/loom10-stock` 用户态；参考机运行 `y900-stockdax.service` landscape profile（私有输入构建），`y900-studio2` 保留回退；EasyEffects STAX AutoEq 预设模板 |
-| Android 应用 | [DroidLoom](https://github.com/KIDult2226/droidloom) `main` `c7e183f`（上游 release 67 基线）：平板身份、Activity Embedding、微信分栏、Monet、App Freezer、自适应内存压力策略（12+256）；UnifiedPush 由 phonewave-pushd 提供 |
+| Android 应用 | [DroidLoom](https://github.com/KIDult2226/droidloom) `main` `c7e183f`（上游 release 67 基线）：平板身份、Activity Embedding、微信分栏、Monet、App Freezer、自适应内存压力策略（8+128/12+256/16+512）；UnifiedPush 由 phonewave-pushd 提供 |
 | 锁屏 | Gaze 前摄刷脸（仅 Dux 锁屏，HWKM 封存），首次登录仍用密码；AON 眼动注视不息屏按需供电 |
-| 待办 / 边界 | TPM、USB Host/DP、触觉等仍阻塞或待验；手写笔/CPS8601/ath12k 修复与 12+256 自适应配置待板端实机复核；私有固件/Dolby/IR/Gaze 包不随仓库分发 |
+| 待办 / 边界 | TPM、USB Host/DP、触觉等仍阻塞或待验；手写笔/CPS8601/ath12k 修复与 8+128/12+256/16+512 自适应配置待板端实机复核；私有固件/Dolby/IR/Gaze 包不随仓库分发 |
 
 ## 仓库结构
 

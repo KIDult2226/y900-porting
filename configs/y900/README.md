@@ -98,7 +98,7 @@ systemctl --user restart tb522fu-ambient.service
 | `wps-office-cn/PKGBUILD` | `/home/USER/.cache/y900-daily/apps/wps/` 或本地构建目录 | 官方 365 ARM64 `.deb` 的 aarch64 打包配方（不含 deb 二进制） |
 | `porting-services/usr/` | `/usr/local/bin`、`/usr/local/libexec`、`/usr/lib/systemd/{system,user}` | Y900 移植 service 脚本 + unit 的统一本地 Arch 包源码（`y900-porting-services` 1.0.0-5；含 `tb522fu-stylus-notify`、`pen-charge-status`、ath12k WoWLAN hook；优先 `pacman -S y900-porting-services`） |
 | `porting-services/etc/`、`porting-services/usr/lib/systemd/system-sleep/` | 由 `y900-porting-services` 包安装 | `ath12k.wowlan_enable=0`、system-sleep WoWLAN 兜底与 `90-tb522fu-stylus-notify.rules`（手写笔 UPower/udev 通知）；`pen-charge-status` 直接读取 `tb522fu_stylus` 与模块参数 |
-| `system/etc/systemd/system/zram-swap.service`、`system/etc/sysctl.d/90-y900-zram.conf`、`system/usr/local/libexec/y900-zram-setup` | `/etc/systemd/system/`、`/etc/sysctl.d/`、`/usr/local/libexec/`（或 Release userspace tar） | **12+256 / 16+512 通用**：ZRAM 大小/`vm.min_free_kbytes` 按 `MemTotal` 自动缩放；DroidLoom memory-pressure 阈值也按 RAM 缩放 |
+| `system/etc/systemd/system/zram-swap.service`、`system/etc/sysctl.d/90-y900-zram.conf`、`system/usr/local/libexec/y900-zram-setup` | `/etc/systemd/system/`、`/etc/sysctl.d/`、`/usr/local/libexec/`（或 Release userspace tar） | **8+128 / 12+256 / 16+512 通用**：ZRAM 大小/`vm.min_free_kbytes` 按 `MemTotal` 自动缩放；DroidLoom memory-pressure 阈值也按 RAM 缩放 |
 | `dux-handwriting/` | `/usr/libexec/dux-handwriting-service`（经 `dux-handwriting` 包安装） | 手写识别 D-Bus 服务，默认空闲 120 秒后退出释放约 42 MiB PSS |
 
 ```bash

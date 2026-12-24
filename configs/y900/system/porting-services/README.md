@@ -19,7 +19,7 @@ one local aarch64 package (`y900-porting-services`).
   (zero-daemon UPower/udev stylus attach/charge/full/remove notifications)
 - `usr/local/bin/pen-charge-status` (reads the native `tb522fu_stylus` power_supply
   and `/sys/module/tb522fu_pen_charger/parameters/` directly)
-- `usr/local/libexec/y900-zram-setup` (RAM-scaled ZRAM/min_free tuning helper for 12+256 and 16+512)
+- `usr/local/libexec/y900-zram-setup` (RAM-scaled ZRAM/min_free tuning helper for 8+128/12+256/16+512 and all Y900 SKUs)
 - `.install` hook removes the obsolete `/etc/udev/hwdb.d/61-y900-nvt-pen.hwdb`
 
 The package does not install/enable units automatically. On the tablet,

@@ -1,6 +1,6 @@
 # Y900 / TB522FU Arch Linux 复现教程（Release 优先 / 最短路径）
 
-对象：联想拯救者 Y900 13（Lenovo TB522FU，SM8750 / Snapdragon 8 Elite，Adreno 830，BOE NT36536E 3840×2560 120 Hz 双 DSI）。**12+256 与 16+512 两个 SKU 均适用**：SoC/屏幕/外设相同，仅 RAM/UFS 容量不同；所有内存、userdata 起点/大小与 rootfs 身份都按设备实际值动态处理，不再写死 16+512 参考值。
+对象：联想拯救者 Y900 13（Lenovo TB522FU，SM8750 / Snapdragon 8 Elite，Adreno 830，BOE NT36536E 3840×2560 120 Hz 双 DSI）。**8+128、12+256、16+512 等所有 SKU 均适用（仅 RAM/UFS 容量不同）**：SoC/屏幕/外设相同，仅 RAM/UFS 容量不同；所有内存、userdata 起点/大小与 rootfs 身份都按设备实际值动态处理，不再写死 16+512 参考值。
 
 起点：原厂 Android ZUI 2.5.10.076，B 槽。
 终点：Arch Linux ARM64 运行在 `userdata`（ext4）上，niri + Dux Shell 桌面、全硬件补丁内核（含 AON 注视、Gaze、NPU/IRIS/相机/手写笔/ath12k 修复）、中文输入、Android 应用（DroidLoom）、音频与 Y900 配置模板可用。
@@ -25,7 +25,22 @@
 每一步先写“目的”，再给命令；不适用于你的情况的可选步骤可以跳过。命令按 Linux / WSL2 / 容器 / macOS 终端写，Windows 原生工具做同一件事，对照 1.1 表操作即可。
 
 > 只支持当前槽位 `_b` 且固件为 2.5.10.076 的设备。2.0.15.026 的 `gpt_main4` 不是本机的 GPT，不能混用。解锁会清空 Android 数据，且**没有公开回锁路径**。
-> **SKU 差异**：参考机是 16+512（文档里的示例 LBA `userdata=6448808`、`boot_b=331552` 和 `~448 GiB` 仅为参考）；12+256 必须跑 `flash/arch/gpt-part-info.py` 用自己的 GPT dump 取实际起点/大小，不要复制参考数字。内存策略（ZRAM、`vm.min_free_kbytes`、DroidLoom memory-pressure）按 `MemTotal` 自动缩放。
+> **SKU 差异**：参考机是 16+512（文档里的示例 LBA `userdata=6448808`、`boot_b=331552` 和 `~448 GiB` 仅为参考）；8+128/12+256 必须跑 `flash/arch/gpt-part-info.py` 用自己的 GPT dump 取实际起点/大小，不要复制参考数字。内存策略（ZRAM、`vm.min_free_kbytes`、DroidLoom memory-pressure）按 `MemTotal` 自动缩放。
+
+
+### 0.1 SKU 平衡策略（8+128 / 12+256 / 16+512 等）
+
+所有 SKU 共用同一套内核/桌面/Release；只有 RAM/UFS 容量不同，以下均由脚本按实际设备值计算，而不是写死：
+
+| 项 | 实现 | 8GB 级 | 12GB 级 | 16GB 级 |
+|---|---|---|---|---|
+| userdata 起点/大小 | `flash/arch/gpt-part-info.py` 读本机 GPT；`y900/init` 按 `PARTNAME=userdata` 动态发现；32GiB 初始 rootfs 后 `resize2fs` 扩满 | 128GB SKU 实际值（通常远大于 32GiB） | 256GB SKU 实际值 | 512GB 参考机约 441GiB |
+| `boot_b` | portable root-id + 96MiB 分区（不绑定参考 rootfs）；脚本检查分区大小并回读 SHA-256 | 同 | 同 | 同 |
+| ZRAM | `y900-zram-setup`：`MemTotal` 30%，上限 4GiB，下限 512MiB | 约 2.1–2.4GiB（取决于实际 MemTotal） | 约 3.2–3.6GiB | 4GiB（上限） |
+| `vm.min_free_kbytes` | `MemTotal/250`（0.4%），32–64MiB | 32MiB 下限 | 约 45–50MiB | 64MiB 上限 |
+| DroidLoom memory-pressure | 按 `MemTotal`：11% / 4% / 8%，下限 768/256/512MiB，上限 1536/512/1024MiB | 约 768/256/512MiB（实际值按 MemTotal） | 约 1.1–1.3GiB / 0.4–0.5GiB / 0.9–1.0GiB | 1536/512/1024MiB |
+
+32GiB 是初始 rootfs 镜像大小（所有 ≥128GB 存储 SKU 均足够，首启扩满）；实际 `df -hT /` 必须匹配本机 userdata 容量。`boot_b` 仍要求 96MiB 分区（脚本拒绝其它 size，不会误写）。以上数值可用 `y900-zram-setup` 输出和 `droidloom-memory-pressure` 启动日志核对；8+128 尚未在实机跑过，但代码路径与 8+128/12+256/16+512 完全相同。
 
 ## 1. 前期准备
 
@@ -175,7 +190,7 @@ root=arch
 - `Image`、`modules.tar.gz`、`sm8750-lenovo-y900-acm.dtb`、`y900-userspace-20261224.tar.gz`
 - `SHA256SUMS`
 
-验证后即可在 2.6 写入；`boot_b` 的 initramfs 使用 `portable` root-id，**12+256 与 16+512、任意自建 rootfs 都可首启**（仍校验 `PARTNAME=userdata`、ext4 标签 `arch`、`/etc/y900-arch-root`、文件系统健康）。其它发行/自定义内核可用：
+验证后即可在 2.6 写入；`boot_b` 的 initramfs 使用 `portable` root-id，**8+128、12+256、16+512 等 SKU 与任意自建 rootfs 都可首启**（仍校验 `PARTNAME=userdata`、ext4 标签 `arch`、`/etc/y900-arch-root`、文件系统健康）。其它发行/自定义内核可用：
 
 ```bash
 # 仅维护者/自定义严格绑定需要：
@@ -195,7 +210,7 @@ root=arch
 cd ~/Y900/repos/y900-porting
 python3 flash/arch/gpt-part-info.py ~/Y900/evidence/stock-20261213-110929/edl-backup/gpt-lun4/gpt.primary.bin boot_b
 python3 flash/arch/gpt-part-info.py ~/Y900/evidence/stock-20261213-110929/edl-backup/gpt-lun0/gpt.primary.bin userdata
-# 设置上面命令输出的变量（下面以 16+512 参考值举例，12+256 必须用自己输出）
+# 设置上面命令输出的变量（下面以 16+512 参考值举例，8+128/12+256 必须用自己输出）
 BOOT_START=331552; BOOT_SECTORS=24576
 USERDATA_START=6448808
 # 镜像只有 32GiB = 8388608 个 4K 扇区；确认自己的 userdata 足够大
@@ -220,7 +235,7 @@ $Q --backend usb -l "$L" -s ufs reset system
 
 ### 2.7 首启、串口登录、扩满 userdata
 
-**目的**：确认设备动态找到 `userdata` 并挂载 Arch，拿到 root shell 后把 32 GiB 根扩到整个分区。**不写死 `/dev/sda16`/起始扇区**；用 `PARTNAME=userdata` 查实际设备（12+256 与 16+512 起点/大小可能不同）。
+**目的**：确认设备动态找到 `userdata` 并挂载 Arch，拿到 root shell 后把 32 GiB 根扩到整个分区。**不写死 `/dev/sda16`/起始扇区**；用 `PARTNAME=userdata` 查实际设备（8+128、12+256、16+512 等起点/大小可能不同）。
 
 首次启动约 30 秒内出现 USB gadget `1d6b:0104`，115200 8N1。登录后先改密码：
 
@@ -390,7 +405,7 @@ sudo pacman -S --needed y900-porting-services
 # sudo install -Dm755 configs/y900/system/usr/local/bin/pen-charge-status /usr/local/bin/
 # sudo rm -f /etc/udev/hwdb.d/61-y900-nvt-pen.hwdb && sudo systemd-hwdb update
 # 仅本地源不可用时才按 configs/y900/system/porting-services 模板构建；正式配方以 y900-local-pkgs 为准
-# 内存/存储 SKU 通用：ZRAM 大小与 vm.min_free_kbytes 按 /proc/meminfo 自动缩放（12+256 不再套 16+512 的固定值）
+# 内存/存储 SKU 通用：ZRAM 大小与 vm.min_free_kbytes 按 /proc/meminfo 自动缩放（8+128/12+256 不再套 16+512 的固定值）
 sudo install -Dm755 configs/y900/system/usr/local/libexec/y900-zram-setup /usr/local/libexec/y900-zram-setup
 sudo install -Dm644 configs/y900/system/etc/systemd/system/zram-swap.service /etc/systemd/system/zram-swap.service
 sudo install -Dm644 configs/y900/system/etc/sysctl.d/90-y900-zram.conf /etc/sysctl.d/90-y900-zram.conf
@@ -549,7 +564,7 @@ y900-npu run --json 2>/dev/null | head     # 若已装 NPU helper
 
 ### 2.10 板端自更新（Release 直装与回退）
 
-**目的**：平板不在内网时也能直接从 GitHub Release 安装/更新最新内核、DTB、手写笔/ath12k/memory 用户态模板与 `boot_b`；**不编译内核/应用**。适用于 12+256 与 16+512；Release 的 `boot_b` 使用 portable root-id，不再要求预先计算/重建 root-id。
+**目的**：平板不在内网时也能直接从 GitHub Release 安装/更新最新内核、DTB、手写笔/ath12k/memory 用户态模板与 `boot_b`；**不编译内核/应用**。适用于 8+128、12+256 与 16+512；Release 的 `boot_b` 使用 portable root-id，不再要求预先计算/重建 root-id。
 
 资产位于 [`KIDult2226/linux` `y900-loom10-20261224-universal`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-universal)：
 
@@ -678,21 +693,21 @@ zramctl/free/内存压力服务、dmesg，把结果回报；失败按 2.10 回�
 3. **GPT 版本不能混用**。2.0.15.026 的 `gpt_main4` 和 2.5.10.076 的 GUID/条目不同；用本机 EDL 备份恢复。UBL 的 `B_GPT_main4.bin` 会临时删 `vbmeta_b`/`pvmfw_b`，解锁后必须写回原厂 GPT 与原始 `boot_a/boot_b`。
 4. **解锁不可逆**。没有公开回锁路径；写回原厂分区只恢复 Android 系统，不恢复数据，也不会把 `unlocked` 变回 `no`。
 5. **AVB 元数据只是保留**。`make-bootimg.sh` 取原厂 `boot_b` 的 `original.avb` 附在 96 MiB 镜像尾部，unlocked/orange 下接受；不是厂商签名。
-6. **userdata 按本机 GPT 写入**。32 GiB ext4 写到自己 GPT 解析出的 `userdata` 起点后，首启动态查找 `PARTNAME=userdata`，核对 `LABEL=arch` 与 `/etc/y900-arch-root` 的 `board=lenovo-tb522fu` / `root=arch` 两行，再 `resize2fs` 扩满；12+256 与 16+512 的起点/大小可能不同，不能照抄 16+512 的 LBA/441GiB。
+6. **userdata 按本机 GPT 写入**。32 GiB ext4 写到自己 GPT 解析出的 `userdata` 起点后，首启动态查找 `PARTNAME=userdata`，核对 `LABEL=arch` 与 `/etc/y900-arch-root` 的 `board=lenovo-tb522fu` / `root=arch` 两行，再 `resize2fs` 扩满；8+128 / 12+256 / 16+512 的起点/大小可能不同，不能照抄 16+512 的 LBA/441GiB。
 7. **首启口令是临时的**。镜像 root 口令 `arch`，登录后立刻 `passwd`；只在串口/控制台可见。
-8. **initramfs 与内核版本必须配对**。官方 Release 使用 `portable` root-id：不再绑定某台机器的 `userdata` 起点/大小/PARTUUID，但仍校验 `PARTNAME=userdata`、ext4 标签 `arch`、`/etc/y900-arch-root` 标记与文件系统健康，因此 12+256 与 16+512 都能直接用同一个 portable `boot_b` 首启/更新。维护者若需要严格绑定某台 rootfs，可用 `Y900_ROOT_ID_FILE`/workflow `root_id` 并设 `Y900_PORTABLE_ROOT_ID=0` 构建（见 BUILD.md）；`check-root` 检查失败会停在维护 shell。
+8. **initramfs 与内核版本必须配对**。官方 Release 使用 `portable` root-id：不再绑定某台机器的 `userdata` 起点/大小/PARTUUID，但仍校验 `PARTNAME=userdata`、ext4 标签 `arch`、`/etc/y900-arch-root` 标记与文件系统健康，因此 8+128、12+256 与 16+512 都能直接用同一个 portable `boot_b` 首启/更新。维护者若需要严格绑定某台 rootfs，可用 `Y900_ROOT_ID_FILE`/workflow `root_id` 并设 `Y900_PORTABLE_ROOT_ID=0` 构建（见 BUILD.md）；`check-root` 检查失败会停在维护 shell。
 9. **每次内核更新必须重建/安装 NPU、IRIS、Gaze、AON 模块与 bundle**；vermagic/DT/固件校验不过 NPU 不激活、IRIS 失效或相机模块加载失败。不要把全部模块塞进 initramfs：只提前内建 SMMU 依赖的 `gpucc_sm8750`，其余由 systemd/udev 加载。
 10. **面板保电是 s2idle 的前提**。`panel-novatek-nt36536` 的 `keep_panel_on=1` 持久模块不能丢；`flash/arch/overlay/etc/modprobe.d/tb522fu-panel-retained.conf` 会写入 `options panel_novatek_nt36536 keep_panel_on=1`，换面板模块后也要保留该参数；撤回或换面板模块后，真实挂起会黑屏/掉 PPS。不要在用户会话活跃时热卸显示链或音频模块。
 11. **Wi-Fi / 蓝牙固件路径**。`y900/loom10` 的 ath12k `peach hw2.0` entry 用 `.dir = "PEACH/hw2.0"` 且 `.board_api1_only = true`，固件放 `ath12k/PEACH/hw2.0/`（不是 `WCN7850/hw2.0` 或 `WCN7861/hw2.0`）：`amss.bin`、`m3.bin`、`aux_ucode.bin`、`tmel.bin`、`regdb.bin`、`qdss_trace_config.bin`（由 `qdss_trace_config_v2.cfg` 改名）和 `board.bin`。驱动只读 `board.bin`；dmesg 报错里出现的 `board-2.bin` 只是 `core.c` 的报错字符串，不用找。`board.bin` 是 `bdwlan.elf` 的 `.data` LOAD 段（文件偏移 0x400，长度 0x1e2d0 = 123600 B），不是 ELF 本身，也不是 `bdwlan.bin`；`make-firmware-overlay.sh` 会自动抽出。蓝牙 `btqca`/`hci_qca` 会给 DTS 的 `firmware-name` 加 `qca/` 前缀，所以需要 `qca/brhbtfw20.tlv`、`qca/lenovo/tb522fu/brhbtnv20.bin`、`qca/brhperifw20.tlv`、`qca/brhperinv20.bin`、`qca/tmel_peach_20.elf`；原厂地址写 `/etc/modprobe.d/90-tb522fu-bluetooth.conf`（0600）可让 `hci_qca` 单次 setup；DMS 启动前 `~/.local/libexec/y900-wait-bluez` 等待 org.bluez（最多 30 s）。
 12. **DroidLoom 渲染后端**。不要设置 `debug.renderengine.backend=skiavkthreaded`；在 Turnip 上会导致 `GaneshVkRenderEngine` 析构崩溃、framework 反复重启。保持默认 SkiaGL。
-13. **DroidLoom 内存/进程策略（12+256 注意）**。`droidloomd.service` 不设 `MemoryMax/MemoryHigh`；宿主压力用 `droidloom-memory-pressure.service` 调 `am kill-all`；脚本阈值按 `MemTotal` 自动缩放（16GB 参考值约 1536/1024/512MB，12GB 相应降低），也可用 `DROIDLOOM_MP_*` 覆盖；THP 由 `tb522fu-thp-madvise.service` 持久设为 `madvise`。ZRAM 与 `vm.min_free_kbytes` 由 `y900-zram-setup` 按内存计算，不再固定 4G/64MB。
+13. **DroidLoom 内存/进程策略（8+128/12+256 等注意）**。`droidloomd.service` 不设 `MemoryMax/MemoryHigh`；宿主压力用 `droidloom-memory-pressure.service` 调 `am kill-all`；脚本阈值按 `MemTotal` 自动缩放（16GB 参考值约 1536/1024/512MB，12GB 相应降低），也可用 `DROIDLOOM_MP_*` 覆盖；THP 由 `tb522fu-thp-madvise.service` 持久设为 `madvise`。ZRAM 与 `vm.min_free_kbytes` 由 `y900-zram-setup` 按内存计算，不再固定 4G/64MB。
 14. **音频边界**。日用六路硬件上限 1023，monitor 超时/异常回 767 并 ramp；不要裸写 1023 或提高增益绕过 Awinic 监测。StockDAX 与 Studio2 只保留一个音频路由；切换前停流并备份 `~/.local/state/y900-stockdax/`。
 15. **配置模板占位符**。`configs/y900/` 中 `/home/USER`、蓝牙 MAC（`XX_XX_XX_XX_XX_XX`）必须替换；`dms/plugin_settings.json` 不含个人设备 ID/局域网主机；逐机 ICC/3D LUT/Gaze 包/原厂固件不公开分发。
 16. **AON 注视不息屏**。模块按需上电，daemon 仅在解锁+亮屏时打开 `/dev/tb522fu-aon-cam`；停止/锁屏/关屏会下电。`lenovo-extras-ctl attention status` 可查状态；后台模块常驻约 20 KB 但不持电。
 17. **SPlayer/WPS 等应用已知坑**。WPS 崩溃与 `lastSkin=2018white_dark`/`kconfigcenter` 缓存有关，清理 `~/.config/Kingsoft/Office.conf` 里的皮肤键及配置中心缓存（参考机备份 `~/.local/state/wps-fix-20261220/`）；SPlayer-Next 是 ARM64 包，首次启动依赖 Dux 重启后可见。
 18. **128G f2fs 方案不要用**。那是 f2fs-tools 的 WIP partial-shrink；本路径直接把整个 userdata 给 ext4。
 19. **私有材料不外传**。厂商固件、原厂 ACF/XML、UBL 第三方镜像、个人数据不进公开仓库；需要时从自己的设备或原厂全量包提取并核对 SHA-256。
-20. **SKU 排查（12+256 卡顿）**：先看 `free -h`、`zramctl`、`sysctl vm.min_free_kbytes vm.swappiness vm.page-cluster`、`systemctl status zram-swap.service droidloom-memory-pressure.service`、`df -hT /` 与 `/proc/pressure/memory`；确认已装自适应 zram/memory-pressure（2.8/2.10）、rootfs 已扩满、未使用 16+512 的固定阈值。
+20. **SKU 排查（8+128 / 12+256 卡顿）**：先看 `free -h`、`zramctl`、`sysctl vm.min_free_kbytes vm.swappiness vm.page-cluster`、`systemctl status zram-swap.service droidloom-memory-pressure.service`、`df -hT /` 与 `/proc/pressure/memory`；确认已装自适应 zram/memory-pressure（2.8/2.10）、rootfs 已扩满、未使用 16+512 的固定阈值。
 
 ## 5. 本机文件与这次推入 repo 的内容
 
@@ -718,7 +733,7 @@ zramctl/free/内存压力服务、dmesg，把结果回报；失败按 2.10 回�
 - 2026-12-18：子仓库上游 rebase、双架构 Actions 构建、release 发布；`[y900]` pacman 源与 AUR 配方；键盘 RGB、AW22127 灯环、手电筒、SD overlay、DroidLoom 回归与内存压力策略。
 - 2026-12-19～20：1023 音频上限、Awinic monitor 电池档修复、StockDAX landscape、全桌面 SDR 3D LUT、Gaze/双击唤醒/锁屏旋转、蓝牙/DMS 启动顺序、STAX 连接与 AutoEq、SPlayer-Next 与拼音排序、Dux 提交同步、WPS 修复、EAS 容量权重 + PPD。
 - 2026-12-21～22：CP293–301（GPUCC 提前、蓝牙单次初始化、DroidLoom 标题栏/HDR、UnifiedPush、s2idle 长稳、原厂 AON 注视不息屏与插件接入）；仓库整理为两条线、统一 `main`、脱敏配置模板 `configs/y900/`、root-id 可重建 initramfs。
-- 2026-12-23～24：相机合并与 release；ath12k WoWLAN/s2idle 修复；手写笔物理分辨率 + CPS8601/OCH1909 原生驱动/UPower；Release-first 板端自更新；移除 16+512 硬编码（portable root-id、动态 GPT/userdata、自适应 ZRAM/memory-pressure），支持 12+256。
+- 2026-12-23～24：相机合并与 release；ath12k WoWLAN/s2idle 修复；手写笔物理分辨率 + CPS8601/OCH1909 原生驱动/UPower；Release-first 板端自更新；移除 16+512 硬编码（portable root-id、动态 GPT/userdata、自适应 ZRAM/memory-pressure，覆盖 8+128/12+256/16+512 等 SKU），支持 12+256。
 
 原始实机记录（按 CP 编号的完整日志、启动 ID、功耗/音频/相机/电源证据）保存在作者本机：`/home/kidult226/Y900/private/build/tb522fu-loom7/CHECKPOINT.md`、`/home/kidult226/Y900/progress.md`、`/home/kidult226/Y900/硬件能力矩阵.md`。本仓库只保留结论、复现步骤和当前状态。
 

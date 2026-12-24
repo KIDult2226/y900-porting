@@ -13,6 +13,6 @@ release 为 KIDult2226/linux / y900-loom10-20261224-universal。
    /sys/class/power_supply/tb522fu_stylus 与 UPower、pen-charge-status、
    NVTCapacitivePen 分辨率(ABS_X/Y≈140, TILT=57)、三路 GPIO IRQ、
    zramctl/free/sysctl vm.min_free_kbytes/内存压力服务、systemctl --failed、dmesg；
-   12+256 机型特别核对自适应 ZRAM/内存阈值与 rootfs 已扩满。
+   8+128 / 12+256 / 16+512 等机型特别核对自适应 ZRAM/内存阈值与 rootfs 已扩满。
 3) 回报结果与异常；失败按 REPRODUCE 2.10 用备份 boot_b.old.img 回退，不要反复覆盖 boot_b。
 ```

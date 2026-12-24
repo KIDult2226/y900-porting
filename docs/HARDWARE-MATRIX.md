@@ -49,7 +49,7 @@
 | N4 | 蜂窝与物理 GNSS | 未见 | ➖ | — | 原厂未列，不等于 Android 虚拟 provider 能定位。 | 网络定位见 DL6。 | R/factory-gap-audit/inventory.tsv |
 | N5 | 指纹 | 未见 | ➖ | — | 未见匹配的 DT、HAL、init。 | 不用通用固件名推断。 | R/factory-gap-audit/inventory.tsv |
 | S1 | microSD 自动挂载、用户读写 | 在机 | ✅ | — | exFAT，前台用户 UID/GID 1001 可读写；中文路径写入、同步、读回和删除有记录。 | 补物理热插与长写时单列，不对 UFS 做卡测试。 | R/loom7/sd/ |
-| S2 | UFS 根卷及普通启动 | 在机 | ✅ | — | 根卷为 userdata ext4（动态 PARTNAME=userdata 发现），556fd978 普通启动离线检查和错误计数均 0；portable release 不再写死 sda16/起点/大小，12+256/16+512 通用。 | 不按其它发行版分区示例切槽或重建；异常断电后先查一致性。 | CP75 |
+| S2 | UFS 根卷及普通启动 | 在机 | ✅ | — | 根卷为 userdata ext4（动态 PARTNAME=userdata 发现），556fd978 普通启动离线检查和错误计数均 0；portable release 不再写死 sda16/起点/大小，8+128/12+256/16+512 通用。 | 不按其它发行版分区示例切槽或重建；异常断电后先查一致性。 | CP75 |
 | S3 | USB 外设模式与调试 | 在机 | ✅ | — | UDC configured、high-speed，ACM 传输有回执。 | 改 Type-C 前保留独立回程。 | E/usb-display/runtime77.log |
 | S4 | USB Host/OTG | 在机 | 🟡 | P1 | CP317 USB2 OTG 候选枚举 Hub/PD/1TB USB 存储;/CP322 修复 USB3 冷启动竞态后冷启即枚举 VIA USB3 Hub 5000M 与 JMicron 5000M;物理拔出/热插回退与 USB HID 长稳仍待补。 | 补热插/拔出/键鼠与 HIDRAW 回归;保留 Type-C 调试回程。 | CP317/CP322 |
 | S5 | USB-C DP 外屏 | 在机 | 🟡 | P1 | CP317/CP322 在参考机 `#61/#84` 内核(含 `a65e30568` DP altmode + `ab2f65cc0` USB3/DP)上报 DP-1 4K60 与内置 DSI 120Hz 同亮,正常回退;公开 `y900/loom10` 当前 `d41ea3501` 含该提交,热插/长稳/多屏边界按矩阵继续复验。 | 补外屏热插/冷插、HDR/音频、回退与长稳测试。 | CP317/CP322 |

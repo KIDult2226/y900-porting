@@ -31,7 +31,7 @@
   `/sys/module/tb522fu_pen_charger/parameters/`，不依赖 Python 守护进程。
 - `usr/local/libexec/y900-zram-setup`、`etc/systemd/system/zram-swap.service`、
   `etc/sysctl.d/90-y900-zram.conf`：ZRAM 大小与 `vm.min_free_kbytes` 按 `MemTotal` 自适应
-  （12+256 与 16+512 通用；旧固定 4G/64MB 配置不再使用）；DroidLoom memory-pressure 阈值同样按 RAM 缩放。
+  （8+128、12+256 与 16+512 通用；旧固定 4G/64MB 配置不再使用）；DroidLoom memory-pressure 阈值同样按 RAM 缩放。
 - 安装 `y900-porting-services` 1.0.0-5（或 Release userspace tar）会同时提供 `y900-zram-setup`。
 - 安装 `y900-porting-services` 1.0.0-5 时会删除旧的
   `/etc/udev/hwdb.d/61-y900-nvt-pen.hwdb` 并刷新 `systemd-hwdb`(handwriting 分辨率

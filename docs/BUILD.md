@@ -8,10 +8,10 @@
 （2026-12-24 head `e2539e91c`，含相机、ath12k WoWLAN/resume、原生手写笔/CPS8601 与 SKU 通用 rootfs 检查）；`y900/build-kernel.sh` 是维护者一键构建入口。**普通用户/板端更新不需要本文件，直接按 [REPRODUCE.md](REPRODUCE.md) 2.10 拉 release**；当前 fork 仓库的 GitHub Actions 被禁用，维护者在本机/ARM64 构建后上传 release：
 
 ```bash
-# 本机完整构建（默认 portable root-id，12+256/16+512 与任意 rootfs 通用，推荐发布用）
+# 本机完整构建（默认 portable root-id，8+128/12+256/16+512 与任意 rootfs 通用，推荐发布用）
 cd ~/Y900/private/work/consolidate/linux-loom10-update
 OUT=/tmp/y900-kernel-release-$(date +%Y%m%d) bash y900/build-kernel.sh
-# 可选严格绑定某台 rootfs（需先用 flash/arch/make-root-id.sh 计算；12+256 用自己的 PARTUUID/rootfs）
+# 可选严格绑定某台 rootfs（需先用 flash/arch/make-root-id.sh 计算；8+128/12+256 用自己的 PARTUUID/rootfs）
 Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id \
   OUT=/tmp/y900-kernel-release-$(date +%Y%m%d) bash y900/build-kernel.sh
 # 若以后 GitHub Actions 恢复，可 workflow_dispatch 输入 root_id=<64位hex> 或留空 portable
@@ -43,7 +43,7 @@ Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id \
 - 文件系统健康（离线 e2fsck/debugfs 检查）；
 - 若 `/etc/y900-root-id` 不是 `portable`，再校验 `sha256(PARTUUID ext4-UUID)`。
 
-**发布用默认 portable**：一个 `Image`/`boot_b` 通用 12+256 与 16+512 及任意自建 rootfs，不再要求为新机器重编译内核。只有需要防止挂错卷的严格部署才用：
+**发布用默认 portable**：一个 `Image`/`boot_b` 通用 8+128、12+256 与 16+512 及任意自建 rootfs，不再要求为新机器重编译内核。只有需要防止挂错卷的严格部署才用：
 
 ```bash
 # 在主机上用自己的 rootfs 镜像 + userdata PARTUUID 计算
@@ -51,7 +51,7 @@ Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id \
 Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kernel.sh
 ```
 
-板端可从 `/sys/class/block/<userdata>/uevent` 读取 `PARTUUID`；**12+256 与 16+512 的分区起点/大小可能不同**，安装/写入必须用 `flash/arch/gpt-part-info.py` 解析本机 GPT（见 REPRODUCE 2.1/2.6）。参考机旧的 `arch-kit-20261224` boot_b 是严格参考 rootfs 版本，仅作历史/回退。
+板端可从 `/sys/class/block/<userdata>/uevent` 读取 `PARTUUID`；**8+128、12+256 与 16+512 的分区起点/大小可能不同**，安装/写入必须用 `flash/arch/gpt-part-info.py` 解析本机 GPT（见 REPRODUCE 2.1/2.6）。参考机旧的 `arch-kit-20261224` boot_b 是严格参考 rootfs 版本，仅作历史/回退。
 
 ## 2. 板端安装、更新与回退（只给维护者核对，用户看 REPRODUCE）
 
