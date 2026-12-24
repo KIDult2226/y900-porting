@@ -51,9 +51,9 @@ gh release view "$TAG" -R KIDult2226/desktop-env-forks --json assets \
 
 截至 2026-12-24 的观察（只作判断依据，不是永久保证）：
 
-- 最新 `desktop-2026.12.23.1` **只有 aarch64** 的 7 个桌面包 + `SHA256SUMS` + `stack.json` + `y900.db`，**没有 x86_64 包**。
-- `desktop-2026.12.19.3`（及之前的若干版本）同时发布 **x86_64 与 aarch64 各 7 个包**、`SHA256SUMS`、`stack.json`（以及 `y900.db`）；但它们是较早的 pin，不要混进最新 release 的包。
-- 其它仓库并非都双架构：例如 `KIDult2226/mark-shot` 的 `dux-v0.2.9-3` 有 `x86_64` 与 `aarch64` 两个 tarball；`PiliPlus` 当前 release 只有 arm64；`mpv-dux-y900`、插件仓库的 release 往往只有 aarch64。**逐个 release 看资产，按 `uname -m` 选。**
+- 2026-12-24 更新后，最新 `desktop-2026.12.23.1` 同时发布 **aarch64 与 x86_64 各 7 个桌面包**、`SHA256SUMS`、`stack.json` 和 `y900.db`。
+- `desktop-2026.12.19.3` 等旧版本也各有双架构包，但 pin 较旧；不要跨 release 混装包。
+- `PiliPlus` 最新 release `v2.2.1+5705-arm64` 现已同时包含 `amd64`（AppImage/deb/rpm/tar.gz）与 `arm64`（deb/tar.gz）资产；tag 仍保留历史 `-arm64` 后缀。`mark-shot` 的 `dux-v0.2.9-3` 有双架构 tarball；`mpv-dux-y900` 等其它仓库可能只有 aarch64，仍须逐个 release 看资产，按 `uname -m` 选。
 
 若最新 tag 没有你的架构：
 
@@ -82,7 +82,7 @@ sudo pacman -U "$DIR"/*-"$ARCH".pkg.tar.zst
 
 - `pacman -U` 可能替换现有 `niri`、`dux-shell`/`dms-shell`、`dux-files` 等包；先读事务列表，遇到移除系统关键包/冲突时停下。**不要加 `--overwrite` 或 `--nodeps`**。
 - 依赖从系统配置的 Arch 仓库安装（Qt 6、Wayland、Fcitx5、`fcitx5` 组件等）；离线机器先按 `packages/*/deps` 与 PKGBUILD 的依赖备齐。
-- 不要混装 `desktop-2026.12.23.1` 的 aarch64 包和旧 release 的 x86_64 包。不要在非 Y900 上配置 `[y900-local]`。`y900.db` 是参考机 aarch64 仓库索引，不是通用 x86_64 仓库。
+- 不要混装不同 release 或不同架构的包；同一 release 内 `aarch64`/`x86_64` 各 7 包已齐。不要在非 Y900 上配置 `[y900-local]`。`y900.db` 是参考机 aarch64 仓库索引，不是通用 x86_64 仓库。
 - 安装完成后从**普通桌面用户**启动 `niri-session`（或显示管理器里的 niri 会话），不要让 root 启动用户态桌面；Dux 服务按发行版/包的 systemd user unit 启动。
 
 ## 3. 从源码构建（所有架构；非 Arch 必须走这里）

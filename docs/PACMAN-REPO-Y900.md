@@ -75,7 +75,7 @@ pacman -Qu
 
 ## 桌面栈 `[y900]` 发布（`desktop-env-forks`）
 
-`stacks/desktop.json` 是 pin 源（当前 `main` `ef154cd0`，发布分支 `release/tablet-ux-20261223` `bc91c94`（release 仍 pin Dux `433abc6a`））。`build-all.yml` 为手动 `workflow_dispatch`，接受 `stack`/`arch`/`project`/`release_tag`；传非空 `release_tag` 时在 Actions 内 `repo-add` 生成 `y900.db` 并上传 GitHub Release（包、`stack.json`、`SHA256SUMS`、`y900.db`）。`publish-pacman-repo.yml` 可为已有 release 重建 `y900.db`。
+`stacks/desktop.json` 是 pin 源（当前 `main` `1adc18e`，发布分支 `release/tablet-ux-20261223` `d55d957`（release 仍 pin Dux `433abc6a`））。`build-all.yml` 为手动 `workflow_dispatch`，接受 `stack`/`arch`/`project`/`release_tag`；传非空 `release_tag` 时在 Actions 内 `repo-add` 生成 `y900.db` 并上传 GitHub Release（包、`stack.json`、`SHA256SUMS`、`y900.db`）。`publish-pacman-repo.yml` 可为已有 release 重建 `y900.db`。
 
 板端 `[y900]` 通过 `releases/latest/download` 直接消费最新 release；板端当前可见 `niri-dux-touch 26.04.r3181.g04c58655`、`dux-shell-touch 2.2.0.r6395.g433abc6a`、`dux-plugin-virtualkeyboard y900.20261218.r9.ge09d36d3` 等。更新 pin 后需要维护者手动 dispatch/本地构建并上传 release，不因普通 push 触发公开 fork CI。
 

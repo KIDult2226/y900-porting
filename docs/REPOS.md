@@ -3,7 +3,7 @@
 账号：[`KIDult2226`](https://github.com/KIDult2226)  
 规则：每个子仓库 README 顶部列出 **通用（Universal）** 与 **Y900 / 8E（SM8750）专用** 修改；
 所有集成分支统一为 **`main`**（linux 例外：`y900/loom10`），旧实验分支只作历史保留。
-当前基线（2026-12-24）：桌面栈以 `desktop-env-forks/stacks/desktop.json`（`main` `ef154cd0`，发布分支 `release/tablet-ux-20261223` `bc91c94`（release 仍 pin Dux `433abc6a`））为准；各仓库本地 head 与打包映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。相机内核分支 OV13B10/GT9772B/SC820ACS 已由相机 session 合并到公开 `linux/y900/loom10` head `5d909632b` 并推送；`dux-camera`/`braun` 应用侧继续按 `[y900-local]` 分发。
+当前基线（2026-12-24）：桌面栈以 `desktop-env-forks/stacks/desktop.json`（`main` `1adc18e`，发布分支 `release/tablet-ux-20261223` `d55d957`（release 仍 pin Dux `433abc6a`））为准；各仓库本地 head 与打包映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。相机内核分支 OV13B10/GT9772B/SC820ACS 已由相机 session 合并到公开 `linux/y900/loom10` head `5d909632b` 并推送；`dux-camera`/`braun` 应用侧继续按 `[y900-local]` 分发。
 
 ## 线 A · Y900 专用仓库
 
@@ -14,7 +14,7 @@
 | [droidloom](https://github.com/KIDult2226/droidloom) | fork `denialwm/droidloom` | `main` (`c7e183f`) | 通用：hwrng、返回键/标题栏 hit-box、触摸路由、10-bit 格式；Y900 专用：tablet 身份/400 dpi/Activity Embedding、平行视界（Settings/微信）、QQ/微信平板登录、Monet bridge/timer 15s、idle-stop、route/tun、PSI memory-pressure、THP madvise、wrapper 校验；运行时配套在 `contrib/y900/` |
 | [y900-porting](https://github.com/KIDult2226/y900-porting) | 自建 hub | `main` (本仓库) | 文档、硬件矩阵、配置模板 `configs/y900/`、`flash/arch/` 刷机套件、`audio/loom10-stock/` StockDAX 用户态源码、[新落地打包标准](PACKAGING-STANDARD.md) |
 | `y900-local-pkgs`（私有） | 自建本地打包/更新仓库 | `main` | `inventory.json`、本地 PKGBUILD/补丁、Y900 自托管 ARM64 runner 构建、`[y900-local]` 发布；所有 Y900 新应用落地的唯一来源 |
-| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | `main` (`ef154cd0`) + `release/tablet-ux-20261223` (`bc91c94`) | 桌面栈 manifest、PKGBUILD、双架构构建 workflow、AUR 配方、`[y900]` pacman 源；`stacks/desktop.json` 同时服务两条线；`build-all.yml` 手动发布 release |
+| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | `main` (`1adc18e`) + `release/tablet-ux-20261223` (`d55d957`) | 桌面栈 manifest、PKGBUILD、双架构构建 workflow、AUR 配方、`[y900]` pacman 源；`stacks/desktop.json` 同时服务两条线；`build-all.yml` 手动发布 release |
 
 ## 线 B · Universal 通用仓库
 
@@ -33,7 +33,7 @@
 | [Network-Indicator](https://github.com/KIDult2226/Network-Indicator) | fork `gemb0-0/Network-Indicator` | `main` | 网速卡片、排序按钮、轮询、汉化、宽度模式 |
 | [quickshell](https://github.com/KIDult2226/quickshell) | fork `StatIndet/quickshell` | `main` (`0e8b6515`) | 旧 ClavisShell 1.x DMS 预览异步缩放/纹理缓存（已合并 `dms-preview-local`；Dux 2.x 用上游 quickshell `9b0f339b`） |
 | [mark-shot](https://github.com/KIDult2226/mark-shot) | fork `jswysnemc/mark-shot` | `main` (`3c553356`) | Wayland 全触摸截图/钉图/OCR、快速拖拽、matugen/自定义主题 |
-| [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | `main` (`71bf9cbf`) | Linux ARM64 构建、纯 Wayland 默认、硬解、触摸手势、UI/CSD 修复（已合并 `linux-arm64`） |
+| [PiliPlus](https://github.com/KIDult2226/PiliPlus) | fork `bggRGjQaUbCoE/PiliPlus` | `main` (`71bf9cbf`) | Linux x86_64/ARM64 构建、纯 Wayland 默认、硬解、触摸手势、UI/CSD 修复（已合并 `linux-arm64`） |
 | [media-kit](https://github.com/KIDult2226/media-kit) | fork `media-kit/media-kit` | `main` (`9703a21`) + `linux-egl-fix` (`ef118a1`) | `main` 跟踪上游并放 Y900 文档；`linux-egl-fix` 基于 PiliPlus `native`（`85f0a69`，保留 media_kit_video 1.2.5 Dart API）+ 隔离 EGL direct-context 渲染，已合入/对齐上游 main Linux 修复（#1275/#1288/#1290/#1292、`efd7256`），作 PiliPlus ARM64 构建 pin |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900) | 自建 | `main` (`893aa56e`) | Dux/Material 3 OSD、触控手势、歌词/音轨/字幕菜单（面板 LUT 为 Y900 可选） |
 | [kitty](https://github.com/KIDult2226/kitty) | fork `kovidgoyal/kitty` | `y900/titlebar-tabs` (`4a8e41f`) + release `y900-20261223` | Y900 Wayland CSD 标题栏触控标签页；`[y900-local]` 包 `kitty`，GitHub release 自动更新 |

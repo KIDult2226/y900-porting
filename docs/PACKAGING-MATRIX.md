@@ -14,7 +14,7 @@
 
 ## 1. 桌面栈（`[y900]`，`desktop-env-forks`）
 
-`desktop-env-forks/stacks/desktop.json` 是 pin 源；当前 `main` `ef154cd0`，发布分支 `release/tablet-ux-20261223` `bc91c94`（release 仍 pin Dux `433abc6a`），release 资产带 `y900.db`。
+`desktop-env-forks/stacks/desktop.json` 是 pin 源；当前 `main` `1adc18e`，发布分支 `release/tablet-ux-20261223` `d55d957`（release 仍 pin Dux `433abc6a`），最新 release 资产含 aarch64 7 个 + x86_64 7 个包与 `y900.db`。
 
 | 组件 | 源仓库 | 栈 pin（`stacks/desktop.json`） | 包名 | 更新方式 |
 |---|---|---|---|---|

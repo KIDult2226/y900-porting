@@ -28,11 +28,11 @@ Wayland 机器都可以从 release 装包或从源码编译，不需要 Y900 的
 | [Network-Indicator](https://github.com/KIDult2226/Network-Indicator) | `main` | 进程网速卡片、排序按钮、1.2s 轮询、汉化、宽度模式 | 复制到 DMS plugins 或装对应插件包 |
 | [quickshell](https://github.com/KIDult2226/quickshell) | `main` `0e8b6515` | 旧 ClavisShell 1.x 的 DMS 窗口预览异步缩放/纹理缓存（已合并 `dms-preview-local`） | 当前 Dux 2.x 栈使用上游 `quickshell-mirror/quickshell` `9b0f339b`，**不要**用本旧 fork 构建 |
 | [mark-shot](https://github.com/KIDult2226/mark-shot) | `main` `3c553356` | Wayland 全触摸截图/钉图/OCR、快速拖拽、原生窗口/钉图、matugen/自定义主题；NPU OCR 分支为 Y900 可选 | release `dux-v0.2.9-3`（aarch64/x86_64）或源码构建 |
-| [PiliPlus](https://github.com/KIDult2226/PiliPlus) | `main` `71bf9cbf` | Linux ARM64 构建、纯 Wayland 默认、媒体硬解、触摸亮度/音量、UI/CSD 修复（已合并 `linux-arm64`） | release `v2.2.1+5705-arm64`；x86_64 用上游 |
+| [PiliPlus](https://github.com/KIDult2226/PiliPlus) | `main` `71bf9cbf` | Linux x86_64/ARM64 构建、纯 Wayland 默认、媒体硬解、触摸亮度/音量、UI/CSD 修复（已合并 `linux-arm64`） | release `v2.2.1+5705-arm64`（历史 tag；含 amd64 AppImage/deb/rpm/tar.gz + arm64 deb/tar.gz） |
 | [media-kit](https://github.com/KIDult2226/media-kit) | `main` `9703a21`（上游 + 文档）· `linux-egl-fix` `ef118a1` | 上游 main Linux 修复（#1275/#1288/#1290/#1292、`efd7256`）已合入/对齐到 PiliPlus `native` 基线的隔离 EGL direct-context 渲染分支 | 库补丁；PiliPlus ARM64 构建 pin `linux-egl-fix` |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900) | `main` `893aa56e` | Dux/Material 3 风格 OSD、触屏手势、歌词/音轨/字幕菜单；面板 LUT 为 Y900 可选 | release `y900-20261218` |
 | [DroidLoom](https://github.com/KIDult2226/droidloom) | `main` `c7e183f` | 通用部分：cell `/dev/hw_random`、CSD 返回键/标题栏 hit-box、触摸路由隔离、10-bit 窗口格式、colour dataspace 测试、host HDR/color capability 上报 | 按上游 `denialwm/droidloom` 安装；Y900 product/identity 在 `contrib/y900` 与 supervisor 的条件分支 |
-| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | `main` `ef154cd0` | 桌面栈 manifest、双架构 PKGBUILD 模板、GitHub Actions 构建、`y900.db` pacman 源、AUR 配方 | `aur/*` 配方或直接取 release 包；`stacks/desktop.json` 为 pin 源 |
+| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | `main` `1adc18e` | 桌面栈 manifest、双架构 PKGBUILD 模板、GitHub Actions 构建、`y900.db` pacman 源、AUR 配方 | `aur/*` 配方或直接取 release 包；`stacks/desktop.json` 为 pin 源 |
 | [linux](https://github.com/KIDult2226/linux) | `y900/loom10` `e2539e91c` | 可 cherry-pick 的通用修复：Linux 7.4、Rust binder PID-ns freezer、ZRAM/UCLAMP/MGLRU/PROC_CHILDREN、EAS 容量权重思路；Y900 侧含相机、ath12k WoWLAN/s2idle 修复、手写笔与 SKU 通用 rootfs 检查 | 从对应 commit 取补丁；Y900 DT/驱动在 `y900/` 与 TB522FU commit（相机分支已合并） |
 
 完整改动摘要与历史分支见 [REPOS.md](REPOS.md)；每个仓库 README 顶部也分列
@@ -54,7 +54,7 @@ sudo pacman -U niri-dux-touch-*.pkg.tar.zst dux-shell-touch-*.pkg.tar.zst \
   dux-plugin-zones-*.pkg.tar.zst dux-plugin-virtualkeyboard-*.pkg.tar.zst
 ```
 
-`[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.23.1`（niri `04c58655`、Dux `433abc6a`、虚拟键盘 `e09d36d3` 等，带 `y900.db`）；旧 `desktop-2026.12.19.3` 只作留档。**架构注意**：查询 release assets 后再选包；截至 2026-12-24，最新 `desktop-2026.12.23.1` 只有 aarch64；`desktop-2026.12.19.3` 等早期 tag 同时带 x86_64/aarch64 两套包。若需要当前 pin 的 x86_64 包，按通用 skill 的源码/PKGBUILD 路线构建，或由维护者明确授权后手动 `build-all.yml` 构建双架构，不要混装不同 tag/架构。需要改 pin 时用 `desktop-env-forks` 的手动 `workflow_dispatch`（`build-all.yml`，需自己 fork/有权限）或本地按 `packages/*/PKGBUILD.in` 构建；AUR-style 配方在 `aur/`。
+`[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.23.1`（niri `04c58655`、Dux `433abc6a`、虚拟键盘 `e09d36d3` 等，带 `y900.db`）；旧 `desktop-2026.12.19.3` 只作留档。**架构注意**：查询各 release assets 后再选包；2026-12-24 更新后的最新 `desktop-2026.12.23.1` 已同时包含 aarch64 与 x86_64 各 7 个桌面包（旧 `desktop-2026.12.19.3` 等也保留双架构但 pin 较旧）。不要混装不同 tag 或不同架构的包；后续若某 release 缺当前架构，再按通用 skill 的源码/PKGBUILD 路线构建。需要改 pin 时用 `desktop-env-forks` 的手动 `workflow_dispatch`（`build-all.yml`，需自己 fork/有权限）或本地按 `packages/*/PKGBUILD.in` 构建；AUR-style 配方在 `aur/`。
 
 ### 2. 其它发行版 / 从源码
 
