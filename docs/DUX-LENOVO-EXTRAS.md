@@ -7,6 +7,7 @@
 - `lenovo-extras-ctl` (root helper, `/usr/local/bin`):封装 sysfs/systemd,输出 JSON status;支持键盘彩灯、AW22127 灯环、PM8550 手电筒、原厂 AON 注视不息屏服务(开关、释放延迟、实时状态)。
 - `70-lenovo-extras.rules`:给 `wheel` 组开放 `lenovo:*` LED/serdev 属性(含 `rgb`/`mode`/`speed`)、`aw22127*` 多色 LED 属性和 `*flash*` torch 属性。
 - `70-tb522fu-aon-cam.rules`:把按需上电设备 `/dev/tb522fu-aon-cam` 设为 `root:video 0660`;由内核 `tb522fu_aon_cam` 模块提供,AON 相机仅在 daemon 打开设备时上电。
+- 快速设置(Dux 亮度详情)也提供同一组注视不息屏开关/释放延迟/实时状态(`AttentionKeepAwake.qml`),与插件设置双向同步;自动亮度 `AmbientBrightness.qml` 也在同一面板(Dux `c9266aa4`,2026-12-24 恢复并合入;旧 release 包 `433abc6a` 尚无,需重建 Dux 包)。
 - `LenovoExtrasSettings.qml`:Dux Settings → Plugins → 联想附加功能;键盘颜色/3 种原厂灯效/速度、灯环颜色/效果/亮度与充电/通知自动化开关、手电筒 5 档亮度、原厂 AON 注视不息屏开关/释放延迟/实时状态。
 - `LenovoExtrasWidget.qml`:Control Center 手电筒瓦片 `plugin_lenovoExtras`(3×1,row5 col4);单点整块切换开关,长按/右键打开 5 档详情页。
 - `companions/lenovoKbdLight/`:Control Center 键盘彩灯瓦片 `plugin_lenovoKbdLight`(4×1,row6 col0);单点开关,长按选择常亮/彩色律动/白色呼吸。

@@ -3,7 +3,7 @@
 账号：[`KIDult2226`](https://github.com/KIDult2226)  
 规则：每个子仓库 README 顶部列出 **通用（Universal）** 与 **Y900 / 8E（SM8750）专用** 修改；
 所有集成分支统一为 **`main`**（linux 例外：`y900/loom10`），旧实验分支只作历史保留。
-当前基线（2026-12-24）：桌面栈以 `desktop-env-forks/stacks/desktop.json`（`main` `c03ab8e`，发布分支 `release/tablet-ux-20261223` `bc91c94`）为准；各仓库本地 head 与打包映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。相机内核分支 OV13B10/GT9772B/SC820ACS 已由相机 session 合并到公开 `linux/y900/loom10` head `5d909632b` 并推送；`dux-camera`/`braun` 应用侧继续按 `[y900-local]` 分发。
+当前基线（2026-12-24）：桌面栈以 `desktop-env-forks/stacks/desktop.json`（`main` `ef154cd0`，发布分支 `release/tablet-ux-20261223` `bc91c94`（release 仍 pin Dux `433abc6a`））为准；各仓库本地 head 与打包映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。相机内核分支 OV13B10/GT9772B/SC820ACS 已由相机 session 合并到公开 `linux/y900/loom10` head `5d909632b` 并推送；`dux-camera`/`braun` 应用侧继续按 `[y900-local]` 分发。
 
 ## 线 A · Y900 专用仓库
 
@@ -14,7 +14,7 @@
 | [droidloom](https://github.com/KIDult2226/droidloom) | fork `denialwm/droidloom` | `main` (`c7e183f`) | 通用：hwrng、返回键/标题栏 hit-box、触摸路由、10-bit 格式；Y900 专用：tablet 身份/400 dpi/Activity Embedding、平行视界（Settings/微信）、QQ/微信平板登录、Monet bridge/timer 15s、idle-stop、route/tun、PSI memory-pressure、THP madvise、wrapper 校验；运行时配套在 `contrib/y900/` |
 | [y900-porting](https://github.com/KIDult2226/y900-porting) | 自建 hub | `main` (本仓库) | 文档、硬件矩阵、配置模板 `configs/y900/`、`flash/arch/` 刷机套件、`audio/loom10-stock/` StockDAX 用户态源码、[新落地打包标准](PACKAGING-STANDARD.md) |
 | `y900-local-pkgs`（私有） | 自建本地打包/更新仓库 | `main` | `inventory.json`、本地 PKGBUILD/补丁、Y900 自托管 ARM64 runner 构建、`[y900-local]` 发布；所有 Y900 新应用落地的唯一来源 |
-| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | `main` (`c03ab8e`) + `release/tablet-ux-20261223` (`bc91c94`) | 桌面栈 manifest、PKGBUILD、双架构构建 workflow、AUR 配方、`[y900]` pacman 源；`stacks/desktop.json` 同时服务两条线；`build-all.yml` 手动发布 release |
+| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | `main` (`ef154cd0`) + `release/tablet-ux-20261223` (`bc91c94`) | 桌面栈 manifest、PKGBUILD、双架构构建 workflow、AUR 配方、`[y900]` pacman 源；`stacks/desktop.json` 同时服务两条线；`build-all.yml` 手动发布 release |
 
 ## 线 B · Universal 通用仓库
 
@@ -22,7 +22,7 @@
 |---|---|---|---|
 | [niri](https://github.com/KIDult2226/niri) | fork `niri-wm/niri` | `main` (`04c58655`) | 触控手势/取消/触控 DnD、OpenMorph/Genie、最小化、整屏/锁屏旋转、HDR/10-bit SDR、text-input-v3 重触、角抓柄、`scroll-column-*`；DSI handoff 仅在 `lenovo,y900` 生效 |
 | [smithay](https://github.com/KIDult2226/smithay) | fork `Smithay/smithay` | `main` (`9d669a11`) | 嵌套输出触控坐标、截图旧帧防护、HDR 状态、text-input 几何、libdisplay-info 0.4 |
-| [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) | fork `duxlabs-dev/dux-shell` | `main` (`433abc6a`) | Dux Shell 2.x：Dock/托盘触控、启动动画、手势、锁屏（Gaze 可选、竖屏时钟）、ICC/色温/3D LUT、网络弹层、Fcitx5 候选、拼音排序、Wi-Fi QR capability |
+| [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) | fork `duxlabs-dev/dux-shell` | `main` (`c9266aa4`；release 包仍 `433abc6a`) | Dux Shell 2.x：Dock/托盘触控、启动动画、手势、锁屏（Gaze 可选、竖屏时钟）、ICC/色温/3D LUT、网络弹层、Fcitx5 候选、拼音排序、Wi-Fi QR capability |
 | [dux-files](https://github.com/KIDult2226/dux-files) | fork `duxlabs-dev/dux-files` | `main` (`4fd25ca`) | 触摸/鼠标统一选择与滚动、双指菜单、触摸选择栏、中文、QML CI、拖拽/ghost/中转站 |
 | [dux-qml-common](https://github.com/KIDult2226/dux-qml-common) | fork `duxlabs-dev/dux-qml-common` | `main` (`bcbf973`) | 共享 QML 文件浏览器触摸/鼠标/键盘选择、StateLayer 拖拽、Flickable 接管、中文 |
 | [dux-qt-runtime](https://github.com/KIDult2226/dux-qt-runtime) | fork `duxlabs-dev/dux-qt-runtime` | `main` (`9de2683`) | Dux 应用内嵌 Quickshell 运行时、图标主题索引修复 |

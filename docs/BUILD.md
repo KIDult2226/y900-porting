@@ -85,9 +85,9 @@ Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kern
 ## 4. 桌面栈 ARM64 包（线 B 通用 + Y900 打包）
 
 - 栈清单/构建配方在 [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks)：
-  `stacks/desktop.json`（当前 `main` `c03ab8e`）、`packages/*/PKGBUILD.in`、
+  `stacks/desktop.json`（当前 `main` `ef154cd0`）、`packages/*/PKGBUILD.in`、
   `.github/workflows/build-all.yml`（仅手动触发）、`aur/*`。
-- 当前 pin：smithay `9d669a11`、niri `04c58655`、Dux Shell `433abc6a`、qml-common `bcbf973`、
+- 当前 pin：smithay `9d669a11`、niri `04c58655`、Dux Shell `c9266aa4`（main；release `desktop-2026.12.23.1` 仍为 `433abc6a`，待重建）、qml-common `bcbf973`、
   dux-files `4fd25ca`、dux-qt-runtime `9de2683`、upstream quickshell `9b0f339b`、
   dux-zones `8c16a42`、dux-virtualkeyboard `e09d36d`。
 - 目标包：`niri-dux-touch`、`dux-shell-touch`、`dux-files-touch`、`dux-plugin-zones`、
