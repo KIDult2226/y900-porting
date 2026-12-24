@@ -113,7 +113,7 @@ sudo dd if=/dev/disk/by-partlabel/boot_b bs=4M iflag=direct status=none | sha256
 sudo reboot
 ```
 
-需要恢复旧模块/DTB 时从 `$BK/modules-old.tar.gz`、`$BK/Image.old`、`$BK/sm8750-lenovo-y900-acm.dtb.old` 取回。
+需要恢复旧模块/DTB/userspace 时从 `$BK/modules-old.tar.gz`、`$BK/Image.old`、`$BK/sm8750-lenovo-y900-acm.dtb.old`、`$BK/userspace-old.tar.gz` 取回（userspace 可用 `sudo tar -xzf "$BK/userspace-old.tar.gz" -C /`）。
 
 ## 给板端会话的请求（可直接复制；也见 [BOARD-SELF-UPDATE-REQUEST.md](BOARD-SELF-UPDATE-REQUEST.md)）
 

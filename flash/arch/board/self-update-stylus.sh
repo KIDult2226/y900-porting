@@ -64,6 +64,9 @@ fi
 if [[ ! -f $BK/modules-old.tar.gz ]]; then
     tar -czf "$BK/modules-old.tar.gz" -C / "usr/lib/modules/$KREL" || true
 fi
+if [[ ! -f $BK/userspace-old.tar.gz ]]; then
+    tar -czf "$BK/userspace-old.tar.gz" -C /         etc/modprobe.d/90-y900-ath12k.conf         etc/udev/rules.d/90-tb522fu-stylus-notify.rules         etc/udev/hwdb.d/61-y900-nvt-pen.hwdb         usr/lib/systemd/system-sleep/00-y900-ath12k-wowlan-disable         usr/local/libexec/tb522fu-stylus-notify         usr/local/bin/pen-charge-status 2>/dev/null || true
+fi
 (cd "$BK" && sha256sum boot_b.old.img Image.old sm8750-lenovo-y900-acm.dtb.old modules-old.tar.gz 2>/dev/null >SHA256SUMS.backup || true)
 
 echo "installing modules and DTB"
