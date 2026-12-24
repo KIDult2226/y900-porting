@@ -403,7 +403,7 @@ install -Dm644 configs/y900/system/etc/systemd/user/tb522fu-keyboard-rescan.serv
 systemctl --user daemon-reload
 # 移植辅助服务包（SD 自动挂载、键盘灯、侧键、y900-sound、手写笔 UPower/udev 通知、
 # y900-charge 旁路控制器与 y900-bypass-bar 只读 socket 等；按需启用 units）
-# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-7; 含 ath12k WoWLAN 规避、
+# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-8; 含 ath12k WoWLAN 规避、
 # 手写笔通知/状态脚本、zram helper 与旁路供电后端)；全新公共机器跳过本段，按模板手动安装。
 if [ -d /srv/y900-local-repo ] && grep -q '^\[y900-local\]' /etc/pacman.conf; then
   sudo pacman -S --needed y900-porting-services

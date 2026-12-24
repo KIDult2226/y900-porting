@@ -62,7 +62,7 @@ pacman -Qu                    # 查看待更新
 
 ```bash
 gh workflow run build-local.yml -R KIDult2226/y900-local-pkgs \
-  -f package=kitty -f rebuild=true -f release_tag=y900-local-2026-12-25 -f changelog="- kitty 更新"
+  -f package=kitty -f rebuild=true -f release_tag=y900-local-<date> -f changelog="- kitty 更新"
 
 # 板端核查
 systemctl is-active y900-local-sync.path
