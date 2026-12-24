@@ -87,7 +87,7 @@ sudo bash flash/arch/board/self-update.sh --reboot
 
 脚本依次：下载全部 core+companion 资产并校验 `SHA256SUMS` → 备份当前 `boot_b.old.img`、`Image.old`、DTB、旧模块、userspace、companions 到 `/var/lib/tb522fu/self-update-<tag>/` → 从 `modules.tar.gz` 识别内核 release 并安装模块/DTB/Image → 安装 userspace 模板 → 生成并校验 `/var/lib/tb522fu/npu-<tag>/` 与 `activate.<tag>` → 安装 IRIS/相机/AON/PM3 helper、服务、udev 规则 → 写 `boot_b` 并回读 SHA-256 → 打印 `SELF-UPDATE STAGED AND VERIFIED`。
 
-**必须看到 `SELF-UPDATE STAGED AND VERIFIED` 才允许重启。** 如果脚本在写 `boot_b` 之前失败，不要手动重启，保留 `$BK` 和日志；如果读回不一致，脚本会尝试恢复 `boot_b.old.img`，不要反复覆盖 `boot_b`。
+**必须看到 `SELF-UPDATE STAGED AND VERIFIED` 才允许重启。** 如果脚本在写 `boot_b` 之前失败，不要手动重启，保留 `$BK` 和日志；如果读回不一致，脚本会尝试恢复 `boot_b.old.img`，不要反复覆盖 `boot_b`。脚本对 root 解包使用 `tar --no-same-owner --no-overwrite-dir -xzf ... -C /`；不得用裸 `tar -xzf ... -C /` 解包含目录条目或普通用户属主的归档，否则会覆盖 `/`、`/usr`、`/etc` 的属主/权限。发行 userspace tar 必须由 `flash/arch/board/make-userspace-release.sh` 生成（仅普通文件、0:0 属主、无目录条目）。
 
 ### 2.4 只补 companion（已有匹配内核）
 

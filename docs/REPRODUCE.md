@@ -624,7 +624,7 @@ sudo reboot
 
 **手动步骤（仅在无法运行脚本时参考；务必同时装 companion）：**
 
-> 手动路径至少先下载并校验全部 core+companion 资产；NPU/IRIS/AON 服务必须随内核更新。没有脚本的情况下，可在手动装完内核并重启进入新内核后运行 `sudo RELEASE_TAG="$TAG" bash flash/arch/board/self-update.sh --companions-only` 补齐 companion（不要在旧内核上强行安装新 release 的 NPU bundle）。下面的命令只覆盖内核/DTB/userspace/boot_b，不能单独作为完整更新。
+> 手动路径至少先下载并校验全部 core+companion 资产；NPU/IRIS/AON 服务必须随内核更新。**任何 root 解包都必须使用 `tar --no-same-owner --no-overwrite-dir -xzf ... -C /`**：归档中的 uid/gid 绝不能覆盖 `/`、`/usr`、`/etc` 等系统目录（历史上 userspace tar 曾由普通用户打包，直接 `tar -xzf -C /` 导致 `kidult226:kidult226` 覆盖系统目录使 DroidLoom 拒绝启动；现 Release tar 已重建为仅含文件、0:0 属主）。没有脚本的情况下，可在手动装完内核并重启进入新内核后运行 `sudo RELEASE_TAG="$TAG" bash flash/arch/board/self-update.sh --companions-only` 补齐 companion（不要在旧内核上强行安装新 release 的 NPU bundle）。下面的命令只覆盖内核/DTB/userspace/boot_b，不能单独作为完整更新。
 
 ```bash
 # 先从 `self-update.sh --plan` 输出或 Releases 页面填入实际值；资产名随 release 变化：
@@ -656,14 +656,15 @@ sudo cp -a /boot/Image "$BK/Image.old"
 sudo cp -a /boot/dtbs/qcom/sm8750-lenovo-y900-acm.dtb "$BK/dtb.old"
 sudo tar -czf "$BK/modules-old.tar.gz" -C / "usr/lib/modules/$(uname -r)" 2>/dev/null || true
 
-# 模块 tar 自带的目录名就是内核 release（不写死版本）
-KREL=$(tar -tzf modules.tar.gz | awk -F/ '{i=($1=="."?2:1)} $i=="usr" && $(i+1)=="lib" && $(i+2)=="modules" && $(i+3)!="" {print $(i+3); exit}')
+# 模块 tar 自带的目录名就是内核 release（不写死版本；读完整个流，避免 pipefail SIGPIPE）
+KREL=$(tar -tzf modules.tar.gz | awk -F/ '{i=($1=="."?2:1)} krel=="" && $i=="usr" && $(i+1)=="lib" && $(i+2)=="modules" && $(i+3)!="" {krel=$(i+3)} END{print krel}')
 [[ -n $KREL ]] || { echo 'cannot determine kernel release'; exit 1; }
-sudo tar -xzf modules.tar.gz -C /
+# 必须带 --no-same-owner --no-overwrite-dir：禁止 tar 用归档 uid/gid 覆盖 /、/usr、/etc
+sudo tar --no-same-owner --no-overwrite-dir -xzf modules.tar.gz -C /
 sudo depmod -a "$KREL"
 sudo install -Dm644 sm8750-lenovo-y900-acm.dtb /boot/dtbs/qcom/sm8750-lenovo-y900-acm.dtb
 sudo install -m644 Image /boot/Image
-sudo tar -xzf "$USERSPACE" -C /
+sudo tar --no-same-owner --no-overwrite-dir -xzf "$USERSPACE" -C /
 sudo rm -f /etc/udev/hwdb.d/61-y900-nvt-pen.hwdb
 sudo systemd-hwdb update
 sudo udevadm control --reload-rules

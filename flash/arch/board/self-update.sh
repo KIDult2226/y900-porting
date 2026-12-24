@@ -293,7 +293,9 @@ fi
 
 if [[ $COMPANIONS_ONLY != 1 ]]; then
     echo "installing modules (kernel release $KREL), DTB and Image"
-    tar -xzf modules.tar.gz -C /
+    # Never restore archive uid/gid (old assets may be owned by uid 1001), and
+    # never let directory entries overwrite /, /usr or /etc metadata.
+    tar --no-same-owner --no-overwrite-dir -xzf modules.tar.gz -C /
     depmod -a "$KREL"
     install -d -m 755 /boot/dtbs/qcom
     install -m 644 sm8750-lenovo-y900-acm.dtb /boot/dtbs/qcom/sm8750-lenovo-y900-acm.dtb
@@ -301,7 +303,9 @@ if [[ $COMPANIONS_ONLY != 1 ]]; then
 fi
 
 echo "installing userspace stylus/ath12k/memory templates"
-tar -xzf "$userspace_asset" -C /
+# Files must be root-owned; existing system directories keep their own
+# ownership/mode even when extracting on top of /.
+tar --no-same-owner --no-overwrite-dir -xzf "$userspace_asset" -C /
 for f in /etc/modprobe.d/90-y900-ath12k.conf \
     /etc/udev/rules.d/90-tb522fu-stylus-notify.rules \
     /etc/sysctl.d/90-y900-zram.conf /etc/systemd/system/zram-swap.service; do
