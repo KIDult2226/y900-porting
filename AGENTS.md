@@ -2,7 +2,8 @@
 
 For any Y900/TB522FU Linux install, update, verification or rollback task, read the harness playbook first:
 
-- **[.agents/skills/y900-porting/SKILL.md](.agents/skills/y900-porting/SKILL.md)** — host/board boundary, route A (existing Arch self-update) vs route B (from stock Android), release/asset verification, SKU invariants, safety gates, rollback and evidence format.
+- **[.agents/skills/y900-porting/SKILL.md](.agents/skills/y900-porting/SKILL.md)** — Y900/TB522FU 专用移植交接（主机/板端边界、路线 A/B、Y900 硬件/固件/内核、验收与回退）。
+- **[.agents/skills/universal-touch-desktop/SKILL.md](.agents/skills/universal-touch-desktop/SKILL.md)** — **非 Y900** 的任意 Linux 平板/触摸屏（aarch64/x86_64）：在其它设备复现 niri + Dux Shell/Files/插件/虚拟键盘/触控交互；含 release 架构核对、源码编译、验证与回退。
 - **[docs/REPRODUCE.md](docs/REPRODUCE.md)** — actionable commands (2.1–2.11); **[docs/BUILD.md](docs/BUILD.md)** — maintainer kernel/desktop release contract.
 - **[top-level README](./README.md)** — line A (Y900 hardware +专用软件) vs line B (Universal).
 

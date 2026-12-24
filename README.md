@@ -41,7 +41,7 @@
 - 要做什么/从零流程由其他 harness 接手的统一入口见 **[`.agents/skills/y900-porting/SKILL.md`](.agents/skills/y900-porting/SKILL.md)**（从当前主机开始，先判定升级还是全新安装，再按 gate 执行与验收）。
 - **已有 Arch 系统只想更新**：直接看 [docs/REPRODUCE.md 2.10](docs/REPRODUCE.md#210-板端自更新release-直装与回退) 与 [BOARD-SELF-UPDATE-REQUEST.md](docs/BOARD-SELF-UPDATE-REQUEST.md)，不需要看编译步骤。
 - **在 Y900 上从原厂开始**：先读 [docs/REPRODUCE.md](docs/REPRODUCE.md)（Release 优先的刷入/桌面实际命令），再读 [docs/Y900.md](docs/Y900.md)（硬件与专用软件）和 [configs/y900/README.md](configs/y900/README.md)（配置模板）；查边界用 [docs/HARDWARE-MATRIX.md](docs/HARDWARE-MATRIX.md)；从零/更新两路总入口见 [`.agents/skills/y900-porting/SKILL.md`](.agents/skills/y900-porting/SKILL.md)。
-- **只想在别的机器上装通用桌面包**：直接看 [docs/UNIVERSAL.md](docs/UNIVERSAL.md)；不要套用 Y900 的输出、键盘和电源配置。
+- **只想在别的机器上装通用桌面包**：直接看 [`.agents/skills/universal-touch-desktop/SKILL.md`](.agents/skills/universal-touch-desktop/SKILL.md) 与 [docs/UNIVERSAL.md](docs/UNIVERSAL.md)；不要套用 Y900 的输出、键盘和电源配置，也不要安装 Y900 内核/固件/本地包。
 - **找可下载产物**：看 [docs/RELEASES.md](docs/RELEASES.md)。
 
 实机：Lenovo Y900 13"（TB522FU / SM8750）· Arch Linux ARM64 · niri 26.04 + Dux Shell 2.2 · 3840×2560 @120Hz 3× HiDPI · `7.4.0-rc7-tb522fu-loom10` · Mesa 27.0.0 · Quickshell 0.3.2。
@@ -92,7 +92,8 @@
 
 ## 文档
 
-- [Harness 移植技能/接手说明](.agents/skills/y900-porting/SKILL.md)
+- [Harness 移植技能/接手说明（Y900 专用）](.agents/skills/y900-porting/SKILL.md)
+- [通用触摸屏桌面复现技能（非 Y900，arm64/x86_64）](.agents/skills/universal-touch-desktop/SKILL.md)
 - [Y900 线：硬件 + 专用软件](docs/Y900.md)
 - [Universal 线：通用软件](docs/UNIVERSAL.md)
 - [最短路径复现教程（含 2.10 板端自更新）](docs/REPRODUCE.md)

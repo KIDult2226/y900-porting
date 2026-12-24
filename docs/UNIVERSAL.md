@@ -2,6 +2,10 @@
 
 [返回 Hub](../README.md) · [Y900 线](Y900.md) · [子仓库索引](REPOS.md) · [复现教程](REPRODUCE.md)
 
+> **非 Y900 设备 / 其它 harness 从当前主机接手？** 先读
+> [`.agents/skills/universal-touch-desktop/SKILL.md`](../.agents/skills/universal-touch-desktop/SKILL.md)：
+> 含 arm64/x86_64 的 release 核对、Arch 安装、源码编译顺序、触控交互配置、验证与回退；不涉及 Y900 内核/固件/刷机。
+
 这条线是不绑定 Y900 硬件的软件修改：niri 与 Smithay 的触摸/HDR/合成器改动、Dux Shell /
 Dux Files / 共享 QML / 运行时、Dux 插件、quickshell、应用与打包。所有仓库的集成分支统一
 为 `main`（`desktop-env-forks/stacks/desktop.json` 是当前 pin 源）。任何满足依赖的
@@ -50,7 +54,7 @@ sudo pacman -U niri-dux-touch-*.pkg.tar.zst dux-shell-touch-*.pkg.tar.zst \
   dux-plugin-zones-*.pkg.tar.zst dux-plugin-virtualkeyboard-*.pkg.tar.zst
 ```
 
-`[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.23.1`（niri `04c58655`、Dux `433abc6a`、虚拟键盘 `e09d36d3` 等，带 `y900.db`）；旧 `desktop-2026.12.19.3` 只作留档。需要改 pin 时用 `desktop-env-forks` 的手动 `workflow_dispatch`（`build-all.yml`，需自己 fork/有权限）或本地按 `packages/*/PKGBUILD.in` 构建；AUR-style 配方在 `aur/`。
+`[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.23.1`（niri `04c58655`、Dux `433abc6a`、虚拟键盘 `e09d36d3` 等，带 `y900.db`）；旧 `desktop-2026.12.19.3` 只作留档。**架构注意**：查询 release assets 后再选包；截至 2026-12-24，最新 `desktop-2026.12.23.1` 只有 aarch64；`desktop-2026.12.19.3` 等早期 tag 同时带 x86_64/aarch64 两套包。若需要当前 pin 的 x86_64 包，按通用 skill 的源码/PKGBUILD 路线构建，或由维护者明确授权后手动 `build-all.yml` 构建双架构，不要混装不同 tag/架构。需要改 pin 时用 `desktop-env-forks` 的手动 `workflow_dispatch`（`build-all.yml`，需自己 fork/有权限）或本地按 `packages/*/PKGBUILD.in` 构建；AUR-style 配方在 `aur/`。
 
 ### 2. 其它发行版 / 从源码
 
