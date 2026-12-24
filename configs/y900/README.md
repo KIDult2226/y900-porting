@@ -28,8 +28,7 @@ niri validate
   `tb522fu-keyboard-rescan.service`;这些 helper/unit 来自
   [`dux-lenovo-extras`](https://github.com/KIDult2226/dux-lenovo-extras) 的 `power/` 与
   `configs/y900/system/etc/systemd/user/tb522fu-keyboard-rescan.service`。按
-  `REPRODUCE.md` 2.8 安装 helper、合并 `power/niri-user-binds.kdl`(若不用本模板)并应用 Dux 的
-  tap-to-sleep 补丁;`niri-rotate.service` 由 `niri-dux-touch`/桌面栈提供,用
+  `REPRODUCE.md` 2.8 安装 helper、合并 `power/niri-user-binds.kdl`(若不用本模板);Dux main `bacd849ab4` 已内置 `panelBlanked`/tap-to-sleep/竖屏时钟，不再需要打旧的 `dux-core-*.patch` 或设置 `DMS_SHELL_DIR` 覆盖目录。`niri-rotate.service` 由 `niri-dux-touch`/桌面栈提供,用
   `systemctl --user enable --now niri-rotate.service` 启用(锁屏旋转依赖它)。
 - `dms/binds.kdl` 依赖 `random-anime-wallpaper-dms`、`toggle-overview` 等可选脚本/命令;
   `random-anime-wallpaper-dms` 缺失不影响其它绑定,其它 helper 由桌面栈包提供。

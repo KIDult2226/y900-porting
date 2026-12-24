@@ -12,7 +12,7 @@
 - `LenovoExtrasWidget.qml`:Control Center 手电筒瓦片 `plugin_lenovoExtras`(3×1,row5 col4);单点整块切换开关,长按/右键打开 5 档详情页。
 - `companions/lenovoKbdLight/`:Control Center 键盘彩灯瓦片 `plugin_lenovoKbdLight`(4×1,row6 col0);单点开关,长按选择常亮/彩色律动/白色呼吸。
 - `companions/lenovoRingLight/`:Control Center 背部灯环总开关瓦片 `plugin_lenovoRingLight`(4×1,row6 col4);单点开关,长按选择常亮/旋转/循环。
-- `dux-core-toggle-on-tap.patch`:Dux core 小扩展 `ccWidgetToggleOnTap`(_CcTile_/_PluginTile_/PluginComponent_ 三处),使插件瓦片单点整块切换、长按展开详情。本机通过 `DMS_SHELL_DIR=~/.local/share/dux-shell-lenovo` 指向打过补丁的 QML 副本。
+- `dux-core-toggle-on-tap.patch`:Dux core 小扩展 `ccWidgetToggleOnTap`(_CcTile_/_PluginTile_/PluginComponent_ 三处),已并入 DMS `main` (`8d51cafa4`);旧 `.patch` 仅供 2.1 参考，不再对 2.2+ 应用。
 
 ## 行为
 
