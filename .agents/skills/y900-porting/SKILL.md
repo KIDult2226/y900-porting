@@ -186,7 +186,7 @@ sudo reboot
 
 - `KIDult2226/y900-porting`（本仓库）：教程、模板、`flash/arch/` rootfs/固件/boot_b/自更新脚本、硬件矩阵、发布索引。
 - `KIDult2226/linux`：内核/DTB/模块与 release companion；`y900/loom10` 分支（默认分支）；正式 release 用 GitHub-hosted `loom10-build.yml`（`workflow_dispatch` 传 `release_tag` 和 `changelog`）编译发布；小步测试可在本机交叉编译 `y900/build-kernel.sh` 后推板验证。
-- `KIDult2226/y900-local-pkgs`（私有）：本地应用/服务 Arch 包、`inventory.json`、`packages/`；新落地包按 `docs/PACKAGING-STANDARD.md` 和 `y900-local-pkgs/STANDARD.md` 走自托管 ARM64 runner，不在临时目录造包。
+- `KIDult2226/y900-local-pkgs`（私有）：本地应用/服务 Arch 包、`inventory.json`、`packages/`；新落地包按 `docs/PACKAGING-STANDARD.md` 和 `y900-local-pkgs/STANDARD.md` 走 **GitHub-hosted** `build-local.yml`（`runs-on: ubuntu-24.04` + QEMU ALARM 容器，绝不在 Y900 编译），不在临时目录造包；板端升级若遇旧手工文件 `exists in filesystem`，用 release 里的 `safe_pacman_install.py` 只对 `pacman -Qqo` 验证无归属的精确路径追加 `--overwrite`，禁止 `--overwrite '*'`。
 - `KIDult2226/desktop-env-forks`：公共 `[y900]` 桌面栈 Release 包；通用软件修改放各自 fork/上游仓库，不混入 Y900 固件/板端服务。
 - 脚本/文档改动后至少做：`bash -n flash/arch/**/*.sh`、`python3 -m py_compile flash/arch/gpt-part-info.py`、`git diff --check`；涉及 release 解析时运行 `self-update.sh --plan` 和固定 tag/缺失 tag 边界测试；涉及 rootfs/bootimg 时用临时目录做合成/实际备份回读测试，不触碰真实平板。
 - 每次修改同步检查 `README.md`、`docs/REPRODUCE.md`、`docs/BUILD.md`、`docs/BOARD-SELF-UPDATE-REQUEST.md` 与本 skill，避免再次出现“文档写死旧 tag / 旧脚本 / 旧 root-id”的矛盾。

@@ -319,6 +319,8 @@ sudo pacman -S --needed fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
 
 其余不在上述源中的包，在工作站或 GitHub-hosted Action 构建好 `.pkg.tar.zst` 后传到平板执行 `sudo pacman -U ./<pkg>-*.pkg.tar.zst`；平板只负责运行测试和抓日志。
 
+> 从旧手工部署升级若 `pacman` 报 `exists in filesystem`（旧文件原先不归属任何包），不要用 `--overwrite '*'`。从 release 下载 `safe_pacman_install.py` 后执行 `sudo python3 safe_pacman_install.py y900-local/y900-porting-services`（或对应包/本地 `.pkg.tar.zst`）：它先正常调用 pacman，仅对经 `pacman -Qqo` 验证为无归属且非目录的精确冲突路径追加 `--overwrite <path>`；被其他包拥有则中止。一次性迁移后这些路径归属新包，后续 `pacman -S`/GUI 更新不再冲突。
+
 > 桌面栈的 pin 以 `desktop-env-forks/stacks/desktop.json`（pin 源为 `main` 与发布分支 `release/tablet-ux-20261223` 的 `stacks/desktop.json`，具体 commit 随提交更新，不写死分支哈希）为准；`[y900]` 的 `releases/latest/download` 已更新为 `desktop-2026.12.24.1`（aarch64 7 个 + x86_64 7 个包，niri `04c58655`、Dux `cae001ca7`、虚拟键盘 `e09d36d3` 等）。需要改 pin 时用 `desktop-env-forks` 手动 `workflow_dispatch`（`build-all.yml`）或按 `packages/*/PKGBUILD.in` 自行构建对应架构桌面包后发布；AUR 配方在 `desktop-env-forks/aur/`。
 
 **插件**（在 `~/.config/dms/plugins/`）：
