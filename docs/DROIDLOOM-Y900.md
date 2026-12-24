@@ -50,6 +50,6 @@ Fork: [`KIDult2226/droidloom`](https://github.com/KIDult2226/droidloom)（fork �
 ## 已知回归与边界
 
 - **不要开启 `debug.renderengine.backend=skiavkthreaded`**：在 Turnip/msm 上 SurfaceFlinger `GaneshVkRenderEngine` 析构崩溃（约每 2 分钟），导致 framework 重启/App 冻结/合成颜色异常；默认 `Threaded RenderEngine with SkiaGL Backend (Ganesh)`。fork 不包含该行，`contrib/y900/README.md` 有记录。
-- **App Freezer / LMKD**：`use_freezer=true`、`cached_apps_freezer=enabled`、ZRAM 4G LZ4、MGLRU `0x0003`；DroidLoom 的 `droidloom-lmkd-compat` 是 non-killing LMKD stub，低内存由 host `droidloom-memory-pressure.service` 兜底。
+- **App Freezer / LMKD**：`use_freezer=true`、`cached_apps_freezer=enabled`、按 RAM 自适应的 LZ4 ZRAM、MGLRU `0x0003`；DroidLoom 的 `droidloom-lmkd-compat` 是 non-killing LMKD stub，低内存由 host `droidloom-memory-pressure.service` 兜底。
 - **验证摘要**：fork 源码 `cargo test -p droidloom-supervisor identity::tests` 6 passed；`cargo test -p droidloom-wayland --bin droidloom-wayland` 144 passed（3 个既有 D-Bus 本地环境测试因 dbus 配置路径失败，与修改无关）；移除 `skiavkthreaded` 后 RenderEngine crash 0，Monet/Settings 双栏正常。
 - **HDR/颜色**：`dddf99d` 上报 host HDR/color 能力；DL7 Android 原生 HDR / 面板实测仍未完成（见硬件矩阵）。
