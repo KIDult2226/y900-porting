@@ -9,9 +9,9 @@
 
 **两条路线，优先使用 Release，不需要编译内核/应用源码：**
 
-- **A. 已经有 Arch 系统的平板升级/修复** → 直接执行 [2.10 板端自更新](#210-板端自更新release-直装与回退)。从 `KIDult2226/linux` Release 下载 `Image`、`modules.tar.gz`、DTB、`boot_b` 与 userspace tar，脚本自动校验 SHA-256、备份、安装并回读核验 `boot_b`。
-- **B. 全新安装** → 按 2.1–2.9；内核/`boot_b`/模块/DTB 直接取自 Release（`y900-loom10-20261224-universal`），桌面栈取自 `[y900]` Release 包；本机只需要从**自己的原厂转储**生成固件 overlay 和拼装 rootfs（`make-rootfs.sh`，不编译），不再需要交叉编译内核或应用。只有维护者改内核/发新 release 时才看 [BUILD.md](BUILD.md)。
-- **C. 只更新用户态（不换内核）**：Release 的 `y900-userspace-20261224.tar.gz` 与 `configs/y900/` 模板可直接安装；`y900-porting-services` 也可从 `[y900-local]`/模板更新。
+- **A. 已经有 Arch 系统的平板升级/修复** → 直接执行 [2.10 板端自更新](#210-板端自更新release-直装与回退)。从 `KIDult2226/linux` 的最新合适 Release 下载 `Image`、`modules.tar.gz`、DTB、portable `boot_b` 与 userspace tar；脚本按资产自动发现 release（可用 `RELEASE_TAG` 固定）并自动校验 SHA-256、备份、安装及回读核验 `boot_b`。
+- **B. 全新安装** → 按 2.1–2.9；内核、`boot_b`、模块、DTB 直接取自 `KIDult2226/linux` 的最新合适 Release（资产名见 [2.10](#210-板端自更新release-直装与回退)；脚本自动选择），桌面栈取自 `[y900]` Release 包；本机只需要从**自己的原厂转储**生成固件 overlay 和拼装 rootfs（`make-rootfs.sh`，不编译），不再需要交叉编译内核或应用。只有维护者改内核/发新 release 时才看 [BUILD.md](BUILD.md)。
+- **C. 只更新用户态（不换内核）**：Release 的 userspace tar（`y900-*userspace-*.tar.gz`，文件名随 release 变化）与 `configs/y900/` 模板可直接安装；`y900-porting-services` 也可从 `[y900-local]`/模板更新。
 
 | 步 | 目的 | 做什么 | 判据 |
 |---|---|---|---|
@@ -71,16 +71,16 @@
 | `ArchLinuxARM-aarch64-latest.tar.gz` + `.sig` | [Arch Linux ARM 官方](https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz)，用 `archlinuxarm.gpg` 验签 | `~/Y900/private/build/ArchLinuxARM-aarch64-latest.tar.gz` | 否（官方源，829 MB） |
 | UBL 解锁包（`TB522_xbl_s_devprg_ns.melf`、`B_GPT_main4.bin`、`Unlock_8E_UEFI.img` 等） | 酷安 [74842401](https://www.coolapk.com/feed/74842401)（作者 `@啊对对对6`）；哈希见 `~/Y900/private/ubl-restore/README.md` | `~/Y900/TB522_UBL_酷安@啊对对对6/` | 否（第三方文件，按哈希核对） |
 | 原厂固件包 | ZUI 全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（仅作恢复/参考，别拿它的 GPT 当 2.5.10.076）；设备实际运行 2.5.10.076 | `~/Y900/TB522_ZUXOS_2.0.15.026_Tool.7z` | 否（13 GB，超过 GitHub 限制） |
-| 内核 Image / 模块 / 脚本 / boot_b | [linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` head `e2539e91c`；最新 release [`y900-loom10-20261224-universal`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-universal) 含 `Image`、`modules.tar.gz`、DTB、`boot_b-y900-loom10-20261224-universal.img`（portable root-id）、`y900-userspace-20261224.tar.gz` 与 `SHA256SUMS`（31 资产）；前版 `y900-loom10-20261224-wifi-fix`/`camera` 仅历史 | 板端联网直接拉 release（见 2.10），或维护者本机 `y900/build-kernel.sh` 发布 | 板端安装/更新不需要编译；Actions 在 fork 被禁用，维护者构建后发布 |
+| 内核 Image / 模块 / 脚本 / boot_b | [linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` head `e2539e91c`；最新合适 release 从 [Releases](https://github.com/KIDult2226/linux/releases) 按资产自动选择（选最新含 `Image`、`modules.tar.gz`、`sm8750-lenovo-y900-acm.dtb`、`boot_b-*.img`、`y900-*userspace-*.tar.gz` 与 `SHA256SUMS` 的非草稿 release；具体 tag/资产名会变） | 板端联网用 `flash/arch/board/self-update.sh` 直接拉取并选择（见 2.10），或维护者本机 `y900/build-kernel.sh` 发布 | 板端安装/更新不需要编译；Actions 在 fork 被禁用，维护者构建后发布 |
 | 桌面栈包 | [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) `releases/latest/download`（release `desktop-2026.12.23.1`，含 `y900.db` 与 7 个 aarch64 包）或按 `stacks/desktop.json` 当前 pin（`main` `ef154cd0` / `release/tablet-ux-20261223` `bc91c94`）构建 | 配 `[y900]` 后 `pacman -S`，或下载后 `pacman -U` | 最新版已进 release；需要更新栈时手动 `workflow_dispatch` 或本地构建 |
-| 刷机套件 | 本仓库 [`flash/arch/`](../flash/arch/)（overlay/manifest、`make-rootfs.sh`、`gpt-part-info.py`、`board/self-update.sh`）；portable `boot_b` 在 `linux` release `y900-loom10-20261224-universal` | 克隆本仓库；或下载 release | 是；`arch-kit-20261224/20261221` 仅历史回退 |
+| 刷机套件 | 本仓库 [`flash/arch/`](../flash/arch/)（overlay/manifest、`make-rootfs.sh`、`gpt-part-info.py`、`board/self-update.sh`）；portable `boot_b` 从 `KIDult2226/linux` 最新合适 release 取（脚本自动选择） | 克隆本仓库；或下载 release | 是；旧 `arch-kit-*` release 仅历史回退 |
 | 配置模板 | 本仓库 [`configs/y900/`](../configs/y900/README.md)：niri/DMS/EasyEffects/ambient/system | 同上 | 是 |
 | vendor 固件（87 个文件） | 从**自己的**设备 dump（`y900-fw.tar`，提取到 `~/Y900/private/firmware/extracted/vendor`）或官方全量包提取；目标清单与 SHA-256 见 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv) | `~/Y900/private/firmware/`、`~/Y900/private/build/arch-overlay/` | **不随仓库分发**（厂商二进制），用脚本从自己的转储生成；音频拓扑 `TB522FU-tplg.bin` 与 UCM 已随 `flash/arch/overlay` 提供 |
 | Magisk v30.7 APK | [topjohnwu/Magisk](https://github.com/topjohnwu/Magisk/releases/tag/v30.7) | `~/Y900/private/magisk/Magisk-v30.7.apk` | 否（第三方） |
 | `dux-lenovo-extras` | <https://github.com/KIDult2226/dux-lenovo-extras> `main` `4d91541` | git clone | 是 |
 | 其它应用包 | `mark-shot` / `PiliPlus` / `mpv-dux-y900` / `media-kit` release；SPlayer-Next、Thorium、WPS、Gaze 等 | 按第 2.9 节 | 部分在各自 release；Gaze/SPlayer 等为参考机本地包 |
 
-> 刷机脚本以本仓库 `main` 为准；内核/`boot_b`/DTB/modules/userspace 统一从 [`y900-loom10-20261224-universal`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-universal) 下载。旧的 `arch-kit-20261224`（绑定参考 rootfs 的 camera boot_b）与 `arch-kit-20261221` 仅作历史回退，不再用于新装。
+> 刷机脚本以本仓库 `main` 为准；内核/`boot_b`/DTB/modules/userspace 统一从 `KIDult2226/linux` 最新合适 Release（脚本按资产自动发现，或用 `RELEASE_TAG` 固定）下载。旧 `arch-kit-*` release 仅作历史回退，不再用于新装。
 
 ### 1.3 参考机与板端路径约定
 
@@ -184,10 +184,10 @@ root=arch
 
 **目的**：把内核 `Image` 装进 bootloader 认识的 96 MiB `boot_b` 分区格式。Release 镜像已经内置 initramfs 和匹配的 `modules.tar.gz`，**不需要编译内核，也不需要自己打包**。
 
-**推荐（Release 直装/升级）**：下载 [`KIDult2226/linux` Release `y900-loom10-20261224-universal`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-universal) 的：
+**推荐（Release 直装/升级）**：从 [`KIDult2226/linux` Releases](https://github.com/KIDult2226/linux/releases) 选择最新且同时含下列资产的 Release（`cd y900-porting && sudo bash flash/arch/board/self-update.sh --plan` 会自动发现并打印实际 tag 与资产名）：
 
-- `boot_b-y900-loom10-20261224-universal.img`（96 MiB，可直接写入 `boot_b`）
-- `Image`、`modules.tar.gz`、`sm8750-lenovo-y900-acm.dtb`、`y900-userspace-20261224.tar.gz`
+- `boot_b-*.img`（96 MiB，可直接写入 `boot_b`；具体文件名含 release tag）
+- `Image`、`modules.tar.gz`、`sm8750-lenovo-y900-acm.dtb`、`y900-*userspace-*.tar.gz`
 - `SHA256SUMS`
 
 验证后即可在 2.6 写入；`boot_b` 的 initramfs 使用 `portable` root-id，**8+128、12+256、16+512 等 SKU 与任意自建 rootfs 都可首启**（仍校验 `PARTNAME=userdata`、ext4 标签 `arch`、`/etc/y900-arch-root`、文件系统健康）。其它发行/自定义内核可用：
@@ -581,57 +581,75 @@ y900-npu run --json 2>/dev/null | head     # 若已装 NPU helper
 
 ### 2.10 板端自更新（Release 直装与回退）
 
-**目的**：平板不在内网时也能直接从 GitHub Release 安装/更新最新内核、DTB、手写笔/ath12k/memory 用户态模板与 `boot_b`；**不编译内核/应用**。适用于 8+128、12+256 与 16+512；Release 的 `boot_b` 使用 portable root-id，不再要求预先计算/重建 root-id。
+**目的**：平板联网时直接从 GitHub Release 安装/更新最新内核、DTB、手写笔/ath12k/memory 用户态模板与 `boot_b`；**不编译内核/应用**。适用于 8+128、12+256、16+512 等所有 SKU；Release 的 portable `boot_b` 使用 portable root-id，不要求预先计算/重建 root-id。
 
-资产位于 [`KIDult2226/linux` `y900-loom10-20261224-universal`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-universal)：
+脚本从 [`KIDult2226/linux` Releases](https://github.com/KIDult2226/linux/releases) **自动选择最新且同时带齐以下资产的非草稿 release**；日期/版本 tag 和 userspace 文件名会随发布变化，文档与脚本不应写死：
 
-| 资产 | 用途 |
+| 资产（模式；实际文件名以 `--plan` 输出为准） | 用途 |
 |---|---|
-| `boot_b-y900-loom10-20261224-universal.img` | 96 MiB `boot_b`（portable，任意 Y900 rootfs） |
+| `boot_b-*.img`（通常 `boot_b-<release-tag>.img`） | 96 MiB portable `boot_b`（任意 Y900 rootfs） |
 | `Image`、`modules.tar.gz`、`sm8750-lenovo-y900-acm.dtb` | 新内核、模块树（含 `tb522fu_pen_charger.ko`/`nt36536_ts.ko`）、DTB |
-| `y900-userspace-20261224.tar.gz` | 手写笔 udev/UPower 通知、`pen-charge-status`、ath12k WoWLAN 配置、自适应 `y900-zram-setup`/zram unit/sysctl、自适应 `droidloom-memory-pressure` |
+| `y900-*userspace-*.tar.gz` | 手写笔 udev/UPower 通知、`pen-charge-status`、ath12k WoWLAN 配置、自适应 `y900-zram-setup`/zram unit/sysctl、自适应 `droidloom-memory-pressure` |
 | `SHA256SUMS` | 所有资产校验 |
 
-**一键脚本（板端，root，需要联网/curl）：**
+> 不能直接用 `releases/latest`：最新的 release 可能只带内核、没有 `boot_b`/userspace（例如修复版 kernel-only release）；脚本会按上述资产齐备条件筛选。可用 `RELEASE_TAG=<tag>` 固定历史/指定版本，`REPO=<owner/repo>` 覆盖仓库。
+
+**一键脚本（板端，root，需要联网、curl、python3）：**
 
 ```bash
 rm -rf /tmp/y900-porting
 git clone https://github.com/KIDult2226/y900-porting.git /tmp/y900-porting
 cd /tmp/y900-porting
-sudo bash flash/arch/board/self-update.sh
-```
-
-脚本执行：下载并校验 `SHA256SUMS` → 备份当前 `boot_b`/`Image`/DTB/模块/userspace 到 `/var/lib/tb522fu/self-update-y900-loom10-20261224-universal/` → 安装模块/DTB/Image/userspace → 写 `boot_b` 并逐字节回读 SHA-256 → 输出 `SELF-UPDATE STAGED AND VERIFIED`。默认不自动重启；确认后：
-
-```bash
+sudo bash flash/arch/board/self-update.sh --plan   # 可选：只打印自动选中的 release / boot_b / userspace 资产
+sudo bash flash/arch/board/self-update.sh          # 校验、备份、安装并回读核验；默认不自动重启
+# 确认输出 SELF-UPDATE STAGED AND VERIFIED 后：
 sudo reboot
+# 也可一次完成并重启：sudo bash flash/arch/board/self-update.sh --reboot
+# 需要固定 release：sudo RELEASE_TAG=<release-tag> bash flash/arch/board/self-update.sh --plan
 ```
 
-也可用 `sudo bash flash/arch/board/self-update.sh --reboot` 直接重启（重启后需本人在平板解锁/登录）。脚本默认 `RELEASE_TAG=y900-loom10-20261224-universal`，可用环境变量覆盖。
+脚本执行：解析 GitHub Release API 并选出最新合适 release（固定 `RELEASE_TAG` 时只取该 tag）→ 下载并校验 `SHA256SUMS` → 备份当前 `boot_b`/`Image`/DTB/旧内核模块/userspace 到 `/var/lib/tb522fu/self-update-<release-tag>/` → 从 `modules.tar.gz` 自动识别内核 release 并 `depmod -a` → 安装模块/DTB/Image/userspace → 写 `boot_b` 并逐字节回读 SHA-256 → 输出 `SELF-UPDATE STAGED AND VERIFIED`，并把实际 tag、资产名、内核 release 与哈希写入 `$BK/INSTALLED`。默认不自动重启；确认后 `sudo reboot`。`--reboot` 会在核验通过后直接重启（重启后需本人在平板解锁/登录）。
 
-**手动步骤（与脚本等价）：**
+**手动步骤（仅在无法运行脚本时参考）：**
 
 ```bash
-mkdir -p /var/lib/tb522fu/self-update-universal && cd /var/lib/tb522fu/self-update-universal
-BASE=https://github.com/KIDult2226/linux/releases/download/y900-loom10-20261224-universal
+# 先从 `self-update.sh --plan` 输出或 Releases 页面填入实际值；资产名随 release 变化：
+TAG=<release-tag>
+BOOT_IMG=<boot_b-asset-name>
+USERSPACE=<y900-userspace-asset-name>
+REPO=KIDult2226/linux
+BASE="https://github.com/$REPO/releases/download/$TAG"
+BK="/var/lib/tb522fu/self-update-$TAG"
+WORK="/tmp/y900-self-update-$TAG"
+sudo install -d -m700 "$BK"
+mkdir -p "$WORK" && cd "$WORK"
 curl -fLO "$BASE/SHA256SUMS"
-for f in Image modules.tar.gz sm8750-lenovo-y900-acm.dtb \
-         boot_b-y900-loom10-20261224-universal.img y900-userspace-20261224.tar.gz; do
+for f in Image modules.tar.gz sm8750-lenovo-y900-acm.dtb "$BOOT_IMG" "$USERSPACE"; do
   curl -fLO "$BASE/$f"
 done
-sha256sum --strict --check <(grep -E ' (\./)?(Image|modules\.tar\.gz|sm8750-lenovo-y900-acm\.dtb|boot_b-y900-loom10-20261224-universal\.img|y900-userspace-20261224\.tar\.gz)$' SHA256SUMS)
+# 校验所需资产（用 SHA256SUMS 中与这些文件名匹配的条目）
+for f in Image modules.tar.gz sm8750-lenovo-y900-acm.dtb "$BOOT_IMG" "$USERSPACE"; do
+  esc=${f//./\\.}
+  grep -Eq "  (\\./)?${esc}\$" SHA256SUMS || { echo "missing checksum: $f"; exit 1; }
+done
+sha256sum --strict --check <(for f in Image modules.tar.gz sm8750-lenovo-y900-acm.dtb "$BOOT_IMG" "$USERSPACE"; do
+  esc=${f//./\\.}; grep -E "  (\\./)?${esc}\$" SHA256SUMS
+done)
 
-BK=/var/lib/tb522fu/self-update-y900-loom10-20261224-universal
-sudo install -d -m700 "$BK"
-sudo dd if=/dev/disk/by-partlabel/boot_b of="$BK/boot_b.old.img" bs=4M iflag=direct status=none
+# 备份当前 boot_b / Image / DTB / 旧模块 / 旧 userspace
+[ -f "$BK/boot_b.old.img" ] || sudo dd if=/dev/disk/by-partlabel/boot_b of="$BK/boot_b.old.img" bs=4M iflag=direct status=none
 sudo cp -a /boot/Image "$BK/Image.old"
 sudo cp -a /boot/dtbs/qcom/sm8750-lenovo-y900-acm.dtb "$BK/dtb.old"
+sudo tar -czf "$BK/modules-old.tar.gz" -C / "usr/lib/modules/$(uname -r)" 2>/dev/null || true
 
+# 模块 tar 自带的目录名就是内核 release（不写死版本）
+KREL=$(tar -tzf modules.tar.gz | awk -F/ '{i=($1=="."?2:1)} $i=="usr" && $(i+1)=="lib" && $(i+2)=="modules" && $(i+3)!="" {print $(i+3); exit}')
+[[ -n $KREL ]] || { echo 'cannot determine kernel release'; exit 1; }
 sudo tar -xzf modules.tar.gz -C /
-sudo depmod -a 7.4.0-rc7-tb522fu-loom10
+sudo depmod -a "$KREL"
 sudo install -Dm644 sm8750-lenovo-y900-acm.dtb /boot/dtbs/qcom/sm8750-lenovo-y900-acm.dtb
 sudo install -m644 Image /boot/Image
-sudo tar -xzf y900-userspace-20261224.tar.gz -C /
+sudo tar -xzf "$USERSPACE" -C /
 sudo rm -f /etc/udev/hwdb.d/61-y900-nvt-pen.hwdb
 sudo systemd-hwdb update
 sudo udevadm control --reload-rules
@@ -639,11 +657,10 @@ sudo systemctl daemon-reload
 sudo systemctl enable zram-swap.service
 sudo systemctl try-restart droidloom-memory-pressure.service 2>/dev/null || true
 
-sudo dd if=boot_b-y900-loom10-20261224-universal.img of=/dev/disk/by-partlabel/boot_b \
-  bs=4M oflag=direct conv=fsync status=none
+# 写 boot_b 并回读核验，两者 SHA-256 一致后才重启
+sudo dd if="$BOOT_IMG" of=/dev/disk/by-partlabel/boot_b bs=4M oflag=direct conv=fsync status=none
 sudo dd if=/dev/disk/by-partlabel/boot_b bs=4M iflag=direct status=none | sha256sum
-sha256sum boot_b-y900-loom10-20261224-universal.img
-# 两个 SHA-256 一致后重启
+sha256sum "$BOOT_IMG"
 sudo reboot
 ```
 
@@ -659,7 +676,7 @@ upower -e | grep -i stylus || true
 grep -A16 NVTCapacitivePen /proc/bus/input/devices || true   # ABS_X/Y res≈140, TILT res=57
 grep -iE 'tb522fu|pen|hall|cps' /proc/interrupts | head -20 || true
 dmesg | grep -iE 'tb522fu|pen_charger|cps8601|och1909' | tail -80
-# 12/16GB 内存自适应：
+# 内存自适应（8+128 / 12+256 / 16+512）：
 zramctl; free -h; sysctl vm.min_free_kbytes vm.swappiness vm.page-cluster
 systemctl status zram-swap.service droidloom-memory-pressure.service --no-pager
 systemctl --failed --no-legend
@@ -668,27 +685,31 @@ systemctl --failed --no-legend
 **回退**（失败时先恢复旧 `boot_b`；不要反复覆盖）：
 
 ```bash
-BK=/var/lib/tb522fu/self-update-y900-loom10-20261224-universal
+# TAG 用本次 --plan / $BK/INSTALLED 中的实际 release tag；目录名随 tag 变化
+TAG=<release-tag>
+BK="/var/lib/tb522fu/self-update-$TAG"
 sudo dd if="$BK/boot_b.old.img" of=/dev/disk/by-partlabel/boot_b bs=4M oflag=direct conv=fsync status=none
 sudo dd if=/dev/disk/by-partlabel/boot_b bs=4M iflag=direct status=none | sha256sum
 sudo reboot
 ```
 
-旧模块/DTB/Image/userspace 备份在 `$BK/modules-old.tar.gz`、`Image.old`、`sm8750-lenovo-y900-acm.dtb.old`、`userspace-old.tar.gz`。
+旧模块/DTB/Image/userspace 备份在 `$BK/modules-old.tar.gz`、`Image.old`、`sm8750-lenovo-y900-acm.dtb.old`、`userspace-old.tar.gz`；实际 release/资产/哈希见 `$BK/INSTALLED`。
 
 **给板端会话的请求**（也可直接从仓库复制 [BOARD-SELF-UPDATE-REQUEST.md](BOARD-SELF-UPDATE-REQUEST.md)）：
 
 ```text
 请阅读 y900-porting 仓库 docs/REPRODUCE.md 的 2.10 节，并在本机（Y900 平板，联网）按
-flash/arch/board/self-update.sh 从 KIDult2226/linux Release
-y900-loom10-20261224-universal 自更新：下载并校验 SHA256SUMS，备份当前 boot_b/Image/DTB/
-模块/userspace，安装新模块/DTB/Image/userspace，回读核验 boot_b 后重启。重启后检查
+flash/arch/board/self-update.sh 从 KIDult2226/linux 最新合适 release 执行板端自更新：
+先运行 --plan 核对自动选中的 release/资产（必要时用 RELEASE_TAG=<tag> 固定），再以 root
+运行脚本：下载并校验 SHA256SUMS，备份当前 boot_b/Image/DTB/旧模块/userspace，安装新
+模块/DTB/Image/userspace，回读核验 boot_b 后重启。重启后检查
 uname -a、modinfo tb522fu_pen_charger、/sys/module/tb522fu_pen_charger/parameters/、
 tb522fu_stylus/UPower、pen-charge-status、NVTCapacitivePen 分辨率(140/57)、三路 GPIO IRQ、
-zramctl/free/内存压力服务、dmesg，把结果回报；失败按 2.10 回退。
+zramctl/free/内存压力服务、systemctl --failed、dmesg，回报实际 tag/资产名与结果；
+失败按 2.10 回退。
 ```
 
-**参考机实测历史**：2026-12-24 参考机从 `y900-loom10-20261224-camera` 与 `arch-kit-20261224` 下载并核对 SHA-256 后写入 `boot_b` 与 `/boot/Image`，成功启动 `7.4.0-rc7-tb522fu-loom10 #86`；三摄、`braun`/camera 服务、niri 3840×2560@120 通过。当前 universal/stylus 镜像尚待板端实机复验（平板离线），验收命令见上。
+**参考机实测历史（旧 tag 仅供追溯，不作为当前版本）**：2026-12-24 参考机从当时 release 下载并核对 SHA-256 后写入 `boot_b` 与 `/boot/Image`，成功启动 `7.4.0-rc7-tb522fu-loom10 #86`；三摄、`braun`/camera 服务、niri 3840×2560@120 通过。当前/后续 release 请用 2.10 的 `--plan` 自动解析；便携 `boot_b` + userspace 整合镜像尚待板端实机复验，验收命令见上。
 
 ### 2.11 恢复原厂 Android
 
@@ -738,7 +759,7 @@ zramctl/free/内存压力服务、dmesg，把结果回报；失败按 2.10 回�
 - `audio/loom10-stock/`：StockDAX 用户态源码、profile 打包/部署/回滚脚本（私有输入经 `Y900_AUDIO_PRIVATE` 传入）。
 - 文档：`README.md`、`docs/Y900.md`、`docs/UNIVERSAL.md`、`docs/REPRODUCE.md`、`docs/REPOS.md`、`docs/BUILD.md`、`docs/RELEASES.md` 等。
 
-最新内核 release [`y900-loom10-20261224-universal`](https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-universal) 提供 portable `boot_b`、Image/modules/DTB、userspace tar（含自适应 zram/memory-pressure 与手写笔/ath12k 模板）和 `SHA256SUMS`；板端自更新见 2.10。旧 `arch-kit-20261224` 的 boot_b 仍是严格参考 rootfs 版，仅作历史/回退参考。
+最新合适内核 release 由 [Releases](https://github.com/KIDult2226/linux/releases) 按资产发现（见 2.10；portable `boot_b`、Image/modules/DTB、userspace tar（含自适应 zram/memory-pressure 与手写笔/ath12k 模板）和 `SHA256SUMS`）；板端自更新见 2.10。旧 `arch-kit-*` release 的 boot_b 仍是严格参考 rootfs 版，仅作历史/回退参考。
 
 留在本机、未上传的文件：原厂全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（13 GB）、UBL 包（第三方）、`y900-fw.tar` 与 87 个 vendor 固件、`arch.img`/`arch-rootfs.tar.gz`（含固件）、Gaze/SPlayer/WPS 等本地包、原厂 DAX/IR/3D LUT 数据。复现时按脚本从自己的设备或官方包生成。
 
@@ -758,7 +779,7 @@ zramctl/free/内存压力服务、dmesg，把结果回报；失败按 2.10 回�
 
 - 本 hub：<https://github.com/KIDult2226/y900-porting>
 - Y900 线：[docs/Y900.md](Y900.md) · Universal 线：[docs/UNIVERSAL.md](UNIVERSAL.md) · 配置模板：[configs/y900/README.md](../configs/y900/README.md)
-- 内核：<https://github.com/KIDult2226/linux>（`y900/loom10`，当前 `e2539e91c`）· 最新发布（portable，含 boot_b/userspace）：<https://github.com/KIDult2226/linux/releases/tag/y900-loom10-20261224-universal> · 刷机套件：<https://github.com/KIDult2226/y900-porting/releases/tag/arch-kit-20261224>
+- 内核：<https://github.com/KIDult2226/linux>（`y900/loom10`，当前 `e2539e91c`）· 最新合适发布（portable，含 `boot_b`/userspace）：<https://github.com/KIDult2226/linux/releases> · 刷机套件发布：<https://github.com/KIDult2226/y900-porting/releases>
 - 桌面构建/仓库：<https://github.com/KIDult2226/desktop-env-forks> · 最新发布（pacman 源）：<https://github.com/KIDult2226/desktop-env-forks/releases/latest>
 - 桌面组件：<https://github.com/KIDult2226/niri>、<https://github.com/KIDult2226/DankMaterialShell>、<https://github.com/KIDult2226/dux-files>、<https://github.com/KIDult2226/dux-qml-common>、<https://github.com/KIDult2226/dux-qt-runtime>、<https://github.com/KIDult2226/dux-zones>、<https://github.com/KIDult2226/dux-virtualkeyboard>、<https://github.com/KIDult2226/dux-transfer-shelf>、<https://github.com/KIDult2226/dms-wifi-qr-scanner>、<https://github.com/KIDult2226/dux-lenovo-extras>、<https://github.com/KIDult2226/Network-Indicator>、<https://github.com/KIDult2226/quickshell>、<https://github.com/KIDult2226/smithay>
 - 应用：<https://github.com/KIDult2226/droidloom>、<https://github.com/KIDult2226/mark-shot>、<https://github.com/KIDult2226/PiliPlus>、<https://github.com/KIDult2226/media-kit>、<https://github.com/KIDult2226/mpv-dux-y900>

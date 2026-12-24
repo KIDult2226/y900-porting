@@ -51,7 +51,7 @@ Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id \
 Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kernel.sh
 ```
 
-板端可从 `/sys/class/block/<userdata>/uevent` 读取 `PARTUUID`；**8+128、12+256 与 16+512 的分区起点/大小可能不同**，安装/写入必须用 `flash/arch/gpt-part-info.py` 解析本机 GPT（见 REPRODUCE 2.1/2.6）。参考机旧的 `arch-kit-20261224` boot_b 是严格参考 rootfs 版本，仅作历史/回退。
+板端可从 `/sys/class/block/<userdata>/uevent` 读取 `PARTUUID`；**8+128、12+256 与 16+512 的分区起点/大小可能不同**，安装/写入必须用 `flash/arch/gpt-part-info.py` 解析本机 GPT（见 REPRODUCE 2.1/2.6）。旧 `arch-kit-*` release 的 `boot_b` 是严格参考 rootfs 版本，仅作历史/回退参考。
 
 ## 2. 板端安装、更新与回退（只给维护者核对，用户看 REPRODUCE）
 
