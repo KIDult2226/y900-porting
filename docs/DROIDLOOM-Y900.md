@@ -1,7 +1,7 @@
 # DroidLoom Y900 / TB522FU 修改汇总
 
 Fork: [`KIDult2226/droidloom`](https://github.com/KIDult2226/droidloom)（fork 自 `denialwm/droidloom`，
-当前 `main` `c7e183f`，基于上游 release 67 `7fc42b5`；上游已有更新的 0.1.0-68/69 预览包，Y900 的
+当前 `main` `d09b0c2`（含 superdrag 至 clipboard UTF-8 修复），基于上游 release 67 `7fc42b5`；上游已有更新的 0.1.0-68/69 预览包，Y900 的
 `contrib/y900` 运行时配套按 67 基线验证）。
 
 ## 源码修改（已提交到 fork）
@@ -19,6 +19,8 @@ Fork: [`KIDult2226/droidloom`](https://github.com/KIDult2226/droidloom)（fork �
 | `dddf99d` | `graphics/droidloom-wayland/` | presenter 上报 host HDR/颜色能力；标题栏图标 R/B 修复（CP295）。 |
 | `0b5a9d8` | `contrib/y900/monet/` | 扩展 Monet overlay 调色板与圆形启动器图标。 |
 | `1dc817c` | `contrib/y900/memory-pressure/` | 内存压力阈值按 `MemTotal` 自动缩放（8+128/12+256 不再套 16GB 固定阈值）；`DROIDLOOM_MP_*` 可覆盖。 |
+| `8eb6e0e03b` | `core/java/android/view/View.java`、`DroidloomSuperDrag.java`、SystemUI `drag/SuperDragService`/`SuperDragCallbackProvider`、clipboard `DragBridge`、presenter clipboard | framework View 触摸钩子与 SystemUI 回调：exact `TextView`/`ImageView` 内容捕获、截图兜底、v18 候选 View 选择与 presenter exact payload；SystemUI.apk 需 `resources.arsc` STORED+4 字节对齐。 |
+| `d09b0c21be` | `ClipboardBridge.java`、`DragBridge.java`、`ClipboardProvider.java` | 剪贴板/拖拽文件路径 UTF-8：严格解码 `file://` URI、绝对路径与纯文件名；content URI path segment 保留非 ASCII 文件名原字符、仅转义不安全 ASCII，修复中文文件名粘贴乱码。 |
 
 主目录文档见 fork 的 `contrib/y900/README.md`；平行视界/分栏触摸补丁细节见 `contrib/y900/wechat-split/README.md`。
 
@@ -34,6 +36,29 @@ Fork: [`KIDult2226/droidloom`](https://github.com/KIDult2226/droidloom)（fork �
   - 边界：只对自带 ActivityEmbedding 规则的应用（Settings、微信等）生效；QQ 9.3.95 无规则，系统级 ZUI 式平行视窗未实现（需改 `services.jar`/oat）。
 - **QQ / 微信平板登录**：`qq-tablet-login.png` — QQ 登录设备管理显示 `TB522FU` 本机、手机 `PLG110` 与 Linux `CachyOS-GPD` 当前在线（标识已打码）；微信平板界面见上方平行视界截图。Y900 tablet 身份属性见 `identity.rs` 提交 `626df09`；不保存二维码/账号/聊天内容。
 - **Monet 取色**：root `cmd overlay fabricate` 覆盖 98 个 `system_<role>_light/dark`（49 角色×light/dark）与 `colors_dynamic.xml`；Android 17 镜像无 ThemeManagerService，故 overlay 路线为现用；15s timer 在 cell 重启后 15s 内重放。
+
+## 长按拖拽与剪贴板（`droidloom-superdrag`，`[y900-local]`）
+
+DroidLoom 的 Android 应用长按拖拽与剪贴板桥接以本地覆盖包分发，不修改上游基础镜像：源码见
+`KIDult2226/droidloom` `main`（当前 pin `d09b0c21be6586da1b2ed487625e281c0d3728b7`），配方见私有
+`KIDult2226/y900-local-pkgs` `packages/droidloom-superdrag/`，安装包名 `droidloom-superdrag`
+（当前 `1.0.0-19`，正式累积 release `y900-local-2026-12-25.20`）。
+
+- **安装/更新**：Y900 经 release `sync_release_repo.py` 同步 `/srv/y900-local-repo` 后
+  `sudo pacman -S droidloom-superdrag`（或 Package Installer 更新），随后
+  `droidloomctl restart` 或重启设备；包会写入 `/etc/droidloom/cell.json` 的
+  `android_file_overrides`，覆盖 `SystemUI.apk`、`framework.jar`、`services.jar` 及 arm64
+  boot/oat 与 presenter。升级 `droidloom-runtime`/`droidloom-image` 后必须重新核对覆盖与版本。
+- **交互**：触摸静止长按 1 s、鼠标 0.5 s 启动 superdrag；在原应用窗口内松手取消、不重复发送；
+  presenter 通过 `dms ipc call transferShelf dragBegin/dragEnd` 通知中转站边缘待命。
+- **内容**：v18 起 framework `View`/SystemUI 回调优先取 `TextView` 文本或 `ImageView` 原图内容，
+  失败回退窗口截图/OCR 裁剪；v19 起剪贴板与拖拽的文件路径、`file://` URI 做严格 UTF-8 解码，
+  content URI 路径段保留中文原字符，避免 WeChat 等应用显示 `%E4...` 乱码。
+- **已验证边界（CP454）**：Y900 上 WeChat 长按粘贴菜单显示原始 UTF-8 中文路径，且 WeChat 仅按
+  文本路径插入（该 ClipData 形态下无附件上传 UI）；v18 superdrag 图片 `captured ... exact=image`
+  回归通过。QQ/微信 `TextView` exact 与附件上传/取消边界留待后续复验。
+- **打包注意**：`SystemUI.apk` 内 `resources.arsc` 必须 STORED 且 4 字节对齐，否则
+  targetSdk 37 的 PackageManager 启动扫描会拒收并清掉 SystemUI；包内已按此产线构建并验证 `pacman -Qkk`。
 
 ## 运行时配套（板端已装 / fork `contrib/y900/` 收录）
 
