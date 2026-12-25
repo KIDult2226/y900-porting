@@ -359,6 +359,15 @@ mkdir -p ~/.config/dms/plugins/powerUsagePlugin
 cp -a ~/Y900/repos/y900-porting/configs/y900/dms/plugins/powerUsagePlugin/. \
   ~/.config/dms/plugins/powerUsagePlugin/
 sudo systemctl enable --now y900-bypass-bar.socket
+# 旁路资格不只看 PD：驱动暴露 lenovo_usb_identity 后，PD/PD_DRP/PD_PPS 沿用 ≥7 V 规则，
+# DCP/CDP/BrickID/HVDCP/QC2/3/3.5 按协商电压/能力下限放行，unknown/Type-C 需 2A/12W，
+# SDP/ACA 拒绝；无 identity 的旧驱动仅保留已实测的 PD ≥7 V 路径。
+# 1.0.0-10 已移除非原厂阈值 helper/unit；原厂充电策略由 ADSP 固件权威决定，
+# 主线内核仅暴露完整 stock Lenovo 属性面（lenovo_settings/usb_identity/charging_enable/
+# charge_control_en/maintenance*/recharge/protection*/input_suspend/probe/charge_behaviour）。
+# 满电 PPS 重协商循环根因尚未修复，S7 保持部分；`charge_control_en=0` 长测暂停，
+# 不要通过默认服务自动写 thresholds/maintenance/recharge。
+# 不会改 Lenovo 旁路持有状态。
 # 只有完成物理 PM5 验收后才创建 /etc/y900-bypass-pm5；在此之前弹窗显示 locked 是设计行为。
 ```
 

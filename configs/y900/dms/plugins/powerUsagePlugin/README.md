@@ -53,3 +53,23 @@ Without that marker the plugin still shows battery/power usage and reports
 paths, UIDs or secrets are embedded in the overlay: the active seat0 user is
 checked dynamically by the root helper and the read-only socket is usable by
 local desktop clients.
+
+The backend's eligibility is protocol-aware when the kernel exposes
+`lenovo_usb_identity`: PD/PD_DRP/PD_PPS keep the measured ≥7 V rule, while
+DCP/CDP/BrickID and HVDCP/QC2/3/3.5 use 5 V-class current/power floors and
+unknown/Type-C require 2 A / 12 W; SDP and ACA are rejected. Older drivers
+without the identity attribute keep the legacy PD-only rule. The bypass hold
+uses stock `lenovo_charging_enable` property 9 (`charging_enable`), never
+thresholds/maintenance/recharge.
+
+The mainline `y900/loom10` kernel exposes the complete stock Lenovo charging
+property surface: `lenovo_usb_identity`, `lenovo_settings`,
+`lenovo_charge_control_en`, `lenovo_charging_enable`,
+`lenovo_battery_maintenance`/`maintenance20`/`recharge`,
+`lenovo_protection_setting`/`_eu`, `lenovo_input_suspend`, `lenovo_probe`
+and `lenovo_charge_behaviour`. ADSP firmware remains authoritative for
+PD/PPS/UFCS/QC and the full-charge policy; `charger_fv`/`iterm` are
+read-only. `y900-porting-services` 1.0.0-10 removed the non-stock
+threshold helper/unit and does not auto-write thresholds/maintenance/recharge.
+The full-charge PPS renegotiation loop is not fixed yet (S7 partial); the
+explicit `lenovo_charge_control_en=0` long test is paused.
