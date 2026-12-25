@@ -73,9 +73,10 @@ sudo /usr/lib/y900-fd-3a/run_fd_calib.sh ov02b10
 
 ## 验证状态
 
-### 已完成（Y900 候选内核 `y900-loom10-20261225-camera-multicam`；对应 CP455-CP467）
+### 已完成（Y900 候选内核 `y900-loom10-20261225-camera-multicam`；对应 CP455-CP472）
 
-- 三摄 CSIPHY/CSID/VFE 路由与出帧：前摄 45 帧、后主全分辨率 130 帧 + GT9772B AF 曲线单峰（best=296，FOM 387.8 vs 基线 142–230）、后副 45 帧。
+- **明亮场景实拍（CP472）**：后主 OV13B10 4208×3120→1402×1040 `AF=1` 130 帧：AF 曲线单峰 `best=368`（coarse 343.69 / fine 351.81），Y mean/std 112.8/13.8，RGB 110.7/113.0/113.1，CCT 4192/lsc1，画面明亮清晰、色彩自然；前摄 SC820ACS 45 帧 Y 105.4/43.6、RGB 105.6/105.1/102.6、CCT 4315/lsc2，画面正常；后副 OV02B10 45 帧 `rotate=180` Y 105.3/12.3、RGB 105.3/105.1/102.4、CCT 3865/lsc1，画面明亮但约 30 cm 处仍散焦（固定微距，需 5–15 cm 复验）。同场景 Braun `duxcamera photo ov13b10` 仍欠曝（RGB mean≈50，p99 73），排除 FD media link 残留，需后续复测 Braun AE。
+- 三摄 CSIPHY/CSID/VFE 路由与出帧：前摄 45 帧、后主全分辨率 130 帧 + GT9772B AF 曲线单峰、后副 45 帧。
 - 前摄抬机/暗光实拍：LSC502 `G_EXT_CTRLS` 尺寸探测警告修复，S_EXT_CTRLS + mesh 启用成功，AWB/CCT 收敛。
 - 低光 VBLANK 曝光扩展（SC820ACS `exp_max` 2496→3864，OV13B10 4762，OV02B10 1843）。
 - OV02B10 物理倒装 180° 旋转输出正确。
@@ -86,7 +87,7 @@ sudo /usr/lib/y900-fd-3a/run_fd_calib.sh ov02b10
 ### pending-board（待一次 batch 安装/重启后统一验证）
 
 - **opt-in 模块参数启动路径**：合并后的 mainline 默认 `ife980_fd=0` / `y900_bggr=0`；需写 `/etc/modprobe.d/90-y900-camera-fd.conf` 后重启验证参数生效、三摄路由与 FD 出帧。
-- **后主/后副明亮场景 IQ**：OV13B10 与 OV02B10 对光实拍（5–15 cm 近摄验 OV02B10 `back_macro_pmic_flash` 固定微距焦段），与同场 Braun 对照；此前 Braun 同场照片偏暗原因仍待明亮场景复测。
+- **后主/后副明亮场景 IQ 与 Braun 对照**：后主/前摄已通过（见上）；后副 OV02B10 约 30 cm 仍散焦，需 5–15 cm 近摄验 `back_macro_pmic_flash` 固定微距焦段；Braun 同场照片欠曝（mainline/candidate 一致）需明亮外景复测。
 - **固定 IQ 扫描**：负 `LIFT`（sentinel 已修复）、`CONTRAST=1.0`、`ABF=0/16/32/64` 的最终默认值。
 - **系统链路整合**：接入 Dux Camera / `y900-camera-broker` / `v4l2loopback` / DroidLoom 调用链，并提供 provider/GPU 端锐化评估。
 - **正式分发**：`y900-local-pkgs` GitHub-hosted `build-local.yml` 构建 `y900-fd-3a`，板端 pacman 安装复验，与内核 batch release 一次性回归。
