@@ -53,3 +53,9 @@ Without that marker the plugin still shows battery/power usage and reports
 paths, UIDs or secrets are embedded in the overlay: the active seat0 user is
 checked dynamically by the root helper and the read-only socket is usable by
 local desktop clients.
+
+The backend's eligibility is protocol-aware when the kernel exposes
+`lenovo_usb_identity`: PD/PD_DRP/PD_PPS keep the measured ≥7 V rule, while
+DCP/CDP/BrickID and HVDCP/QC2/3/3.5 use 5 V-class current/power floors and
+unknown/Type-C require a higher floor; SDP and ACA are rejected. Older
+drivers without the identity attribute keep the legacy PD-only rule.

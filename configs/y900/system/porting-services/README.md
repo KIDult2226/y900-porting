@@ -3,7 +3,7 @@
 # Y900 porting helper services package
 
 > 正式且唯一的配方在私有仓库 `KIDult2226/y900-local-pkgs`
-> `packages/y900-porting-services`（当前 `1.0.0-8`，含 `y900-charge`/`y900-bypass-bar`）。
+> `packages/y900-porting-services`（当前 `1.0.0-9`，含 `y900-charge`/`y900-bypass-bar`）。
 > 本目录是历史参考模板；更新请先改正式配方并通过 GitHub-hosted `build-local` 构建发布（Y900 绝不编译）。
 
 Unifies the Y900 porting Python service scripts and their systemd units into

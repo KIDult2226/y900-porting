@@ -359,6 +359,11 @@ mkdir -p ~/.config/dms/plugins/powerUsagePlugin
 cp -a ~/Y900/repos/y900-porting/configs/y900/dms/plugins/powerUsagePlugin/. \
   ~/.config/dms/plugins/powerUsagePlugin/
 sudo systemctl enable --now y900-bypass-bar.socket
+# 旁路资格不只看 PD：新驱动暴露 lenovo_usb_identity 后，PD/PD_DRP/PD_PPS 沿用 ≥7 V 规则，
+# DCP/CDP/BrickID/HVDCP/QC2/3/3.5 及 unknown/Type-C 按能力下限放行，SDP/ACA 拒绝；
+# 旧驱动仍只允许已实测的 PD ≥7 V 路径。`y900-charge-thresholds.service` 在装有新驱动的
+# 启动期间把主线 charge-control 初始化为 95..100%（只在 chg_ctrl_en=0 时动作），
+# 抑制固件满电 2 A 补电/PPS 重协商循环；不会改 Lenovo 旁路持有状态。
 # 只有完成物理 PM5 验收后才创建 /etc/y900-bypass-pm5；在此之前弹窗显示 locked 是设计行为。
 ```
 
@@ -403,8 +408,8 @@ install -Dm644 configs/y900/system/etc/systemd/user/tb522fu-keyboard-rescan.serv
 systemctl --user daemon-reload
 # 移植辅助服务包（SD 自动挂载、键盘灯、侧键、y900-sound、手写笔 UPower/udev 通知、
 # y900-charge 旁路控制器与 y900-bypass-bar 只读 socket 等；按需启用 units）
-# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-8; 含 ath12k WoWLAN 规避、
-# 手写笔通知/状态脚本、zram helper 与旁路供电后端)；全新公共机器跳过本段，按模板手动安装。
+# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-9; 含 ath12k WoWLAN 规避、
+# 手写笔通知/状态脚本、zram helper、协议感知旁路与满电阈值初始化)；全新公共机器跳过本段，按模板手动安装。
 if [ -d /srv/y900-local-repo ] && grep -q '^\[y900-local\]' /etc/pacman.conf; then
   sudo pacman -S --needed y900-porting-services
   # 首次从手工安装的 /usr/local/bin/y900-charge、/usr/local/libexec/y900-charge/*、

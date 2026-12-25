@@ -55,7 +55,7 @@ cp -a configs/y900/dms/. ~/.config/dms/
   上游 `powerUsagePlugin` 再覆盖（见该目录 `README.md`），并提供
   `BypassController/BypassTarget` 与 `y900-bypass-bar` 联动。
   旁路后端、`y900-charge` 控制器、socket 与 polkit 规则由 `[y900-local]` 的
-  `y900-porting-services` 1.0.0-8 提供；物理 PM5 验收后才写 `/etc/y900-bypass-pm5`。
+  `y900-porting-services` 1.0.0-9 提供；物理 PM5 验收后才写 `/etc/y900-bypass-pm5`。
 - `touch-gestures.json` 是触摸手势配置（三指、边缘、长按、底边连续概览）。
 - `monitors.json` 保存 3840×2560@120、scale 3、10-bit/HDR reference luminance 203。
 - `icc.json` 只保存色温输出键；原厂/逐机 ICC 文件不放公开仓库。
