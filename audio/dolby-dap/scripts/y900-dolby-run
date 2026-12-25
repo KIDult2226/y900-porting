@@ -2,6 +2,25 @@
 # Launch the PipeWire filter-chain using the selected stock DAP profile.
 # Profile selection is a per-user symlink at ~/.config/y900-dolby/profile.
 set -eu
+# Wait for the main PipeWire daemon to own the runtime socket before this
+# filter-chain process starts its own context. Without this, a cold start can
+# race pipewire.service and the filter nodes end up outside the desktop graph.
+rt=${XDG_RUNTIME_DIR:-"/run/user/$(id -u)"}
+export XDG_RUNTIME_DIR="$rt"
+i=0
+ready=0
+while [ "$i" -lt 100 ]; do
+    if [ -S "$rt/pipewire-0" ] && /usr/bin/pw-cli info 0 >/dev/null 2>&1; then
+        ready=1
+        break
+    fi
+    i=$((i + 1))
+    sleep 0.05
+done
+if [ "$ready" -ne 1 ]; then
+    echo "y900-dolby-run: main PipeWire is not ready" >&2
+    exit 1
+fi
 prof=${XDG_CONFIG_HOME:-"$HOME/.config"}/y900-dolby/profile
 if [ ! -e "$prof" ]; then
     prof=/usr/share/y900-dolby/profiles/landscape.params
