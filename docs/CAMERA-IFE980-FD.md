@@ -60,11 +60,11 @@ cat /sys/module/ov13b10/parameters/y900_bggr      # Y
 - `compare_frames.py` → `/usr/lib/y900-fd-3a/compare_frames.py`
   - 主机侧 padded NV12 自动 bpl（1664/1408/832）与 YUYV 对比、full/limited range、`--rotate 180`、离线 `--sharpen/--sigma` 评估；需要 Python `numpy`/`Pillow`
 - `test_host.sh`（源码树）：host 编译 + `--selftest` + aarch64 交叉编译 + padded NV12 回归
-- `ife980_fd_hw.c` + `fd_route.sh` → `/usr/lib/y900-fd-3a/ife980-fd-hw`（0.1.2 default provider）
-  - 通过继承的 `SOCK_SEQPACKET` fd 实现 Braun session 协议（Open/Focus/Shoot/Release/Controls/Close），复用 `ife980_fd_3a.c` 的 3A/标定核心，把 NV12 转 BGRA（前摄镜像、OV02B10 旋转 180°、luma coring unsharp 兜底）写入 4 槽共享帧环
-  - `Shoot`：停预览 → `fd_route.sh fmt` 切 VFE PIX 到 native-4 全分辨率 → `a3_reapply` → 多帧 3A → MNDS 4px 填充到 16 对齐 native 宽度 → qcom-jenc 硬件 JPEG（失败回退 libjpeg-turbo）→ 恢复预览；实测输出 ov13b10 4208×3120、sc820acs 3264×2448、ov02b10 1600×1200
-  - 0.1.2/0.1.3 包安装默认 broker drop-in（`Y900_BROKER_HW_CMD=/usr/lib/y900-fd-3a/ife980-fd-hw`）与 modprobe 文件；可删两文件重启回退 Braun。`Y900_FD_SHARPEN/LIFT/CONTRAST/ABF/Y_TARGET` 可调；0.1.3 修 `run_fd_calib.sh` 对 `tb522fu_rear_capture` 固定 SBGGR10 的检查。
-  - 0.1.1 曾在 `.23` 通过 Dux CLI/GUI、v4l2loopback `/dev/video42`、DroidLoom 共享路径与 Braun 回退验证（CP477）；0.1.2 `.25` 已安装，CP481/CP483 完成默认 FD boot、全分辨率 still、v4l2loopback、Braun 回退与 r46 动态 Iris record 验证
+- `ife980_fd_hw.c` + `fd_gpu.c` + `fd_route.sh` → `/usr/lib/y900-fd-3a/ife980-fd-hw`（0.1.5 default provider）
+  - 通过继承的 `SOCK_SEQPACKET` fd 实现 Braun session 协议（Open/Focus/Shoot/Release/Controls/Close），复用 `ife980_fd_3a.c` 的 3A/标定核心，把 NV12 转 BGRA（前摄镜像、OV02B10 旋转 180°）写入 4 槽共享帧环；0.1.5 预览默认走可选 EGL/GLES2 离屏后处理（`dlopen` 加载，无 EGL/软件渲染器自动回退 CPU），在 GPU 上同时做 luma coring unsharp + 8-tap 局部基色 LTM-like 局部对比 + GTM-like 影调曲线
+  - `Shoot`：停预览 → `fd_route.sh fmt` 切 VFE PIX 到 native-4 全分辨率 → `a3_reapply` → 多帧 3A → MNDS 4px 填充到 16 对齐 native 宽度 → 0.1.4 增益自适应 still 降噪（5×5 双边 Y + 3×3 UV）→ 0.1.5 CPU 可分离盒式 LTM/GTM（`Y900_FD_LTM=0.25`、`Y900_FD_TONE=0.12`，高增益降局部对比）→ 增益缩放 coring unsharp → qcom-jenc 硬件 JPEG（失败回退 libjpeg-turbo）→ 恢复预览；实测输出 ov13b10 4208×3120、sc820acs 3264×2448、ov02b10 1600×1200
+  - 0.1.2/0.1.3 包安装默认 broker drop-in（`Y900_BROKER_HW_CMD=/usr/lib/y900-fd-3a/ife980-fd-hw`）与 modprobe 文件；可删两文件重启回退 Braun。`Y900_FD_SHARPEN/LTM/TONE/GPU/LIFT/CONTRAST/ABF/Y_TARGET` 可调；0.1.3 修 `run_fd_calib.sh` 对 `tb522fu_rear_capture` 固定 SBGGR10 的检查；0.1.5 把此前缺失的 ASF/GTM/LTM 以用户态 GPU 预览/CPU still 等价阶段补齐（`Y900_FD_GPU=0` 禁用 GPU；`Y900_FD_GPU_FORCE=1` 允许软件 EGL 仅调试）。
+  - 0.1.1 曾在 `.23` 通过 Dux CLI/GUI、v4l2loopback `/dev/video42`、DroidLoom 共享路径与 Braun 回退验证（CP477）；0.1.2 `.25` 已安装，CP481/CP483 完成默认 FD boot、全分辨率 still、v4l2loopback、Braun 回退与 r46 动态 Iris record 验证；0.1.5 为纯主机侧候选，主机回归通过：`HW_SELFTEST_PASS`（LTM/GTM 断言）、`FD_GPU_SELFTEST_PASS`（host radeonsi）、GPU/CPU 转换误差 ≤1/255、`AARCH64_BUILD_OK`、`HOST_TEST_PASS`。
 
 ### 板端命令
 
@@ -104,5 +104,6 @@ sudo /usr/lib/y900-fd-3a/run_fd_calib.sh ov02b10
 - **已完成的默认 FD boot（CP481/CP483）**：CHG 恢复重启 boot `08a91bcf…`；`.26` 安装 `dux-camera 0.1.0.r46.gcd138e8-1` + `y900-fd-3a 0.1.3-1`，Qkk 409/0 与 26/0 altered；broker `hardware y900-fd-hw`；三摄 full-res still 均 rc=0（ov13 4208×3120、sc 3264×2448、ov02 1600×1200，qcom-jenc capture~1.0–1.1s + encode 8–55ms）；v4l2loopback 20 帧 rc=0；`duxcamera record` 自动发现 `/dev/video20`（R46 修复 `/dev/video16` 漂移），H264 1632×1224/2033ms 与 1402×1040/1033ms 均 rc=0；Braun 回退实测成功并恢复 FD。
 - **用户对光后补验**：暗场（Y≈5–18）下无法判定 luma unsharp 0.45 的真实观感/色彩与 `Y900_FD_SHARPEN` FPS/CPU；OV02B10 5–15 cm 固定微距近摄未复验。
 - **登录态补验**：当前 greeter 无桌面 niri、`droidloomd` inactive；Dux GUI、WeMeet `/dev/video42` 真实通话、DroidLoom Camera2 及带音频录像待用户登录后补验。
-- **画质与 IPE**：FD 无 ASF/GTM/LTM；当前 provider 用轻量 luma coring unsharp（默认 0.45）兜底，后续 IPE 驱动落地后可替换；全分辨率 still 已用 qcom-jenc 硬件编码验证（CP479/CP483）。
+- **0.1.5 画质补齐（主机侧，pending-board）**：已实现并主机验证 GPU 预览后处理 + CPU still LTM/GTM；待实机确认 Freedreno EGL renderer 生效、预览 FPS/CPU 变化、亮场三摄观感，以及与 Braun 同场景细节/对比度/动态范围对比；IPE ASF/GTM/LTM 仍为长期硬件替换项。
+- **画质与 IPE**：FD 无原生 ASF/GTM/LTM；0.1.5 用用户态 GPU 预览/CPU still 等价阶段补齐，后续 IPE 驱动落地后可替换；全分辨率 still 已用 qcom-jenc 硬件编码验证（CP479/CP483）。
 - **按用户 2026-12-25 决策**：不再做 Braun 明亮外景 AE 复测；生产路线直接采用 IFE980 FD 硬件 ISP（降低 CPU/GPU 占用），最终目标取代 Braun。
