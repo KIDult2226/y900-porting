@@ -61,7 +61,8 @@ recharge values automatically.
 
 ## 4. Current status
 
-- Full-charge PPS renegotiation/loop (S7) is **still partial/open**.
+- Full-charge PPS renegotiation/loop (S7) root-cause fix is **pending** and
+  S7 remains partial.
 - Under matched high-load activity, `maintenance=0` did not eliminate the
   loop (`7` `<7V` dips = `6T+1U`, `2` USB drops in 900 s); restoring stock
   reproduced a `T` drop. Earlier zero-event runs were low-activity
@@ -69,5 +70,5 @@ recharge values automatically.
 - S7 is not closed until a real fix is implemented and verified under
   matched activity; do not describe the stock property surface as a
   completed full-charge fix.
-- Non-PD bypass code exists, but physical non-PD PM5 acceptance remains to
-  be performed on hardware.
+- Non-PD bypass code exists, but physical non-PD PM5 acceptance is **pending**
+  (no adapter/hardware validation yet).
