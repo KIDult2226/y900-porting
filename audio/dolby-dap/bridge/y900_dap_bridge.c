@@ -25,7 +25,7 @@
 
 typedef float LADSPA_Data;
 typedef void *LADSPA_Handle;
-typedef unsigned long LADSPA_PortDescriptor;
+typedef int LADSPA_PortDescriptor;
 typedef int LADSPA_Properties;
 typedef struct LADSPA_PortRangeHint {
     int HintDescriptor;
@@ -56,7 +56,8 @@ typedef struct LADSPA_Descriptor {
 
 #define LADSPA_PORT_INPUT 0x1
 #define LADSPA_PORT_OUTPUT 0x2
-#define LADSPA_PORT_AUDIO 0x4
+#define LADSPA_PORT_CONTROL 0x4
+#define LADSPA_PORT_AUDIO 0x8
 
 #define BLOCK_FRAMES 512UL
 #define CHANNELS 2UL
