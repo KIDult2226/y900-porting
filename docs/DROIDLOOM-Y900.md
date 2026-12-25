@@ -56,9 +56,23 @@ DroidLoom 的 Android 应用长按拖拽与剪贴板桥接以本地覆盖包分�
   content URI 路径段保留中文原字符，避免 WeChat 等应用显示 `%E4...` 乱码。
 - **已验证边界（CP454）**：Y900 上 WeChat 长按粘贴菜单显示原始 UTF-8 中文路径，且 WeChat 仅按
   文本路径插入（该 ClipData 形态下无附件上传 UI）；v18 superdrag 图片 `captured ... exact=image`
-  回归通过。QQ/微信 `TextView` exact 与附件上传/取消边界留待后续复验。
+  回归通过。QQ/微信 `TextView` exact 与附件上传/取消边界标为 **pending-board**
+  （不阻塞发布，待合并窗口复验）。
 - **打包注意**：`SystemUI.apk` 内 `resources.arsc` 必须 STORED 且 4 字节对齐，否则
   targetSdk 37 的 PackageManager 启动扫描会拒收并清掉 SystemUI；包内已按此产线构建并验证 `pacman -Qkk`。
+
+## 其余 DroidLoom 本地包（`[y900-local]` 配方，pending-board）
+
+以下配方已在 `KIDult2226/y900-local-pkgs` `main`，源码/资产与 `sha256sums` 已对齐，待合并进下一次
+GitHub-hosted `build-local` 累积 release；板端安装/重启验收统一标 `pending-board`，不阻塞发布：
+
+- `droidloom-gui` `0.1.0-71`：重打包上游 `denialwm/droidloom` 管理窗口
+  `droidloom-gui-0.1.0-71-aarch64.pkg.tar.zst`（sha256 `95a0c33c…`）。
+- `droidloom-y900-icon-overlay` `1.0.0-1`：`KIDult2226/droidloom` `y900-icon-mask-20261224`
+  的 `DroidloomFrameworkDisplayOverlay.apk`（sha256 `12bf21c5…`），经 pacman hook 注册
+  `/etc/droidloom/cell.json` 的 `config_icon_mask` RRO。
+- `droidloom-y900-inputflinger` `1.0.0-1`：`y900-inputflinger-20261224` 的
+  `libinputflinger.so`（sha256 `90c827c5…`），修复 `DroidloomInput` stderr 锁碰撞并保留微信分栏触摸补丁。
 
 ## 运行时配套（板端已装 / fork `contrib/y900/` 收录）
 
