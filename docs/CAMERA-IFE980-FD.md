@@ -45,7 +45,7 @@ cat /sys/module/ov13b10/parameters/y900_bggr      # Y
 
 ## 用户态工具（`y900-local-pkgs/packages/y900-fd-3a`）
 
-包 `y900-fd-3a 0.1.2-1`（`local-source`，配方内直接 vendor C 源码、推导的标定头文件、脚本和文档，无 vendor `.so`/模型）：
+包 `y900-fd-3a 0.1.3-1`（`local-source`，配方内直接 vendor C 源码、推导的标定头文件、脚本和文档，无 vendor `.so`/模型）：
 
 - `ife980_fd_3a.c` + `y900_fd_calib.h` → `/usr/bin/ife980-fd-3a`
   - 原厂 tuned 推导的 AWB locus、8 档 CCM、4 档 17×13 LSC mesh（150 K LSC 滞回）
@@ -63,8 +63,8 @@ cat /sys/module/ov13b10/parameters/y900_bggr      # Y
 - `ife980_fd_hw.c` + `fd_route.sh` → `/usr/lib/y900-fd-3a/ife980-fd-hw`（0.1.2 default provider）
   - 通过继承的 `SOCK_SEQPACKET` fd 实现 Braun session 协议（Open/Focus/Shoot/Release/Controls/Close），复用 `ife980_fd_3a.c` 的 3A/标定核心，把 NV12 转 BGRA（前摄镜像、OV02B10 旋转 180°、luma coring unsharp 兜底）写入 4 槽共享帧环
   - `Shoot`：停预览 → `fd_route.sh fmt` 切 VFE PIX 到 native-4 全分辨率 → `a3_reapply` → 多帧 3A → MNDS 4px 填充到 16 对齐 native 宽度 → qcom-jenc 硬件 JPEG（失败回退 libjpeg-turbo）→ 恢复预览；实测输出 ov13b10 4208×3120、sc820acs 3264×2448、ov02b10 1600×1200
-  - 0.1.2 包安装默认 broker drop-in（`Y900_BROKER_HW_CMD=/usr/lib/y900-fd-3a/ife980-fd-hw`）与 modprobe 文件；可删两文件重启回退 Braun。`Y900_FD_SHARPEN/LIFT/CONTRAST/ABF/Y_TARGET` 可调
-  - 0.1.1 曾在 `.23` 通过 Dux CLI/GUI、v4l2loopback `/dev/video42`、DroidLoom 共享路径与 Braun 回退验证（CP477）；0.1.2 全分辨率 still 与默认包等待 `.25` 安装/重启窗口 boot 验证
+  - 0.1.2/0.1.3 包安装默认 broker drop-in（`Y900_BROKER_HW_CMD=/usr/lib/y900-fd-3a/ife980-fd-hw`）与 modprobe 文件；可删两文件重启回退 Braun。`Y900_FD_SHARPEN/LIFT/CONTRAST/ABF/Y_TARGET` 可调；0.1.3 修 `run_fd_calib.sh` 对 `tb522fu_rear_capture` 固定 SBGGR10 的检查。
+  - 0.1.1 曾在 `.23` 通过 Dux CLI/GUI、v4l2loopback `/dev/video42`、DroidLoom 共享路径与 Braun 回退验证（CP477）；0.1.2 `.25` 已安装，CP481/CP483 完成默认 FD boot、全分辨率 still、v4l2loopback、Braun 回退与 r46 动态 Iris record 验证
 
 ### 板端命令
 
@@ -99,10 +99,10 @@ sudo /usr/lib/y900-fd-3a/run_fd_calib.sh ov02b10
 - 前摄固定曲线扫描：`lift=-0.1/contrast=0.5` 对比度约 +10%；ABF clamp 0..100 修正；离线评估 `unsharp sigma=1.2 amt=0.8` 中心梯度 +42%（仅 provider 锐化参数候选）。
 - 主机单测：`SELFTEST PASS` / `AARCH64_BUILD_OK` / `NV12_BPL_FULLRANGE_OK` / `HOST_TEST_PASS`。
 
-### pending-board
+### pending-board / pending-user
 
-- **0.1.2 默认 FD 启动验证**：`.25` 已 sync 并安装 `y900-fd-3a 0.1.2-1`（CP480，Qkk 26 files 0 altered，新增 modprobe/drop-in，未重启/未切运行配置）；等待用户可接受的重启窗口确认 modprobe 参数 Y/Y、broker 日志 `hardware y900-fd-hw`、Dux Camera 预览/全分辨率拍照/对焦/录像、v4l2loopback、Braun 回退；同时评估默认 `Y900_FD_SHARPEN=0.45` 的观感/FPS/CPU。
-- **后副近摄**：OV02B10 约 30 cm 仍散焦，需 5–15 cm 近摄验 `back_macro_pmic_flash` 固定微距焦段。
-- **已验但应用登录态待补**：Dux Camera CLI/GUI、v4l2loopback `/dev/video42`、DroidLoom `dumpsys media.camera` 共享路径与 Braun 回退已在 CP477 验证；WeMeet / DroidLoom 真实 app 登录态调用相机仍需后续补测。
-- **画质与 IPE**：FD 无 ASF/GTM/LTM；当前 provider 用轻量 luma coring unsharp（默认 0.45）兜底，后续 IPE 驱动落地后可替换；全分辨率 still 已用 qcom-jenc 硬件编码验证（CP479）。
+- **已完成的默认 FD boot（CP481/CP483）**：CHG 恢复重启 boot `08a91bcf…`；`.26` 安装 `dux-camera 0.1.0.r46.gcd138e8-1` + `y900-fd-3a 0.1.3-1`，Qkk 409/0 与 26/0 altered；broker `hardware y900-fd-hw`；三摄 full-res still 均 rc=0（ov13 4208×3120、sc 3264×2448、ov02 1600×1200，qcom-jenc capture~1.0–1.1s + encode 8–55ms）；v4l2loopback 20 帧 rc=0；`duxcamera record` 自动发现 `/dev/video20`（R46 修复 `/dev/video16` 漂移），H264 1632×1224/2033ms 与 1402×1040/1033ms 均 rc=0；Braun 回退实测成功并恢复 FD。
+- **用户对光后补验**：暗场（Y≈5–18）下无法判定 luma unsharp 0.45 的真实观感/色彩与 `Y900_FD_SHARPEN` FPS/CPU；OV02B10 5–15 cm 固定微距近摄未复验。
+- **登录态补验**：当前 greeter 无桌面 niri、`droidloomd` inactive；Dux GUI、WeMeet `/dev/video42` 真实通话、DroidLoom Camera2 及带音频录像待用户登录后补验。
+- **画质与 IPE**：FD 无 ASF/GTM/LTM；当前 provider 用轻量 luma coring unsharp（默认 0.45）兜底，后续 IPE 驱动落地后可替换；全分辨率 still 已用 qcom-jenc 硬件编码验证（CP479/CP483）。
 - **按用户 2026-12-25 决策**：不再做 Braun 明亮外景 AE 复测；生产路线直接采用 IFE980 FD 硬件 ISP（降低 CPU/GPU 占用），最终目标取代 Braun。
