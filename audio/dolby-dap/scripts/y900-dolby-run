@@ -1,0 +1,17 @@
+#!/bin/sh
+# Launch the PipeWire filter-chain using the selected stock DAP profile.
+# Profile selection is a per-user symlink at ~/.config/y900-dolby/profile.
+set -eu
+prof=${XDG_CONFIG_HOME:-"$HOME/.config"}/y900-dolby/profile
+if [ ! -e "$prof" ]; then
+    prof=/usr/share/y900-dolby/profiles/landscape.params
+fi
+if [ ! -r "$prof" ]; then
+    echo "y900-dolby-run: unreadable profile: $prof" >&2
+    exit 1
+fi
+export Y900_DOLBY_PARAMS="$prof"
+export LADSPA_PATH=/usr/lib/y900-dolby
+export Y900_DOLBY_HELPER=/usr/lib/y900-dolby/bin/y900-dap-helper
+export Y900_DOLBY_LIBDIR=/usr/lib/y900-dolby/lib64
+exec /usr/bin/pipewire -c /usr/share/y900-dolby/dolby.conf

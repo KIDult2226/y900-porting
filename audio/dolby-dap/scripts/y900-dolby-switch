@@ -1,0 +1,22 @@
+#!/bin/sh
+# Select one of the stock DAX speaker profiles and restart the DAP service.
+set -eu
+name=${1:?usage: y900-dolby-switch landscape|portrait|game}
+case "$name" in
+    landscape|portrait|game) ;;
+    *) echo "unknown profile: $name" >&2; exit 2 ;;
+esac
+prof=/usr/share/y900-dolby/profiles/$name.params
+if [ ! -r "$prof" ]; then
+    echo "missing profile: $prof" >&2
+    exit 1
+fi
+dir=${XDG_CONFIG_HOME:-"$HOME/.config"}/y900-dolby
+mkdir -p "$dir"
+tmp=$dir/.profile.$$
+ln -sfn "$prof" "$tmp"
+mv -Tf "$tmp" "$dir/profile"
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user try-restart y900-dolby.service 2>/dev/null || true
+fi
+echo "Y900 Dolby DAP profile selected: $name"

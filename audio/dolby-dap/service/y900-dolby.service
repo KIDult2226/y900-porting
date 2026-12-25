@@ -1,0 +1,17 @@
+[Unit]
+Description=Y900 Dolby DAP3 internal speakers
+PartOf=graphical-session.target pipewire.service
+Wants=pipewire.service wireplumber.service
+After=pipewire.service wireplumber.service
+ConditionPathExists=/usr/lib/y900-dolby/bin/y900-dap-helper
+ConditionPathExists=/usr/share/y900-dolby/dolby.conf
+
+[Service]
+Type=simple
+Environment=LADSPA_PATH=/usr/lib/y900-dolby
+ExecStartPre=/usr/bin/sha256sum --strict -c /usr/share/y900-dolby/SHA256SUMS
+ExecStart=/usr/bin/y900-dolby-run
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target
