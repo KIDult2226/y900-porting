@@ -6,6 +6,7 @@ from pathlib import Path
 import json
 import os
 import shutil
+import struct
 import sys
 import xml.etree.ElementTree as ET
 
@@ -166,10 +167,14 @@ def ir_file(tuning):
     # Portrait / all-zero AO: a flat minimum-phase IR.
     if all(g == 0 for _, g, _ in tuning['audio_opt']):
         out = HERE / 'build/portrait-flat.irs'
-        from scipy.io import wavfile
-        imp = np.zeros(4096, dtype='<f4')
+        imp = np.zeros((4096, 2), dtype='<f4')
         imp[0] = 1.0
-        wavfile.write(out, RATE, np.column_stack((imp, imp)))
+        data = imp.tobytes()
+        fmt = struct.pack('<HHIIHHH', 3, 2, RATE, RATE * 8, 8, 32, 0)
+        chunks = (b'fmt ' + struct.pack('<I', len(fmt)) + fmt +
+                  b'fact' + struct.pack('<II', 4, len(imp)) +
+                  b'data' + struct.pack('<I', len(data)) + data)
+        out.write_bytes(b'RIFF' + struct.pack('<I', 4 + len(chunks)) + b'WAVE' + chunks)
         return out
     raise ValueError('No AO IR source for ' + tuning['name'])
 
@@ -196,6 +201,9 @@ def graph_for(tuning, profile):
             return default
         return attr(e, 'value') == 'true'
 
+    dec = pval('surround-decoder-enable') == 'true'
+    surround_boost = int(pval('surround-boost'))
+    virtualizer = pval('virtualizer-enable') == 'true'
     controls = dict(
         Regulator=int(toggled('regulator-enable', True)),
         Bass=int(toggled('bass-mbdrc-enable', True)),
@@ -203,7 +211,8 @@ def graph_for(tuning, profile):
         DeEss=int(toggled('regulator-sibilance-suppress-enable', True)),
         Level=int(pval('volume-leveler-enable') == 'true'),
         Dialog=int(pval('dialog-enhancer-enable') == 'true'),
-        Space=0, VolMax=int(pval('volmax-boost')) / 16,
+        Space=int(dec and (surround_boost > 0 or virtualizer)),
+        VolMax=int(pval('volmax-boost')) / 16,
         PreReg=0, Reserve=0, Anchor=0,
     )
     vb_on = int(pval('virtual-bass-process-enable') == 'true')
@@ -252,6 +261,14 @@ def build(tuning_name='speaker_landscape', profile_name='Music'):
     diag_db = int(pv('dialog-enhancer-amount')) * .6
     nominal_db = int(pv('volmax-boost')) / 16
     program_db = int(pv('volume-leveler-out-target')) / 16
+    surround_boost = int(pv('surround-boost'))
+    # Preserve the existing 0.055 side-reflection coefficient at the vendor
+    # Movie boost (49 = 3.0625 dB). Music/Dynamic have boost 0 and stay dry;
+    # game uses boost 96 (6 dB) and scales to 0.108. This is a local stereo
+    # surround approximation, not Dolby's private virtualizer renderer.
+    surround_gain = .055 * surround_boost / 49.0
+    if surround_boost == 0 and pv('virtualizer-enable') == 'true':
+        surround_gain = .055
     vb = tuning['vb']
     wet_release = 1 - exp(-1000 / (RATE * vb[5]))
     b0, a1, a2 = (np.array([265962279, -531901772, 263511889], dtype=float) / (1 << 28))
@@ -293,6 +310,7 @@ static const float ceq[BINS] = {row(tuning['ceq'])};
 static const float sib_knee[6] = {row(tuning['sib'])};
 #define DIALOG_DB {diag_db:.6f}f
 #define NOMINAL_DB {nominal_db:.6f}f
+#define SURROUND_GAIN {surround_gain:.12g}
 #define PROGRAM_DB {program_db:.6f}f
 #define WET_RELEASE {wet_release:.12g}
 ''')

@@ -4,7 +4,7 @@
 
 - `landscape/` = `speaker_landscape/Music` (VolMax 3 dB)
 - `portrait/` = `speaker_portrait/Music` (ComplexEQ/DeEss off)
-- `game/` = `speaker_game/game` (VolMax 7 dB)
+- `game/` = `speaker_game/game` (VolMax 7 dB, surround boost 96)
 
 每个目录含 ARM64 `y900_stockdax.so`、`media.irs`、`stockdax.conf`、`profile.json`、`SHA256SUMS`。
 

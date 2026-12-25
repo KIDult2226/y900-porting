@@ -339,10 +339,12 @@ static LADSPA_Handle instantiate(const LADSPA_Descriptor *desc, unsigned long ra
         while (i+1 < NB && 2.0*k*RATE/N > regulator[i].hz + regulator[i+1].hz) i++;
         p->band[k] = i;
         /* Optional stereo experiment, not an object renderer. Preserve M;
-         * add a small angled, nine-sample side reflection above the lows. */
+         * add a small angled, nine-sample side reflection above the lows.
+         * SURROUND_GAIN is zero for Music/Dynamic (surround-boost=0) and
+         * scales from the vendor boost for game/Movie profiles. */
         float hz = (float)k*RATE/N;
         float width = clamp01((hz-500)/800)*clamp01((9500-hz)/3500);
-        p->side[k] = .055f*width*cexpf(-I*(2*M_PI*9*k/N));
+        p->side[k] = SURROUND_GAIN*width*cexpf(-I*(2*M_PI*9*k/N));
     }
     activate(p);
     return p;
