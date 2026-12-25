@@ -13,14 +13,14 @@ SM8750 的 IFE0/1/2 Full 路径（`qcom_camss` IFE980 FD）已经在 `KIDult2226
 
 ### 实验开关与安全默认
 
-合并后的 `y900/loom10` **默认不启用**实验性 IFE980 FD / BGGR 相位，保持原 Braun RDI（GRBG）路径不变：
+合并后的 `y900/loom10` 模块参数默认值仍为 `ife980_fd=0` / `y900_bggr=0`，保持单独装内核时与 Braun RDI 兼容；`y900-fd-3a 0.1.2-1` 包会安装 `/etc/modprobe.d/90-y900-camera-fd.conf` 和 `/etc/systemd/system/y900-camera-broker.service.d/10-fd.conf`，重启后把 IFE980 FD 设为 broker 默认后端。模块参数仍可用 `ife980_fd=0` / `y900_bggr=0` 覆盖调试。
 
-| 模块参数 | 默认 | 启用 IFE980 FD 时 |
+| 模块参数 | 内核默认 | FD 后端启用值 |
 |---|---|---|
 | `qcom_camss.ife980_fd` | `0`（关闭） | `1` |
 | `ov13b10.y900_bggr` | `0`（GRBG） | `1`（SBGGR10 + 行偏移） |
 
-启用方式（写 modprobe 配置后重启，模块在启动时加载）：
+手工启用方式（或由 0.1.2 包提供，重启生效）：
 
 ```sh
 printf '%s\n' \
@@ -33,6 +33,8 @@ cat /sys/module/qcom_camss/parameters/ife980_fd   # Y
 cat /sys/module/ov13b10/parameters/y900_bggr      # Y
 ```
 
+回退 Braun：删除 `/etc/systemd/system/y900-camera-broker.service.d/10-fd.conf` 与 `/etc/modprobe.d/90-y900-camera-fd.conf`，`systemctl daemon-reload` 后重启。
+
 三摄路由（媒体链接由 `run_fd_calib.sh` 按需建立，退出时恢复默认禁用）：
 
 | 摄像头 | 角色 | CSIPHY → CSID → VFE | 输入 → 输出 |
@@ -43,7 +45,7 @@ cat /sys/module/ov13b10/parameters/y900_bggr      # Y
 
 ## 用户态工具（`y900-local-pkgs/packages/y900-fd-3a`）
 
-包 `y900-fd-3a 0.1.1-1`（`local-source`，配方内直接 vendor C 源码、推导的标定头文件、脚本和文档，无 vendor `.so`/模型）：
+包 `y900-fd-3a 0.1.2-1`（`local-source`，配方内直接 vendor C 源码、推导的标定头文件、脚本和文档，无 vendor `.so`/模型）：
 
 - `ife980_fd_3a.c` + `y900_fd_calib.h` → `/usr/bin/ife980-fd-3a`
   - 原厂 tuned 推导的 AWB locus、8 档 CCM、4 档 17×13 LSC mesh（150 K LSC 滞回）
@@ -58,9 +60,11 @@ cat /sys/module/ov13b10/parameters/y900_bggr      # Y
 - `compare_frames.py` → `/usr/lib/y900-fd-3a/compare_frames.py`
   - 主机侧 padded NV12 自动 bpl（1664/1408/832）与 YUYV 对比、full/limited range、`--rotate 180`、离线 `--sharpen/--sigma` 评估；需要 Python `numpy`/`Pillow`
 - `test_host.sh`（源码树）：host 编译 + `--selftest` + aarch64 交叉编译 + padded NV12 回归
-- `ife980_fd_hw.c` + `fd_route.sh` → `/usr/lib/y900-fd-3a/ife980-fd-hw`（0.1.1 实验 provider）
-  - 通过继承的 `SOCK_SEQPACKET` fd 实现 Braun session 协议（Open/Focus/Shoot/Release/Controls/Close），复用 `ife980_fd_3a.c` 的 3A/标定核心，把 NV12 转 BGRA（前摄镜像、OV02B10 旋转 180°）写入 4 槽共享帧环，仍照片用 libjpeg-turbo 按 FD 预览分辨率编码
-  - `y900-camera-broker` 新增 `Y900_BROKER_HW_CMD=/usr/lib/y900-fd-3a/ife980-fd-hw` 实验开关（默认仍连 Braun）；打开后 Dux Camera / DroidLoom Camera2 / broker v4l2loopback 全部走 FD 3A 路径；**provider 尚未板端验证，默认不启用**
+- `ife980_fd_hw.c` + `fd_route.sh` → `/usr/lib/y900-fd-3a/ife980-fd-hw`（0.1.2 default provider）
+  - 通过继承的 `SOCK_SEQPACKET` fd 实现 Braun session 协议（Open/Focus/Shoot/Release/Controls/Close），复用 `ife980_fd_3a.c` 的 3A/标定核心，把 NV12 转 BGRA（前摄镜像、OV02B10 旋转 180°、luma coring unsharp 兜底）写入 4 槽共享帧环
+  - `Shoot`：停预览 → `fd_route.sh fmt` 切 VFE PIX 到 native-4 全分辨率 → `a3_reapply` → 多帧 3A → MNDS 4px 填充到 16 对齐 native 宽度 → qcom-jenc 硬件 JPEG（失败回退 libjpeg-turbo）→ 恢复预览；实测输出 ov13b10 4208×3120、sc820acs 3264×2448、ov02b10 1600×1200
+  - 0.1.2 包安装默认 broker drop-in（`Y900_BROKER_HW_CMD=/usr/lib/y900-fd-3a/ife980-fd-hw`）与 modprobe 文件；可删两文件重启回退 Braun。`Y900_FD_SHARPEN/LIFT/CONTRAST/ABF/Y_TARGET` 可调
+  - 0.1.1 曾在 `.23` 通过 Dux CLI/GUI、v4l2loopback `/dev/video42`、DroidLoom 共享路径与 Braun 回退验证（CP477）；0.1.2 全分辨率 still 与默认包等待 `.25` 安装/重启窗口 boot 验证
 
 ### 板端命令
 
@@ -97,6 +101,8 @@ sudo /usr/lib/y900-fd-3a/run_fd_calib.sh ov02b10
 
 ### pending-board
 
+- **0.1.2 默认 FD 启动验证**：`.25` 已 sync 并安装 `y900-fd-3a 0.1.2-1`（CP480，Qkk 26 files 0 altered，新增 modprobe/drop-in，未重启/未切运行配置）；等待用户可接受的重启窗口确认 modprobe 参数 Y/Y、broker 日志 `hardware y900-fd-hw`、Dux Camera 预览/全分辨率拍照/对焦/录像、v4l2loopback、Braun 回退；同时评估默认 `Y900_FD_SHARPEN=0.45` 的观感/FPS/CPU。
 - **后副近摄**：OV02B10 约 30 cm 仍散焦，需 5–15 cm 近摄验 `back_macro_pmic_flash` 固定微距焦段。
-- **FD provider 板端验证**：`y900-fd-3a 0.1.1-1`（`ife980-fd-hw` + broker `Y900_BROKER_HW_CMD` 开关）尚未出正式包/未通过 broker 服务验证；独立二进制在 Y900 上测试通过：三摄各 20 帧 BGRA、still JPEG（SOI/EOI）、连续 Open/Close 切换和 OV13B10 Focus 回复（best=368）。仍需验证 `.22` 包安装、broker 拉起 provider 后 `org.braun` 三摄名单、Dux Camera 预览/拍照/对焦、v4l2loopback（WeMeet）、DroidLoom Camera2、以及切回 Braun 默认的回退；当前 still 为 FD 预览分辨率，缺全分辨率 still、ASF/GTM/LTM/锐化（需要 IPE 或 provider 后处理）。
-- **按用户 2026-12-25 决策**：不再做 Braun 明亮外景 AE 复测；生产路线直接采用 IFE980 FD 硬件 ISP（降低 CPU/GPU 占用）。
+- **已验但应用登录态待补**：Dux Camera CLI/GUI、v4l2loopback `/dev/video42`、DroidLoom `dumpsys media.camera` 共享路径与 Braun 回退已在 CP477 验证；WeMeet / DroidLoom 真实 app 登录态调用相机仍需后续补测。
+- **画质与 IPE**：FD 无 ASF/GTM/LTM；当前 provider 用轻量 luma coring unsharp（默认 0.45）兜底，后续 IPE 驱动落地后可替换；全分辨率 still 已用 qcom-jenc 硬件编码验证（CP479）。
+- **按用户 2026-12-25 决策**：不再做 Braun 明亮外景 AE 复测；生产路线直接采用 IFE980 FD 硬件 ISP（降低 CPU/GPU 占用），最终目标取代 Braun。
