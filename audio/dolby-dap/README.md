@@ -117,3 +117,18 @@ Production builds are done by the GitHub-hosted `y900-local-pkgs`
 - Volume leveler/VolMax behavior follows the stock DAP parameters; system
   volume placement relative to the filter is the same as StockDAX
   (`y900.internal.stockdax` sink).
+
+## Rollback to StockDAX
+
+```bash
+systemctl --user disable --now y900-dolby.service
+systemctl --user enable --now y900-stockdax.service
+cp ~/.local/share/y900-dolby/nirirotate-stockdax.rollback \
+   ~/.local/bin/y900-niri-rotate-stockdax
+# optional: pacman -R y900-dolby-dap
+```
+
+The rotation wrapper installed for DAP prefers `y900-dolby.service`, falls
+back to StockDAX, and uses the same landscape/portrait orientation mapping.
+The StockDAX files, unit and profile pack are left untouched by the DAP package;
+`~/.config/y900-dolby/profile` can remain after rollback.

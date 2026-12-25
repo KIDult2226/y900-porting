@@ -29,7 +29,7 @@
 - **[docs/REPRODUCE.md](docs/REPRODUCE.md)** — 最短路径复现教程：从原厂 Android 2.5.10.076 刷入、建 rootfs/boot 镜像、更新内核到可日用系统。
 - **[configs/y900/](configs/y900/)** — 实机脱敏配置模板：niri、Dux/DMS、EasyEffects、自动亮度 daemon、systemd/udev/modprobe。
 - **[docs/DUX-LENOVO-EXTRAS.md](docs/DUX-LENOVO-EXTRAS.md)** · **[docs/DROIDLOOM-Y900.md](docs/DROIDLOOM-Y900.md)** · **[docs/ANDROID-HARDWARE-EVIDENCE.md](docs/ANDROID-HARDWARE-EVIDENCE.md)** · **[docs/REPRODUCE.md 2.10](docs/REPRODUCE.md#210-板端自更新release-直装与回退)** · **[docs/BUILD.md](docs/BUILD.md)** · **[docs/PACMAN-REPO-Y900.md](docs/PACMAN-REPO-Y900.md)** · **[docs/PACKAGING-STANDARD.md](docs/PACKAGING-STANDARD.md)** · **[docs/PACKAGING-MATRIX.md](docs/PACKAGING-MATRIX.md)** · **[docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md)** · **[docs/RELEASES.md](docs/RELEASES.md)**
-- 仓库：[linux](https://github.com/KIDult2226/linux)（`y900/loom10`）、[dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras)、[droidloom](https://github.com/KIDult2226/droidloom)（Y900 部分）、[y900-porting](https://github.com/KIDult2226/y900-porting)（本仓库，含 `flash/arch/` 与 `audio/loom10-stock/`）、私有 `y900-local-pkgs`（所有新落地包与本地方案唯一来源）。
+- 仓库：[linux](https://github.com/KIDult2226/linux)（`y900/loom10`）、[dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras)、[droidloom](https://github.com/KIDult2226/droidloom)（Y900 部分）、[y900-porting](https://github.com/KIDult2226/y900-porting)（本仓库，含 `flash/arch/`、`audio/dolby-dap/` 与 `audio/loom10-stock/`）、私有 `y900-local-pkgs`（所有新落地包与本地方案唯一来源）。
 
 ### 线 B · Universal 通用软件
 
@@ -64,7 +64,7 @@
 | 内存 / 存储 SKU | ZRAM 大小/`vm.min_free_kbytes` 由 `y900-zram-setup` 按 RAM 缩放；DroidLoom memory-pressure 阈值按 `MemTotal` 缩放；`userdata`/`boot_b` LBA 从本机 GPT 解析；portable root-id 兼容 8+128、12+256 与 16+512 |
 | 桌面（线 B） | 栈清单与最新 release 以 [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) 的 `stacks/desktop.json` 与 GitHub Releases 为准（当前 latest `desktop-2026.12.25.1`，Dux Shell `cae001ca7`；aarch64 + x86_64 双架构）；`[y900]` 消费 `releases/latest/download`，`build-all.yml` 手动触发 |
 | Y900 定制 | 联想附加功能（键盘 RGB、灯环、手电筒、原厂 AON 注视不息屏）、自动亮度、电源策略、配置模板；本地包与 PWA 类应用统一走私有 `[y900-local]` 源（见 [PACKAGING-MATRIX.md](docs/PACKAGING-MATRIX.md)） |
-| 音频 | 六路 AW88461 上限 1023 + Awinic 监测回退；内核 `y900/audio` + `audio/loom10-stock` 用户态；参考机运行 `y900-stockdax.service` landscape profile（私有输入构建），`y900-studio2` 保留回退；EasyEffects STAX AutoEq 预设模板 |
+| 音频 | 六路 AW88461 上限 1023 + Awinic 监测回退；内核 `y900/audio`；用户态原厂 Dolby DAP2 精确复刻 `y900-dolby-dap 1.0.0-4` 已落板（`y900-dolby.service` enabled，保留 `y900.internal.stockdax` 节点，源码 `audio/dolby-dap/`），StockDAX 源码在 `audio/loom10-stock/` 且 `y900-stockdax`/`y900-studio2` 保留回退；最终桌面登录听感待验收；EasyEffects STAX AutoEq 预设模板 |
 | Android 应用 | [DroidLoom](https://github.com/KIDult2226/droidloom) `main` `c7e183f`（上游 release 67 基线）：平板身份、Activity Embedding、微信分栏、Monet、App Freezer、自适应内存压力策略（8+128/12+256/16+512）；UnifiedPush 由 phonewave-pushd 提供 |
 | 锁屏 | Gaze 前摄刷脸（仅 Dux 锁屏，HWKM 封存），首次登录仍用密码；AON 眼动注视不息屏按需供电 |
 | 待办 / 边界 | TPM、USB Host/DP、触觉等仍阻塞或待验；手写笔/CPS8601/ath12k 修复与 8+128/12+256/16+512 自适应配置待板端实机复核；私有固件/Dolby/IR/Gaze 包不随仓库分发 |
@@ -92,7 +92,8 @@
 │   ├── README.md             配置模板总览与脱敏说明
 │   └── y900/                 实机模板：niri / dms / easyeffects / ambient / system
 ├── flash/arch/               刷机套件（rootfs overlay、固件/镜像构建脚本、板端更新脚本、root-id 助手）
-├── audio/loom10-stock/       StockDAX 用户态源码、profile 与部署/回滚脚本
+├── audio/dolby-dap/          原厂 Dolby DAP2 精确复刻（LADSPA bridge / Bionic helper / service，私有 runtime 不入库）
+├── audio/loom10-stock/       StockDAX 用户态源码、profile 与部署/回滚脚本（保留回退）
 └── assets/                   截图
 ```
 

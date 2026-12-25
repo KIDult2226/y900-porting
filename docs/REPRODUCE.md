@@ -525,7 +525,21 @@ Gaze 锁屏（可选）：Gaze/PAM 包（`gaze-y900`、`gaze-y900-camera-gui`）
 #### 2.9.2 音频
 
 - 内核 `y900/audio` 已在 Image 中；DTB 六路最大音量 1023，UCM/拓扑在 `flash/arch/overlay`（首启已装）。
-- 用户态 StockDAX（可选，会替换默认内放路由）：
+- 用户态原厂 Dolby DAP2（参考机当前启用）：包 `y900-dolby-dap 1.0.0-4` 提供
+  `y900-dolby.service`，保留 `y900.internal.stockdax` 节点；源码/桥接/参数/回退见
+  [`audio/dolby-dap/README.md`](../audio/dolby-dap/README.md)。当前参考机
+  `y900-dolby.service` enabled、`y900-stockdax.service` disabled（保留回退）；最终桌面
+  登录听感与旋转 profile 联动待用户验收。回退：
+
+  ```bash
+  systemctl --user disable --now y900-dolby.service
+  systemctl --user enable --now y900-stockdax.service
+  cp ~/.local/share/y900-dolby/nirirotate-stockdax.rollback \
+     ~/.local/bin/y900-niri-rotate-stockdax
+  # 可选：pacman -R y900-dolby-dap
+  ```
+
+- 用户态 StockDAX（回退，会替换默认内放路由）：
 
   ```bash
   # 需要私有输入（原厂 DAX XML、IR 等，参见 audio/loom10-stock/README.md）
@@ -536,7 +550,7 @@ Gaze 锁屏（可选）：Gaze/PAM 包（`gaze-y900`、`gaze-y900-camera-gui`）
   systemctl --user enable --now y900-stockdax.service
   ```
 
-  失败或要回到参考机默认路由时按 `audio/loom10-stock/ROLLBACK-STOCKDAX.md` 恢复 `y900-studio2`。`y900-studio2` 的原始 profile 为参考机私有配置。
+  从 DAP 回到 StockDAX 或再恢复 `y900-studio2`，按 `audio/loom10-stock/ROLLBACK-STOCKDAX.md`；`y900-studio2` 的原始 profile 为参考机私有配置。
 - 蓝牙耳机 EQ（STAX SPIRIT S3）：按 `configs/y900/easyeffects/README.md` 复制预设、替换 autoload 设备 MAC、合并 `easyeffectsrc.snippet`。
 
 #### 2.9.3 DroidLoom 与 Android 应用
@@ -748,7 +762,7 @@ camera/IRIS/AON services、NPU activate verify、zramctl/free/内存压力服务
 11. **Wi-Fi / 蓝牙固件路径**。`y900/loom10` 的 ath12k `peach hw2.0` entry 用 `.dir = "PEACH/hw2.0"` 且 `.board_api1_only = true`，固件放 `ath12k/PEACH/hw2.0/`（不是 `WCN7850/hw2.0` 或 `WCN7861/hw2.0`）：`amss.bin`、`m3.bin`、`aux_ucode.bin`、`tmel.bin`、`regdb.bin`、`qdss_trace_config.bin`（由 `qdss_trace_config_v2.cfg` 改名）和 `board.bin`。驱动只读 `board.bin`；dmesg 报错里出现的 `board-2.bin` 只是 `core.c` 的报错字符串，不用找。`board.bin` 是 `bdwlan.elf` 的 `.data` LOAD 段（文件偏移 0x400，长度 0x1e2d0 = 123600 B），不是 ELF 本身，也不是 `bdwlan.bin`；`make-firmware-overlay.sh` 会自动抽出。蓝牙 `btqca`/`hci_qca` 会给 DTS 的 `firmware-name` 加 `qca/` 前缀，所以需要 `qca/brhbtfw20.tlv`、`qca/lenovo/tb522fu/brhbtnv20.bin`、`qca/brhperifw20.tlv`、`qca/brhperinv20.bin`、`qca/tmel_peach_20.elf`；原厂地址写 `/etc/modprobe.d/90-tb522fu-bluetooth.conf`（0600）可让 `hci_qca` 单次 setup；DMS 启动前 `~/.local/libexec/y900-wait-bluez` 等待 org.bluez（最多 30 s）。
 12. **DroidLoom 渲染后端**。不要设置 `debug.renderengine.backend=skiavkthreaded`；在 Turnip 上会导致 `GaneshVkRenderEngine` 析构崩溃、framework 反复重启。保持默认 SkiaGL。
 13. **DroidLoom 内存/进程策略（8+128/12+256 等注意）**。`droidloomd.service` 不设 `MemoryMax/MemoryHigh`；宿主压力用 `droidloom-memory-pressure.service` 调 `am kill-all`；脚本阈值按 `MemTotal` 自动缩放（16GB 参考值约 1536/1024/512MB，12GB 相应降低），也可用 `DROIDLOOM_MP_*` 覆盖；THP 由 `tb522fu-thp-madvise.service` 持久设为 `madvise`。ZRAM 与 `vm.min_free_kbytes` 由 `y900-zram-setup` 按内存计算（ZRAM 50%，上限 8GiB，下限 1GiB；不再固定 4G/64MB）。
-14. **音频边界**。日用六路硬件上限 1023，monitor 超时/异常回 767 并 ramp；不要裸写 1023 或提高增益绕过 Awinic 监测。StockDAX 与 Studio2 只保留一个音频路由；切换前停流并备份 `~/.local/state/y900-stockdax/`。
+14. **音频边界**。日用六路硬件上限 1023，monitor 超时/异常回 767 并 ramp；不要裸写 1023 或提高增益绕过 Awinic 监测。DAP（`y900-dolby.service`）与 StockDAX/Studio2 只保留一个音频路由；当前参考机 DAP 启用、StockDAX 保留回退，切换前停流并备份 `~/.local/state/y900-stockdax/`，DAP 回退见 `audio/dolby-dap/README.md`。
 15. **配置模板占位符**。`configs/y900/` 中 `/home/USER`、蓝牙 MAC（`XX_XX_XX_XX_XX_XX`）必须替换；`dms/plugin_settings.json` 不含个人设备 ID/局域网主机；逐机 ICC/3D LUT/Gaze 包/原厂固件不公开分发。
 16. **AON 注视不息屏**。模块按需上电，daemon 仅在解锁+亮屏时打开 `/dev/tb522fu-aon-cam`；停止/锁屏/关屏会下电。`lenovo-extras-ctl attention status` 可查状态；后台模块常驻约 20 KB 但不持电。
 17. **SPlayer/WPS 等应用已知坑**。WPS 崩溃与 `lastSkin=2018white_dark`/`kconfigcenter` 缓存有关，清理 `~/.config/Kingsoft/Office.conf` 里的皮肤键及配置中心缓存（参考机备份 `~/.local/state/wps-fix-20261220/`）；SPlayer-Next 是 ARM64 包，首次启动依赖 Dux 重启后可见。
@@ -765,7 +779,8 @@ camera/IRIS/AON services、NPU activate verify、zramctl/free/内存压力服务
 - `flash/arch/firmware-manifest.tsv`：87 个厂商固件目标路径、大小、SHA-256 与来源。
 - `flash/arch/board/`：`self-update.sh`（板端 release 自更新、companion 安装/回退）与 zram 模板；旧 `prepare-boot-loom10.sh`/`select-kernel.loom*` 因绑定个人路径/用户名与缺失脚本已移除。
 - `configs/y900/`：niri、DMS、EasyEffects、ambient daemon、systemd/udev/modprobe、greetd niri 模板（已脱敏）。
-- `audio/loom10-stock/`：StockDAX 用户态源码、profile 打包/部署/回滚脚本（私有输入经 `Y900_AUDIO_PRIVATE` 传入）。
+- `audio/dolby-dap/`：原厂 Dolby DAP2 精确复刻的 LADSPA bridge、Bionic helper 启动器、systemd 用户服务/profile 切换（私有 runtime 不随仓库分发）。
+- `audio/loom10-stock/`：StockDAX 用户态源码、profile 打包/部署/回滚脚本（私有输入经 `Y900_AUDIO_PRIVATE` 传入；当前保留为 DAP 回退）。
 - 文档：`README.md`、`docs/Y900.md`、`docs/UNIVERSAL.md`、`docs/REPRODUCE.md`、`docs/REPOS.md`、`docs/BUILD.md`、`docs/RELEASES.md` 等。
 
 最新合适内核 release 由 [Releases](https://github.com/KIDult2226/linux/releases) 按资产发现（见 2.10；portable `boot_b`、Image/modules/DTB、userspace tar（含自适应 zram/memory-pressure 与手写笔/ath12k 模板）和 `SHA256SUMS`）；板端自更新见 2.10。旧 `arch-kit-*` 非通用 root-id `boot_b` release 已清理废弃，不再使用。

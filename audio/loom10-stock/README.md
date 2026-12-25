@@ -5,10 +5,13 @@ pack/profile tooling, deployment and rollback instructions for the Y900
 StockDAX3 speaker candidate. It is paired with the kernel source branch
 `KIDult2226/linux` `y900/audio-loom10-stock` (based on `y900/loom10`).
 
-**Status (2026-12-21):** userspace source plus guarded deploy/rollback tooling.
-The reference Y900 deployed the `landscape` profile through `y900-stockdax.service`
-on 2026-12-20 (see the hub tutorial and [Releases](../../docs/RELEASES.md));
-`y900-studio2.service` remains the fallback. Proprietary vendor inputs stay untracked.
+**Status (2026-12-25):** userspace source plus guarded deploy/rollback tooling.
+On the reference Y900, exact stock **Dolby DAP2** (`y900-dolby-dap 1.0.0-4`,
+`y900-dolby.service`) is now the enabled host effect; StockDAX
+(`y900-stockdax.service`, landscape profile) remains installed as the rollback
+target and `y900-studio2.service` remains the older fallback. DAP bridge/helper,
+node routing, `pw-play`, three profiles and offline oracle passed; final user
+desktop-login listening check is pending. Proprietary vendor inputs stay untracked.
 
 ## Layout
 
