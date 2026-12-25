@@ -18,7 +18,7 @@
 
 | 组件 | 源仓库 | 栈 pin（`stacks/desktop.json`） | 包名 | 更新方式 |
 |---|---|---|---|---|
-| niri | `KIDult2226/niri` | `ca5551d8` | `niri-dux-touch` | 改 pin/合并后手动 `build-all.yml`（`arch=both|arm64`，传 `release_tag`）或本地构建；板端 `pacman -Syu` 从 `[y900]` 拉最新 release |
+| niri | `KIDult2226/niri` | `e8b64357` | `niri-dux-touch` | 改 pin/合并后手动 `build-all.yml`（`arch=both|arm64`，传 `release_tag`）或本地构建；板端 `pacman -Syu` 从 `[y900]` 拉最新 release |
 | Dux Shell | `KIDult2226/DankMaterialShell` | `020444034c` | `dux-shell-touch` | 含系统监视器延迟建页、window-minimize/popup 动效与自动亮度＋注视不息屏快速设置；当前 release 已包含 |
 | Dux Files | `KIDult2226/dux-files` | `e98b15ae` | `dux-files-touch` | 同上 |
 | Dux qml-common | `KIDult2226/dux-qml-common` | `a04d0ec2` | 由 Dux Shell/Files 构建时嵌入 | 同上（随依赖包） |
