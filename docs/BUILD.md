@@ -76,7 +76,7 @@ Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kern
 维护者发布新内核时必须同步核对：
 - Release 同时上传 core：`Image`、`modules.tar.gz`、`sm8750-lenovo-y900-acm.dtb`、`boot_b-<tag>.img`（portable）、`y900-*userspace-*.tar.gz`；以及 companion：`activate`、`activate.template`、`install-npu-bundle.sh`、`cdsp-session.sh`、`fw.sha256`、`tb522fu-cdsp-enable.ko/.note`、`activate-iris.sh`、`tb522fu-iris-loom10.service`、`tb522fu-camera-loom10.service`、`tb522fu-aon-cam.service`、`70-tb522fu-aon-cam.rules`、`tb522fu-gaze-awake`、`y900-pm3-read-pon`、`y900-pm3-pon.service` 与覆盖全部资产的 `SHA256SUMS`；
   - **userspace tar 用 `flash/arch/board/make-userspace-release.sh OUTPUT.tar.gz` 生成**（`DROIDLOOM_MEMORY_PRESSURE=...` 可指定 DroidLoom 源文件）。脚本只打包普通文件、全部 `--owner=0 --group=0 --numeric-owner`、不写 `./`/目录条目，禁止再用 `tar -czf ... .` 或从普通用户目录打包；发布前确认 `tar -tvzf` 中无目录条目且 `uid/gid` 为 `0/0`。
-  - `self-update.sh` 对所有 root 解包使用 `tar --no-same-owner --no-overwrite-dir -xzf ... -C /`，即使拿到旧归档也不会改写系统目录属主/权限。
+  - `self-update.sh` 对内核模块仍用 `tar --no-same-owner --no-overwrite-dir -xzf ... -C /`；userspace tar 先解到临时 staging 目录，逐 regular file 与目标 `cmp -s`：相同内容跳过以保留 `y900-porting-services` 等包归属文件的 pacman mtime，内容不同则 `install -Dm <原 mode>` 覆盖，缺失则补齐；拒绝非普通文件或 `..`/绝对路径；companion/unit 在内容相同时同样跳过覆盖（`install_if_changed`）。
 - `y900-porting` 的 `flash/arch/board/self-update.sh` 通过 `--plan` 按上述资产完整性自动选择最新 release（不写死日期 tag；可用 `RELEASE_TAG` 固定）；全量更新自动安装 companion 与 NPU bundle，`--companions-only` 只补与当前内核匹配的 companion；发布时核对 [RELEASES.md](RELEASES.md)；
 - 发布前做本机 `y900/build-kernel.sh` 构建和 DTB/模块/alias 静态校验；板端 `boot_b` 回读与功能验收完成前在 release notes 标注「待板端复验」。
 
