@@ -47,19 +47,35 @@ Two parameters present in the raw DMS dump (`ieid`, `vbon`) are rejected by
 `Dap2Process::setParam` with `-2`; they are removed from the packaged dumps.
 Output is byte-identical before/after removal and `apply_fail=0`.
 
-## Verification done on the workstation (offline oracle)
+## Verification done on the workstation and Y900 (offline + native board)
 
 - Bionic helper patched to interpreter `/usr/lib/y900-dolby/bin/linker64`
   runs under a staged root with only `LD_LIBRARY_PATH=/usr/lib/y900-dolby/lib64`.
+- On Y900 (`y900-dolby-dap 1.0.0-4`): SHA256SUMS 47/47, native helper
+  `apply_ok=80 apply_fail=0`, accepted 512-frame stereo F32 audio.
 - LADSPA bridge output vs direct helper output on a 2 s stereo noise signal:
-  sample-for-sample match after shift **511 frames**, relative error
-  `4.6e-7` (float rounding).
+  sample-for-sample match after shift **511 frames**; SPA filter-graph test
+  produced `n_input=2 n_output=2` and matched `Dap2Process` with -126 dB
+  residual. (The bridge had to use the real LADSPA `PortDescriptor=int`,
+  `PORT_AUDIO=0x8`; the initial 0x4/int-array mistake made PipeWire expose
+  zero audio ports.)
 - DAP engine itself has 512 frames latency; bridge adds 511 frames, so total
   filter latency is **1023 frames = 21.3 ms at 48 kHz**.
+- Y900 user service test with PipeWire active: nodes
+  `y900.internal.stockdax` / `.out` linked to the HiFi Speaker sink, `pw-play`
+  through the filter spawned the helper (RSS ~10 MiB), and stopping the
+  service reaped it. `y900-dolby-run` waits for the main PipeWire daemon
+  (`pw-cli info 0`) before starting the filter context to avoid a cold-start
+  graph race when the service pulls in `pipewire.service`.
 - Tested LADSPA callback sizes 256 and 512 (arbitrary sizes are buffered);
   helper failure switches to passthrough without killing the PipeWire process.
 - All three parameter dumps load with `apply_fail=0`; game output differs from
   Music, portrait matches landscape as the XML predicts.
+- Rotation wrapper `~/.local/bin/y900-niri-rotate-stockdax` was patched to
+  prefer `y900-dolby.service` and fall back to `y900-stockdax.service`; the
+  board package is enabled and StockDAX disabled for the user graphical
+  session. Final user desktop listening check is pending login (board was at
+  the greeter when deployed).
 
 ## Build the LADSPA plugin
 
@@ -92,9 +108,11 @@ Production builds are done by the GitHub-hosted `y900-local-pkgs`
 
 ## Status / boundaries
 
-- Host-side bridge proven; Y900 deployment and listening/route acceptance must
-  be done through the `y900-local-pkgs` pacman package, then StockDAX remains
-  the rollback target.
+- Host-side and Y900 service/bridge verification completed (pkgrel 4,
+  2026-12-25); StockDAX remains installed as the rollback target and its user
+  service/unit/profile packs are untouched. The final ear check and desktop
+  routing after a real graphical login remain for the user; board was at the
+  greeter during deployment.
 - Does not replace the ADSP/hardware speaker protection or VMAX/CALI_RE path.
 - Volume leveler/VolMax behavior follows the stock DAP parameters; system
   volume placement relative to the filter is the same as StockDAX
