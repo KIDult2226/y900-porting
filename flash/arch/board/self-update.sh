@@ -303,9 +303,9 @@ if [[ $COMPANIONS_ONLY != 1 ]]; then
 fi
 
 echo "installing userspace stylus/ath12k/memory templates"
-# Files must be root-owned; existing system directories keep their own
-# ownership/mode even when extracting on top of /.
-tar --no-same-owner --no-overwrite-dir -xzf "$userspace_asset" -C /
+# Package-owned helper files (y900-porting-services) must keep their pacman
+# mtime/content; only seed legacy paths that are still missing on the board.
+tar --no-same-owner --skip-old-files -xzf "$userspace_asset" -C /
 for f in /etc/modprobe.d/90-y900-ath12k.conf \
     /etc/udev/rules.d/90-tb522fu-stylus-notify.rules \
     /etc/sysctl.d/90-y900-zram.conf /etc/systemd/system/zram-swap.service; do
@@ -337,14 +337,22 @@ tag=${KREL##*-tb522fu-}
     exit 1
 }
 install -m 755 activate-iris.sh /usr/local/libexec/tb522fu-iris-activate
-install -m 755 tb522fu-gaze-awake /usr/local/libexec/tb522fu-gaze-awake
-install -m 755 y900-pm3-read-pon /usr/local/libexec/y900-pm3-read-pon
+# Keep package-owned scripts untouched when the release asset is identical.
+install_if_changed() {
+    local src=$1 dst=$2 mode=$3
+    if [[ -f $dst ]] && cmp -s -- "$src" "$dst"; then
+        return 0
+    fi
+    install -m "$mode" "$src" "$dst"
+}
+install_if_changed tb522fu-gaze-awake /usr/local/libexec/tb522fu-gaze-awake 755
+install_if_changed y900-pm3-read-pon /usr/local/libexec/y900-pm3-read-pon 755
 install -d -m 755 /etc/systemd/system /etc/udev/rules.d
 for f in tb522fu-aon-cam.service tb522fu-camera-loom10.service \
     tb522fu-iris-loom10.service y900-pm3-pon.service; do
-    install -m 644 "$f" "/etc/systemd/system/$f"
+    install_if_changed "$f" "/etc/systemd/system/$f" 644
 done
-install -m 644 70-tb522fu-aon-cam.rules /etc/udev/rules.d/70-tb522fu-aon-cam.rules
+install_if_changed 70-tb522fu-aon-cam.rules /etc/udev/rules.d/70-tb522fu-aon-cam.rules 644
 systemctl daemon-reload
 udevadm control --reload-rules >/dev/null 2>&1 || true
 udevadm trigger --action=change --subsystem-match=misc --sysname-match=tb522fu-aon-cam >/dev/null 2>&1 || true
