@@ -59,3 +59,11 @@ The backend's eligibility is protocol-aware when the kernel exposes
 DCP/CDP/BrickID and HVDCP/QC2/3/3.5 use 5 V-class current/power floors and
 unknown/Type-C require a higher floor; SDP and ACA are rejected. Older
 drivers without the identity attribute keep the legacy PD-only rule.
+
+The candidate kernel also adds root-only `lenovo_charge_control_en` to match
+stock `qti_battery_charger`'s `charge_control_en` (`BATT_CHG_CTRL_EN` battery
+property 24 via `BATTMGR_BAT_PROPERTY_SET`). Mainline threshold writes use
+`BATTMGR_CHG_CTRL_LIMIT_EN` with enable=1, so this explicit control is needed
+to test disabling/latching state; it has not yet been board-verified. CP430
+10-minute PPS monitoring still showed one USB offline event and two ~2 A
+top-off pulses with `chg_ctrl_en=1/start=70/end=80`.

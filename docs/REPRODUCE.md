@@ -361,9 +361,12 @@ cp -a ~/Y900/repos/y900-porting/configs/y900/dms/plugins/powerUsagePlugin/. \
 sudo systemctl enable --now y900-bypass-bar.socket
 # 旁路资格不只看 PD：新驱动暴露 lenovo_usb_identity 后，PD/PD_DRP/PD_PPS 沿用 ≥7 V 规则，
 # DCP/CDP/BrickID/HVDCP/QC2/3/3.5 及 unknown/Type-C 按能力下限放行，SDP/ACA 拒绝；
-# 旧驱动仍只允许已实测的 PD ≥7 V 路径。`y900-charge-thresholds.service` 在装有新驱动的
-# 启动期间把主线 charge-control 初始化为 95..100%（只在 chg_ctrl_en=0 时动作），
-# 抑制固件满电 2 A 补电/PPS 重协商循环；不会改 Lenovo 旁路持有状态。
+# 旧驱动仍只允许已实测的 PD ≥7 V 路径。`y900-charge-thresholds.service` 是实验性的：
+# 装有新驱动的启动期间尝试把主线 charge-control 初始化为 95..100%（只在 chg_ctrl_en=0 时动作）；
+# CP430 实测在 chg_ctrl_en=1/start=70/end=80 下 10 分钟内仍出现 1 次 USB offline 与 2 次约 2 A
+# 补电脉冲，因此该服务尚未证明能修复 PPS 满电重协商循环；后续候选内核增加 root-only
+# lenovo_charge_control_en 显式 BATT_CHG_CTRL_EN get/set，需实机验证后再更新结论。
+# 不会改 Lenovo 旁路持有状态。
 # 只有完成物理 PM5 验收后才创建 /etc/y900-bypass-pm5；在此之前弹窗显示 locked 是设计行为。
 ```
 

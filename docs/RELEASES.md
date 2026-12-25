@@ -29,7 +29,7 @@
 | `wps-office-cn` / `todesk-bin` | `12.1.2.30327-2` / `5.2.5.0-3` | AUR/CDN 自动刷新（`update_wps`/`update_todesk`）；板端当前待更新:`wps 12.1.2.30327-1 -> 2`、`todesk 5.2.4.0-3 -> 5.2.5.0-3` |
 | `power-profiles-daemon` | `0.30-10` | Y900/SCMI 补丁版本；已不再在 `tb522fu-desktop-policy` 的 `IgnorePkg` 中，后续可直接由 `[y900-local]` 更新 |
 | `tb522fu-desktop-policy` | `20261225-1` | 提供 ABI/升级策略与 `/etc/pacman.d/tb522fu.conf`；移除 PPD 忽略规则；由 GitHub-hosted 构建 |
-| `y900-porting-services` | `1.0.0-9`（当前） | 本地 helper 包；1.0.0-4 新增手写笔 UPower/udev 通知、`pen-charge-status` 与旧 NVT hwdb 清理，1.0.0-5 增加自适应 `y900-zram-setup`，1.0.0-6 增加按需 `y900-charge`/`y900-bypass-bar` 旁路后端、动态 active UID/socket 与 polkit/socket 安装，1.0.0-7 将自适应 ZRAM 调到 `MemTotal` 50%（上限 8GiB、下限 1GiB）；1.0.0-8 把 `zram-swap.service` 与 `90-y900-zram.conf` 纳入包并去掉 `Before=swap.target` 修复 systemd ordering cycle；1.0.0-9 增加协议感知旁路资格（PD/PPS、DCP/CDP/BrickID、HVDCP/QC2/3/3.5，旧驱动仍 PD-only 回退）与 `y900-charge-thresholds.service` 满电 95..100% 初始化；具体版本以 `[y900-local]` 构建结果为准 |
+| `y900-porting-services` | `1.0.0-9`（当前） | 本地 helper 包；1.0.0-4 新增手写笔 UPower/udev 通知、`pen-charge-status` 与旧 NVT hwdb 清理，1.0.0-5 增加自适应 `y900-zram-setup`，1.0.0-6 增加按需 `y900-charge`/`y900-bypass-bar` 旁路后端、动态 active UID/socket 与 polkit/socket 安装，1.0.0-7 将自适应 ZRAM 调到 `MemTotal` 50%（上限 8GiB、下限 1GiB）；1.0.0-8 把 `zram-swap.service` 与 `90-y900-zram.conf` 纳入包并去掉 `Before=swap.target` 修复 systemd ordering cycle；1.0.0-9 增加协议感知旁路资格（PD/PPS、DCP/CDP/BrickID、HVDCP/QC2/3/3.5，旧驱动仍 PD-only 回退）与实验性 `y900-charge-thresholds.service` 满电 95..100% 初始化；CP430 实机 10 分钟监测仍见 PPS 满电掉线/补电脉冲，**尚未修复 PPS 循环**；具体版本以 `[y900-local]` 构建结果为准 |
 | `v4l2loopback-y900` | `0.15.4-2` | 预编译内核模块；内核更新后按同内核树重建（`manual`，需 `allow_manual=true`） |
 | `niri-screenshare` / `dux-handwriting` / `dux-imefocus` | 已发布 | 本地/上游源码配方 |
 
