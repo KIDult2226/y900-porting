@@ -303,9 +303,37 @@ if [[ $COMPANIONS_ONLY != 1 ]]; then
 fi
 
 echo "installing userspace stylus/ath12k/memory templates"
-# Package-owned helper files (y900-porting-services) must keep their pacman
-# mtime/content; only seed legacy paths that are still missing on the board.
-tar --no-same-owner --skip-old-files -xzf "$userspace_asset" -C /
+install_userspace_archive() {
+    local archive=$1 root=${2:-} stage rel dst mode
+    stage=$(mktemp -d "${TMP:-/tmp}/y900-userspace.XXXXXX")
+    if ! tar --no-same-owner --no-overwrite-dir -xzf "$archive" -C "$stage"; then
+        rm -rf "$stage"
+        return 1
+    fi
+    if find "$stage" -mindepth 1 ! -type d ! -type f -print -quit | grep -q .; then
+        echo "refusing userspace archive with non-regular entries" >&2
+        rm -rf "$stage"
+        return 1
+    fi
+    while IFS= read -r -d '' rel; do
+        rel=${rel#./}
+        case "$rel" in
+            /*|..|../*|*/..|*/../*)
+                echo "refusing unsafe userspace path: $rel" >&2
+                rm -rf "$stage"
+                return 1
+                ;;
+        esac
+        dst="${root}/${rel}"
+        if [[ -f $dst ]] && cmp -s -- "$stage/$rel" "$dst"; then
+            continue
+        fi
+        mode=$(stat -c '%a' -- "$stage/$rel")
+        install -Dm "$mode" -- "$stage/$rel" "$dst"
+    done < <(cd "$stage" && find . -type f -print0)
+    rm -rf "$stage"
+}
+install_userspace_archive "$userspace_asset"
 for f in /etc/modprobe.d/90-y900-ath12k.conf \
     /etc/udev/rules.d/90-tb522fu-stylus-notify.rules \
     /etc/sysctl.d/90-y900-zram.conf /etc/systemd/system/zram-swap.service; do
