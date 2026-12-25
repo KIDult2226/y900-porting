@@ -87,7 +87,7 @@ sudo /usr/lib/y900-fd-3a/run_fd_calib.sh ov02b10
 ### pending-board（待一次 batch 安装/重启后统一验证）
 
 - **opt-in 模块参数启动路径**：合并后的 mainline 默认 `ife980_fd=0` / `y900_bggr=0`；需写 `/etc/modprobe.d/90-y900-camera-fd.conf` 后重启验证参数生效、三摄路由与 FD 出帧。
-- **后主/后副明亮场景 IQ 与 Braun 对照**：后主/前摄已通过（见上）；后副 OV02B10 约 30 cm 仍散焦，需 5–15 cm 近摄验 `back_macro_pmic_flash` 固定微距焦段；Braun 同场照片欠曝（mainline/candidate 一致）需明亮外景复测。
+- **后副近摄**：OV02B10 约 30 cm 仍散焦，需 5–15 cm 近摄验 `back_macro_pmic_flash` 固定微距焦段。
 - **固定 IQ 扫描**：负 `LIFT`（sentinel 已修复）、`CONTRAST=1.0`、`ABF=0/16/32/64` 的最终默认值。
-- **系统链路整合**：接入 Dux Camera / `y900-camera-broker` / `v4l2loopback` / DroidLoom 调用链，并提供 provider/GPU 端锐化评估。
-- **正式分发**：`y900-local-pkgs` GitHub-hosted `build-local.yml` 构建 `y900-fd-3a`，板端 pacman 安装复验，与内核 batch release 一次性回归。
+- **系统链路整合**：按用户 2026-12-25 决策，**不再做 Braun 明亮外景 AE 复测**；生产路线直接采用 IFE980 FD 硬件 ISP（降低 CPU/GPU 占用），目标把 FD 接入 Dux Camera / `y900-camera-broker` / v4l2loopback / DroidLoom 调用链。
+- **正式分发**：`y900-local-pkgs` GitHub-hosted `build-local.yml` 构建 `y900-fd-3a`，板端 pacman 安装复验，与内核 batch release 一次重启验证。
