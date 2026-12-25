@@ -7,7 +7,7 @@
 - **Y900 只用来接收 release 包、运行测试和抓日志。** 不得在 Y900 上运行 `makepkg`、内核/模块编译、CMake/Cargo/meson 编译或由 `yay`/`makepkg` 触发的 AUR 源码构建。
 - 编译只允许两个位置：
   1. **首选：GitHub-hosted Actions**（`runs-on: ubuntu-24.04` / `ubuntu-24.04-arm` / `ubuntu-latest`；禁止 `self-hosted` 和 `y900` runner 标签）。
-  2. **次选：本机工作站**（本机交叉编译/容器编译出测试包，推给 Y900 安装后只做运行测试和抓 log）。
+  2. **次选：本机工作站**（本机交叉编译/容器编译出测试包，推给 Y900 安装后只做运行测试和抓 log）。若内核/其他修复需要构建而 GitHub-hosted 无法编译或不可用，允许在本机工作站编译；编译与完整性校验通过后直接从主机发布完整 GitHub release（内核用 `flash/arch/board/publish-host-kernel-release.sh`，保持与 `loom10-build.yml` 同一资产契约和 changelog），板端仍只通过 release/pacman/`self-update.sh` 更新。
 - GitHub 上所有 `y900-tablet` / `y900-tablet-2` self-hosted runner 注册已删除。板端如还有旧 runner service 残留，执行一次 `y900-local-pkgs` 的 `scripts/remove-y900-runner.sh`。
 
 ## 开发 → 测试 → Release 流程

@@ -62,7 +62,7 @@
   ```bash
   sudo pacman -S --needed android-tools e2fsprogs fakeroot openssl python3 7zip util-linux
   ```
-- 内核只在**工作站交叉编译**或 **`linux` 仓库 GitHub-hosted `loom10-build.yml`**（手动 `workflow_dispatch`，`ubuntu-latest`）构建，**绝不在 Y900 平板上编译**。发版时给 `loom10-build.yml` 传 `release_tag` 和 `changelog`，Action 自动产出 `Image`/`modules.tar.gz`/DTB/companion/portable `boot_b`/`userspace` tar（`0:0`、无目录条目）和 `SHA256SUMS` 并发布 release。
+- 内核只在**工作站交叉编译**或 **`linux` 仓库 GitHub-hosted `loom10-build.yml`**（手动 `workflow_dispatch`，`ubuntu-latest`）构建，**绝不在 Y900 平板上编译**。发版时给 `loom10-build.yml` 传 `release_tag` 和 `changelog`，Action 自动产出 `Image`/`modules.tar.gz`/DTB/companion/portable `boot_b`/`userspace` tar（`0:0`、无目录条目）和 `SHA256SUMS` 并发布 release。若 GitHub-hosted 无法编译（Actions 不可用或内核构建失败），则在工作站编译，校验通过后用 `flash/arch/board/publish-host-kernel-release.sh` 直接发布同一资产契约的完整 GitHub release，板端仍只走 `self-update.sh`。
 
 ### 1.2 需要准备的文件
 
@@ -71,7 +71,7 @@
 | `ArchLinuxARM-aarch64-latest.tar.gz` + `.sig` | [Arch Linux ARM 官方](https://archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz)，用 `archlinuxarm.gpg` 验签 | `~/Y900/private/build/ArchLinuxARM-aarch64-latest.tar.gz` | 否（官方源，829 MB） |
 | UBL 解锁包（`TB522_xbl_s_devprg_ns.melf`、`B_GPT_main4.bin`、`Unlock_8E_UEFI.img` 等） | 酷安 [74842401](https://www.coolapk.com/feed/74842401)（作者 `@啊对对对6`）；哈希见 `~/Y900/private/ubl-restore/README.md` | `~/Y900/TB522_UBL_酷安@啊对对对6/` | 否（第三方文件，按哈希核对） |
 | 原厂固件包 | ZUI 全量包 `TB522_ZUXOS_2.0.15.026_Tool.7z`（仅作恢复/参考，别拿它的 GPT 当 2.5.10.076）；设备实际运行 2.5.10.076 | `~/Y900/TB522_ZUXOS_2.0.15.026_Tool.7z` | 否（13 GB，超过 GitHub 限制） |
-| 内核 Image / 模块 / 脚本 / boot_b | [linux](https://github.com/KIDult2226/linux) 默认分支 `y900/loom10`（head 随提交更新）；最新合适 release 从 [Releases](https://github.com/KIDult2226/linux/releases) 按资产自动选择（选最新含 `Image`、`modules.tar.gz`、`sm8750-lenovo-y900-acm.dtb`、`boot_b-*.img`、`y900-*userspace-*.tar.gz` 与 `SHA256SUMS` 的非草稿 release；具体 tag/资产名会变） | 板端联网用 `flash/arch/board/self-update.sh` 直接拉取并选择（见 2.10），或维护者本机 `y900/build-kernel.sh` 发布 | 板端安装/更新不需要编译；发版由 GitHub-hosted `loom10-build.yml` 构建发布（或本机交叉编译测试） |
+| 内核 Image / 模块 / 脚本 / boot_b | [linux](https://github.com/KIDult2226/linux) 默认分支 `y900/loom10`（head 随提交更新）；最新合适 release 从 [Releases](https://github.com/KIDult2226/linux/releases) 按资产自动选择（选最新含 `Image`、`modules.tar.gz`、`sm8750-lenovo-y900-acm.dtb`、`boot_b-*.img`、`y900-*userspace-*.tar.gz` 与 `SHA256SUMS` 的非草稿 release；具体 tag/资产名会变） | 板端联网用 `flash/arch/board/self-update.sh` 直接拉取并选择（见 2.10），或维护者本机 `y900/build-kernel.sh` 编译后用 `flash/arch/board/publish-host-kernel-release.sh` 发布 | 板端安装/更新不需要编译；发版优先 GitHub-hosted `loom10-build.yml`，GitHub 无法编译时主机编译通过后直接发布完整 release |
 | 桌面栈包 | [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) `releases/latest/download`（release `desktop-2026.12.25.1`，含 `y900.db` 与 aarch64/x86_64 各 7 个包）或按 `stacks/desktop.json` 当前 pin（`main` `0c32bfc` / `release/tablet-ux-20261223` `d7e6161`）构建 | 配 `[y900]` 后 `pacman -S`，或下载后 `pacman -U` | 最新版已进 release；需要更新栈时手动 `workflow_dispatch` 或本地构建 |
 | 刷机套件 | 本仓库 [`flash/arch/`](../flash/arch/)（overlay/manifest、`make-rootfs.sh`、`gpt-part-info.py`、`board/self-update.sh`）；portable `boot_b` 从 `KIDult2226/linux` 最新合适 release 取（脚本自动选择） | 克隆本仓库；或下载 release | 是；旧 `arch-kit-*` release 已清理废弃，不再使用 |
 | 配置模板 | 本仓库 [`configs/y900/`](../configs/y900/README.md)：niri/DMS/EasyEffects/ambient/system | 同上 | 是 |

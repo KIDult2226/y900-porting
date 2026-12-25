@@ -6,7 +6,9 @@
 
 内核源码在 [`KIDult2226/linux`](https://github.com/KIDult2226/linux) 分支 `y900/loom10`（**当前默认分支**；具体 head 随提交更新，不写死 commit）；`y900/build-kernel.sh` 是构建入口。**普通用户/板端更新不需要本文件，直接按 [REPRODUCE.md](REPRODUCE.md) 2.10 拉 release**。
 
-**编译铁律**：内核只在 **GitHub-hosted Action**（首选发版）或**本机工作站交叉编译**（次选小步测试推板验证）构建，**绝不在 Y900 平板上编译**，也不使用 self-hosted runner。`linux` fork 的 GitHub Actions 已启用，`loom10-build.yml` 为仅 `workflow_dispatch` 的发版 workflow（普通 push 不触发构建）：
+**编译铁律**：内核只在 **GitHub-hosted Action**（首选发版）或**本机工作站交叉编译**（次选小步测试，或 GitHub 无法构建时的正式发布回退）构建，**绝不在 Y900 平板上编译**，也不使用 self-hosted runner。`linux` fork 的 GitHub Actions 已启用，`loom10-build.yml` 为仅 `workflow_dispatch` 的发版 workflow（普通 push 不触发构建）。
+
+**GitHub 无法编译时（强制回退路径）**：充电修复或未来其他修复需要新内核而 GitHub-hosted workflow 不可用/无法编译时，在维护者工作站运行 `y900/build-kernel.sh` 交叉编译；编译通过与产物校验通过后，必须直接从主机发布完整 release 供板端 `self-update.sh` 更新。使用 `flash/arch/board/publish-host-kernel-release.sh`（会生成 portable `boot_b`、安全 `userspace` tar、`self-update.sh`，合并校验 `SHA256SUMS`、写 changelog 并上传完整资产，契约与 `loom10-build.yml` 相同）。不得把主机编译产物以手工覆盖方式塞给平板，也不得在 Y900 上编译。
 
 ```bash
 # 首选：GitHub-hosted Action 发版编译（ubuntu-latest，带 changelog 发布完整 release）
@@ -16,15 +18,20 @@ gh workflow run loom10-build.yml -R KIDult2226/linux --ref y900/loom10 \
 # 可选严格 root-id：追加 -f root_id=<64位hex>（默认留空为 portable root-id，全 SKU 通用）
 # 也可只编译不建 release：release_tag 留空，产物上传到 workflow artifact loom10-kernel。
 
-# 次选：本机工作站交叉编译测试版（推到平板只做安装测试和抓 log，不用于正式发版）
+# 本机工作站交叉编译（小步测试，或 GitHub-hosted 无法编译时的发布回退）
 cd ~/Y900/private/work/consolidate/linux-loom10-update   # 或你自己的 KIDult2226/linux y900/loom10 clone
-OUT=/tmp/y900-kernel-test-$(date +%Y%m%d) bash y900/build-kernel.sh
-# 本机测试发布必须补 portable boot_b 与“无目录条目、0:0 属主”的安全 userspace tar：
-# - boot_b：用 y900-porting 的 flash/arch/make-bootimg.sh 从上一版 release 的 portable boot_b 换 kernel 生成
-# - userspace：用 flash/arch/board/make-userspace-release.sh 生成（严禁在普通目录 tar -czf 打包系统目录）
+OUT="$PWD/artifacts" bash y900/build-kernel.sh
+# 编译通过并校验产物后，直接打包并发布完整 GitHub release（板端只走 self-update.sh）：
+bash ~/Y900/repos/y900-porting/flash/arch/board/publish-host-kernel-release.sh \
+  --linux-repo "$PWD" --artifacts "$PWD/artifacts" \
+  --release-tag "y900-loom10-$(date +%Y%m%d)-universal" \
+  --changelog "- 内核/充电修复说明"
+# 发布脚本会调用 flash/arch/make-bootimg.sh、make-userspace-release.sh 与 self-update.sh，
+# 生成 portable boot_b、安全 userspace tar（无目录条目、0:0 属主）、self-update.sh，
+# 合并校验 SHA256SUMS，写 changelog 并上传完整 release；可在测试时加 --dry-run 只打包不发布。
 ```
 
-GitHub-hosted `loom10-build.yml` 在 `y900/build-kernel.sh` 之外还会自动调用 `y900-porting` 的 `make-bootimg.sh` 与 `make-userspace-release.sh`，生成 `boot_b-<tag>.img`、`y900-userspace-<tag>.tar.gz` 和 `self-update.sh`，把它们的哈希并入 `SHA256SUMS`（`sha256sum -c` 自检）后发布 release 并写入 changelog，因此 release 一定能被板端 `self-update.sh` 完整消费。
+GitHub-hosted `loom10-build.yml` 在 `y900/build-kernel.sh` 之外还会自动调用 `y900-porting` 的 `make-bootimg.sh` 与 `make-userspace-release.sh`，生成 `boot_b-<tag>.img`、`y900-userspace-<tag>.tar.gz` 和 `self-update.sh`，把它们的哈希并入 `SHA256SUMS`（`sha256sum -c` 自检）后发布 release 并写入 changelog，因此 release 一定能被板端 `self-update.sh` 完整消费。主机回退脚本 `publish-host-kernel-release.sh` 使用同一资产契约；GitHub-hosted 能编译时仍优先使用 Action。
 
 `y900/build-kernel.sh` 关键步骤：
 
