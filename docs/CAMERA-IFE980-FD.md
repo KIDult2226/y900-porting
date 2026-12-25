@@ -98,5 +98,5 @@ sudo /usr/lib/y900-fd-3a/run_fd_calib.sh ov02b10
 ### pending-board
 
 - **后副近摄**：OV02B10 约 30 cm 仍散焦，需 5–15 cm 近摄验 `back_macro_pmic_flash` 固定微距焦段。
-- **FD provider 板端验证**：`y900-fd-3a 0.1.1-1`（`ife980-fd-hw` + broker `Y900_BROKER_HW_CMD` 开关）尚未上板；需验证 `org.braun` 三摄名单、Dux Camera 预览/拍照/对焦、v4l2loopback（WeMeet）、DroidLoom Camera2、以及切回 Braun 默认的回退；当前仍照片为 FD 预览分辨率，缺全分辨率 still、ASF/GTM/LTM/锐化（需要 IPE 或 provider 后处理）。
+- **FD provider 板端验证**：`y900-fd-3a 0.1.1-1`（`ife980-fd-hw` + broker `Y900_BROKER_HW_CMD` 开关）尚未出正式包/未通过 broker 服务验证；独立二进制在 Y900 上测试通过：三摄各 20 帧 BGRA、still JPEG（SOI/EOI）、连续 Open/Close 切换和 OV13B10 Focus 回复（best=368）。仍需验证 `.22` 包安装、broker 拉起 provider 后 `org.braun` 三摄名单、Dux Camera 预览/拍照/对焦、v4l2loopback（WeMeet）、DroidLoom Camera2、以及切回 Braun 默认的回退；当前 still 为 FD 预览分辨率，缺全分辨率 still、ASF/GTM/LTM/锐化（需要 IPE 或 provider 后处理）。
 - **按用户 2026-12-25 决策**：不再做 Braun 明亮外景 AE 复测；生产路线直接采用 IFE980 FD 硬件 ISP（降低 CPU/GPU 占用）。
