@@ -105,7 +105,7 @@ Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kern
 - 栈清单/构建配方在 [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks)：
   `stacks/desktop.json`（pin 源，不写死 commit）、`packages/*/PKGBUILD.in`、
   `.github/workflows/build-all.yml`（仅手动触发）、`aur/*`。
-- 当前 pin 以 `stacks/desktop.json` 为准；2026-12-26 发布时：smithay `9d669a11`、niri `e8b64357`、Dux Shell `020444034c`、qml-common `a04d0ec2`、
+- 当前 pin 以 `stacks/desktop.json` 为准；2026-12-26 发布时：smithay `9d669a11`、niri `1edef727`、Dux Shell `020444034c`、qml-common `a04d0ec2`、
   dux-files `e98b15ae`、dux-qt-runtime `8c96c388`、upstream quickshell `9b0f339b`、
   dux-zones `8c16a423`、dux-virtualkeyboard `a4f9f679`。
 - 目标包：`niri-dux-touch`、`dux-shell-touch`、`dux-files-touch`、`dux-plugin-zones`、
