@@ -32,8 +32,8 @@
 - `usr/local/libexec/y900-zram-setup`、`etc/systemd/system/zram-swap.service`、
   `etc/sysctl.d/90-y900-zram.conf`：ZRAM 大小与 `vm.min_free_kbytes` 按 `MemTotal` 自适应
   （8+128、12+256 与 16+512 通用；当前 ZRAM 为 `MemTotal` 50%、上限 8GiB、下限 1GiB，旧固定 4G/64MB 配置不再使用）；DroidLoom memory-pressure 阈值同样按 RAM 缩放。
-- 安装 `y900-porting-services` 1.0.0-8（或 Release userspace tar）会同时提供 `y900-zram-setup`。
-- 安装 `y900-porting-services` 1.0.0-8 时会删除旧的
+- 安装 `y900-porting-services` 1.0.0-10（或 Release userspace tar）会同时提供 `y900-zram-setup`。
+- 安装 `y900-porting-services` 1.0.0-10 时会删除旧的
   `/etc/udev/hwdb.d/61-y900-nvt-pen.hwdb` 并刷新 `systemd-hwdb`(handwriting 分辨率
   已由 `nt36536.c` 原生上报)。
 - `etc/tb522fu-aon-gaze/settings.json.example`：注视不息屏释放延迟示例。
@@ -60,9 +60,10 @@
   100）；装到 `/etc/power-profiles-daemon.conf.d/90-y900-power.conf`，改后重启
   `power-profiles-daemon`。正式本地包配方在
   `y900-local-pkgs/packages/power-profiles-daemon`。
-- `y900-porting-services` 1.0.0-8 还提供按需 PD 旁路控制器 `y900-charge` /
+- `y900-porting-services` 1.0.0-10 还提供按需协议感知旁路控制器 `y900-charge` /
   `y900-charge-hold@.service` / `90-y900-charge.rules` 与 Dux `powerUsagePlugin`
-  后端 `y900-bypass-bar` / `y900-bypass-bar.socket` / polkit policy；不会在开机或插电
+  后端 `y900-bypass-bar` / `y900-bypass-bar.socket` / polkit policy；协议分类与安全边界见
+  [CHARGING.md](../../../docs/CHARGING.md)。不会在开机或插电
   自动开启。`/etc/y900-bypass-pm5` 只能在物理 PM5 验收后手工生成（命令见
   `y900-local-pkgs/packages/y900-porting-services/README.md` 和
   `configs/y900/dms/plugins/powerUsagePlugin/README.md`）。
