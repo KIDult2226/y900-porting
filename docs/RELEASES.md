@@ -21,7 +21,7 @@
 | `niri-screenshare` | `0.2.5-1` | `pantarune/niri-screenshare` tag 源码；`update.type=github-tag-archive` 自动更新 |
 | `wemeet-bin` | `3.26.10.401-9` | 腾讯会议 ARM64 deb repack（含 niri 缩放/屏幕共享补丁）；版本升级需更新 `pkgver`/哈希/patch |
 | `mark-shot-dux` | `0.2.9.r433.g2763594c-1` | `mark-shot` fork 缓存源码 + VAAPI H.264 补丁；更新缓存后手动重建 |
-| `dux-gallery` | `0.1.1-1` | 公共 [`dux-gallery`](https://github.com/KIDult2226/dux-gallery) release `dux-wayland-v0.1.1`（x86_64/aarch64 双架构包 + 源码）；`[y900-local]` 由源码包 + 私有模型归档构建（CP523 板端 14/14 PASS：QNN HTP 默认、HDR Auto/On/Off）；更新走 release/latest |
+| `dux-gallery` | `0.1.2-1`（Y900 板端当前 0.1.1-1，v0.1.2 pending-board） | 公共 [`dux-gallery`](https://github.com/KIDult2226/dux-gallery) release `dux-wayland-v0.1.2`（x86_64/aarch64 双架构包 + 源码）；`[y900-local]` 由源码包 + 公开模型 release 构建（CP523 0.1.1 板端 14/14 PASS：QNN HTP 默认、HDR Auto/On/Off）；CP525 v0.1.2 主机 XDNA EP 修复；更新走 release/latest |
 | `dux-camera` / `braun` | `0.1.0.r46.gcd138e8-1` / `2026.12.25.r26-1` | `dux-camera` 最新帧消费/异步特效/SHM 持久纹理/并行照片 develop/qcom-jenc；`braun` 为 `build: manual`，并行 develop/快速 AF/GPU demosaic；版本以 `[y900-local]` 最新累积 release 为准 |
 | `gnome-clocks` | `51.0-10` | [`KIDult2226/gnome-clocks`](https://github.com/KIDult2226/gnome-clocks/tree/y900) fork `y900` 分支源码构建（节假日跳过 + RTC 唤醒） |
 | `dux-plugin-transfer-shelf` | `1.0.0.r19.gdc5c344e-1` | GitHub `main` git source，手动 dispatch `build-local.yml` 构建 |
