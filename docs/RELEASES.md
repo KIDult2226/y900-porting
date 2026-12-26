@@ -4,7 +4,7 @@
 [Y900.md](Y900.md) / [UNIVERSAL.md](UNIVERSAL.md)，打包与更新路径见
 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。废弃、草稿、缺 `boot_b`/userspace 的不完整 release、带危险属主目录 userspace 的旧 `stylus` release 以及被取代的旧 release 已清理；当前只保留每线的规范当前 release。
 
-## 当前分发源（2026-12-25；版本号以 Releases/latest 与 `stacks/desktop.json` 为准）
+## 当前分发源（2026-12-26；版本号以 Releases/latest 与 `stacks/desktop.json` 为准）
 
 | 源 | 仓库 / 分支 | 内容 | 更新路径 |
 |---|---|---|---|
@@ -21,9 +21,9 @@
 | `niri-screenshare` | `0.2.5-1` | `pantarune/niri-screenshare` tag 源码；`update.type=github-tag-archive` 自动更新 |
 | `wemeet-bin` | `3.26.10.401-9` | 腾讯会议 ARM64 deb repack（含 niri 缩放/屏幕共享补丁）；版本升级需更新 `pkgver`/哈希/patch |
 | `mark-shot-dux` | `0.2.9.r433.g2763594c-1` | `mark-shot` fork 缓存源码 + VAAPI H.264 补丁；更新缓存后手动重建 |
-| `dux-gallery` | `0.0.0.r27.gddc77835-1` | 本地源码/model 缓存；持久 46px 标题栏、鼠标双击/触摸手势修复、编辑器动效、外部目录扫描；按 `packages/dux-gallery/BUILD.md` 刷新 |
-| `dux-camera` / `braun` | `0.1.0.r31.g9a662ca-1` / `2026.12.25.r20-1` | `dux-camera` 最新帧消费/异步特效/SHM 持久纹理/并行照片 develop；`braun` 为 `build: manual`，并行 develop/快速 AF/GPU demosaic |
-| `gnome-clocks` | `51.0-10` | 本地 fork 源码缓存（节假日跳过 + RTC 唤醒） |
+| `dux-gallery` | `0.1.1-1` | 公共 [`dux-gallery`](https://github.com/KIDult2226/dux-gallery) release `dux-wayland-v0.1.1`（x86_64/aarch64 双架构包 + 源码）；`[y900-local]` 由源码包 + 私有模型归档构建（CP523 板端 14/14 PASS：QNN HTP 默认、HDR Auto/On/Off）；更新走 release/latest |
+| `dux-camera` / `braun` | `0.1.0.r46.gcd138e8-1` / `2026.12.25.r26-1` | `dux-camera` 最新帧消费/异步特效/SHM 持久纹理/并行照片 develop/qcom-jenc；`braun` 为 `build: manual`，并行 develop/快速 AF/GPU demosaic；版本以 `[y900-local]` 最新累积 release 为准 |
+| `gnome-clocks` | `51.0-10` | [`KIDult2226/gnome-clocks`](https://github.com/KIDult2226/gnome-clocks/tree/y900) fork `y900` 分支源码构建（节假日跳过 + RTC 唤醒） |
 | `dux-plugin-transfer-shelf` | `1.0.0.r19.gdc5c344e-1` | GitHub `main` git source，手动 dispatch `build-local.yml` 构建 |
 | `cmb-firmbank` / `denial-wine` / `denial-fex-wine` | `12.0.0.7-1` / `12.0.rc1-1` / `2612-1` | 本地缓存 repack；`cmb-firmbank` 需内核 `CONFIG_HIDRAW=y` |
 | `wps-office-cn` / `todesk-bin` | `12.1.2.30327-2` / `5.2.5.0-3` | AUR/CDN 自动刷新（`update_wps`/`update_todesk`）；板端当前待更新:`wps 12.1.2.30327-1 -> 2`、`todesk 5.2.4.0-3 -> 5.2.5.0-3` |
@@ -39,6 +39,7 @@
 
 | 仓库 | Release | 资产 | 说明 |
 |---|---|---|---|
+| [dux-gallery](https://github.com/KIDult2226/dux-gallery/releases/tag/dux-wayland-v0.1.1) | `dux-wayland-v0.1.1` | `dux-gallery-0.1.1-1-{aarch64,x86_64}.pkg.tar.zst`、源码包/`PKGBUILD`、`SHA256SUMS` | 通用触控相册（非 Dux 官方应用）：NPU→GPU→CPU 设备选择、按需 HDR、中英文 UI |
 | [PiliPlus](https://github.com/KIDult2226/PiliPlus/releases/tag/v2.2.1%2B5705) | `v2.2.1+5705` | x86_64：`PiliPlus_linux_2.2.1+5705_amd64.{AppImage,deb,rpm,tar.gz}`；ARM64：`PiliPlus_linux_2.2.1+5705_arm64.{deb,tar.gz}` | Linux x86_64 + ARM64 双架构，纯 Wayland + 硬解 |
 | [mark-shot](https://github.com/KIDult2226/mark-shot/releases/tag/dux-v0.2.9-3) | `dux-v0.2.9-3` | `mark-shot-dux-0.2.9-linux-{aarch64,x86_64}.tar.gz`、`SHA256SUMS` | Wayland 触摸截图/钉图/OCR |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900/releases/tag/y900-20261218) | `y900-20261218` | `mpv-dux-y900-20261218.tar.gz`、`SHA256SUMS` | Dux/Material 3 mpv 配置与面板 LUT/HDR |
