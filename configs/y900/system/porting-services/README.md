@@ -3,7 +3,7 @@
 # Y900 porting helper services package
 
 > 正式且唯一的配方在私有仓库 `KIDult2226/y900-local-pkgs`
-> `packages/y900-porting-services`（当前 `1.0.0-13`，含 `y900-charge`/`y900-bypass-bar`）。
+> `packages/y900-porting-services`（当前 `1.0.0-14`，含 `y900-charge`/`y900-bypass-bar`）。
 > 1.0.0-13 移除原厂阈值 helper/unit，保留协议感知旁路并只走原厂
 > `charging_enable` property 9 hold；完整 stock Lenovo 充电属性面与协议路线见
 > [`docs/CHARGING.md`](../../../../docs/CHARGING.md)。

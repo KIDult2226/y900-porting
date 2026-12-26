@@ -362,6 +362,7 @@ sudo systemctl enable --now y900-bypass-bar.socket
 # 旁路资格不只看 PD：驱动暴露 lenovo_usb_identity 后，PD/PD_DRP/PD_PPS 沿用 ≥7 V 规则，
 # DCP/CDP/BrickID/HVDCP/QC2/3/3.5 按协商电压/能力下限放行，unknown/Type-C 需 2A/12W，
 # SDP/ACA 拒绝；无 identity 的旧驱动仅保留已实测的 PD ≥7 V 路径。
+# 1.0.0-14 允许 y900-bypass reacquire 容忍 PPS 重协商瞬态 USB_CURRENT_NOW=0（fresh acquire 仍严格 >0）；
 # 1.0.0-13 增加默认满电自动旁路保持 y900-charge-auto.service/hold-auto（Full + PD/PPS 自动
 # inhibit-charge，SOC<=95% 或掉线释放，手动优先，/etc/y900-charge-auto.conf 可调/可关）；
 # 1.0.0-10 已移除非原厂阈值 helper/unit；原厂充电策略由 ADSP 固件权威决定，
@@ -416,7 +417,7 @@ install -Dm644 configs/y900/system/etc/systemd/user/tb522fu-keyboard-rescan.serv
 systemctl --user daemon-reload
 # 移植辅助服务包（SD 自动挂载、键盘灯、侧键、y900-sound、手写笔 UPower/udev 通知、
 # y900-charge 旁路控制器与 y900-bypass-bar 只读 socket 等；按需启用 units）
-# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-13; 含 ath12k WoWLAN 规避、
+# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-14; 含 ath12k WoWLAN 规避、
 # 手写笔通知/状态脚本、zram helper、协议感知旁路与满电自动旁路保持)；全新公共机器跳过本段，按模板手动安装。
 if [ -d /srv/y900-local-repo ] && grep -q '^\[y900-local\]' /etc/pacman.conf; then
   sudo pacman -S --needed y900-porting-services

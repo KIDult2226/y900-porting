@@ -43,7 +43,7 @@ recharge values automatically.
 
 ## 3. Userspace: protocol-aware bypass + default full-charge auto hold
 
-`y900-porting-services` (current `1.0.0-13`; see
+`y900-porting-services` (current `1.0.0-14`; see
 `KIDult2226/y900-local-pkgs`) provides `y900-charge`, the hold unit, the
 automatic full-charge controller and the `y900-bypass-bar` socket/polkit
 backend:
@@ -57,6 +57,11 @@ backend:
   - unknown / Type-C: requires 2 A and 12 W
   - `SDP` / `ACA`: rejected
   - no `lenovo_usb_identity`: legacy PD-only fallback
+- `y900-porting-services` 1.0.0-14 additionally lets the id-gated
+  `y900-bypass reacquire` path tolerate transient `USB_CURRENT_NOW=0` during
+  PPS renegotiation (fresh acquire remains strict `>0`), so a real hold can
+  survive attachment rebind; 1.0.0-13 adds `hold-auto`/`y900-charge-auto.service`
+  default full-charge automatic bypass described below.
 - `y900-charge-auto.service` (`hold-auto`) is enabled by default. At battery
   `Full` with an eligible external PD/PPS adapter and a matching
   `/etc/y900-bypass-pm5` controller marker, it automatically acquires the same
