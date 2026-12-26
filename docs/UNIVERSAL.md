@@ -35,7 +35,7 @@ Wayland 机器都可以从 release 装包或从源码编译，不需要 Y900 的
 | [gnome-clocks](https://github.com/KIDult2226/gnome-clocks) | `y900` `8e806a4a5a` | 法定节假日跳过（内置国务院办公厅 2025–2027 表，可按年覆盖）；Y900 专有 s2idle RTC 唤醒 | 从 fork `y900` 分支源码构建；Y900 用 `[y900-local]` 包与 RTC 服务 |
 | [xwayland-satellite](https://github.com/KIDult2226/xwayland-satellite) | `dnd-bridge` `074f36da6e` | X11→Wayland / Wayland→X11 XDND 拖放桥：完整握手、INCR 传输完成、取消清理与源释放、UTF-8 文本目标别名 | `cargo build --release --features systemd`（按上游依赖）；用于支持 rootless Xwayland 的 Wayland 合成器 |
 | [dux-gallery](https://github.com/KIDult2226/dux-gallery) | `master` `7c74259` · release `dux-wayland-v0.1.1` | 触控相册（Go 后端 + Qt6/QML 前端）；通用识图设备识别与选择（NPU→GPU→CPU，Qualcomm QNN/HTP、AMD XDNA、多 GPU DRM render node，运行时不可用诚实回退）；按需 HDR/PQ（Wayland 组合器/输出能力探测，Auto/On/Off）；双语中英文 UI；x86_64+aarch64 CI 发行 | 下载 release 中对应架构 `dux-gallery-*.pkg.tar.zst`；或源码包 `dux-gallery-source-*.tar.zst` 按 `packaging/PKGBUILD` 构建（非 Dux 官方应用） |
-| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | `main` `0c32bfc` | 桌面栈 manifest、双架构 PKGBUILD 模板、GitHub Actions 构建、`y900.db` pacman 源、AUR 配方 | `aur/*` 配方或直接取 release 包；`stacks/desktop.json` 为 pin 源 |
+| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | `main` `2f0a0e3` | 桌面栈 manifest、双架构 PKGBUILD 模板、GitHub Actions 构建、`y900.db` pacman 源、AUR 配方 | `aur/*` 配方或直接取 release 包；`stacks/desktop.json` 为 pin 源 |
 | [linux](https://github.com/KIDult2226/linux) | `y900/loom10` `e2539e91c` | 可 cherry-pick 的通用修复：Linux 7.4、Rust binder PID-ns freezer、ZRAM/UCLAMP/MGLRU/PROC_CHILDREN、EAS 容量权重思路；Y900 侧含相机、ath12k WoWLAN/s2idle 修复、手写笔与 SKU 通用 rootfs 检查 | 从对应 commit 取补丁；Y900 DT/驱动在 `y900/` 与 TB522FU commit（相机分支已合并） |
 
 完整改动摘要与历史分支见 [REPOS.md](REPOS.md)；每个仓库 README 顶部也分列
