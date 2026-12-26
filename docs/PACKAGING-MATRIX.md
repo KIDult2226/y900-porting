@@ -52,7 +52,7 @@
 | 包 | 来源/状态 | 更新触发 | 说明 |
 |---|---|---|---|
 | `gnome-clocks` | [`KIDult2226/gnome-clocks`](https://github.com/KIDult2226/gnome-clocks/tree/y900) fork（`y900` 分支，源自 `GNOME/gnome-clocks` 51.0） | 刷新 `gnome-clocks-src.tar.zst` 缓存 | 法定节假日跳过 + RTC alarm 唤醒 |
-| `dux-gallery` | [`KIDult2226/dux-gallery`](https://github.com/KIDult2226/dux-gallery/releases/tag/dux-wayland-v0.1.1) release `dux-wayland-v0.1.1`（`dux-gallery-source-0.1.1.tar.zst`，双架构 pacman 包同时发布） | y900-local 配方 pin release tag/asset 与源码 SHA-256；模型仍走私有 `dux-gallery-models.tar.zst` | NPU→GPU→CPU 识图设备选择、按需 HDR、双语 README/截图；非官方 Dux 应用；Y900 QNN 模型目录由系统提供。CP523：`y900-local-2026-12-26.6` 已装 `dux-gallery 0.1.1-1`，板端 14/14 PASS |
+| `dux-gallery` | [`KIDult2226/dux-gallery`](https://github.com/KIDult2226/dux-gallery/releases/tag/dux-wayland-v0.1.2) release `dux-wayland-v0.1.2`（`dux-gallery-source-0.1.2.tar.zst`，双架构 pacman 包同时发布）；模型归档在本仓库 release `dux-gallery-models-v1`（`dux-gallery-models.tar.zst`，SHA-256 `65243a95…`，不提交 git、不塞进 pacman 包） | y900-local 配方 pin release tag/asset 与源码 SHA-256；模型改从公开 `dux-gallery` release `dux-gallery-models-v1` 下载 | NPU→GPU→CPU 识图设备选择、按需 HDR、双语 README/截图；非官方 Dux 应用；Y900 QNN 模型目录由系统提供。CP523：`y900-local-2026-12-26.6` 已装 `dux-gallery 0.1.1-1`，板端 14/14 PASS |
 | `dux-camera` | 本地 `dux-camera`（r29 已合并入 `y900-local-pkgs` main；相机 session 持续迭代时以 `origin/main` 为准） | 刷新 src 缓存并 bump pkgver | 私有原厂美颜库/许可证不随包分发 |
 | `mark-shot-dux` | `KIDult2226/mark-shot` fork `fc501193` | 工作站更新 `build-inputs` 源包后 GitHub-hosted 构建 | VAAPI H.264/GIF/尺寸回退修复 |
 | `cmb-firmbank` | `build: "manual"`；app tar 只在平板缓存 | 平板已有包保留不重编；重建须在工作站备好 tar 上传 `build-inputs` | 需内核 `CONFIG_HIDRAW=y`；无后台服务 |

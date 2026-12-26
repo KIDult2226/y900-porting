@@ -18,7 +18,7 @@
   - [`y900-device-support-20261226`](https://github.com/KIDult2226/y900-porting/releases/tag/y900-device-support-20261226)
     的 `y900-npu-runtime.tar.zst`（路径即 `usr/local/...` 与 `etc/systemd/system/...`）
 - **CDSP 固件**直接放在 [`firmware/npu/`](../firmware/npu/README.md)（20 个文件）。
-- **QNN HTP 模型**：`models/dux-gallery-models.tar.zst` 在同一个公开 release；
+- **QNN HTP 模型**：Dux Gallery TinyCLIP 模型归档归 `KIDult2226/dux-gallery` 自己的 release `dux-gallery-models-v1`（不在本 release 重复分发）；
   `wowtype-npu` 源码与运行时在 [`npu/wowtype/`](wowtype/README.md) 及 release 中。
 
 ## Install (Y900 only)

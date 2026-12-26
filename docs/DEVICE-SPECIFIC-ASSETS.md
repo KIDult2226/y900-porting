@@ -27,7 +27,7 @@
 | NPU 用户态脚本（`y900-npu`、`y900-npu-app`、`npu-run`、`npu-status`、`activate*`、units） | 仓库 `npu/` | MIT；仅 Y900/TB522FU；release `y900-npu-runtime.tar.zst` 提供二进制 artifacts |
 | NPU 二进制 artifacts（`htp-check`、`libcdsprpc.so*`、`libggml-htp-v79.so`、`fastrpc_shell_unsigned_3`） | release `y900-npu-runtime.tar.zst` | 7.7 MB；路径 `usr/local/lib/y900-npu/artifacts/...` |
 | `wowtype-npu` 源码/补丁/构建配方 | 仓库 `npu/wowtype/`；release `wowtype-0.7.18-npu-source.tar.zst`、`wowtype-npu-runtime.tar.zst` | 上游 `Gloridust/WowType`；NPU QNN/ORT/DSP 运行时树随公开 release；模型不随仓库分发 |
-| `dux-gallery` TinyCLIP 模型归档 | release `dux-gallery-models.tar.zst` | `65243a9544ee9c942aa60e24f30b08115ea5dd71d0beb69e4912b1247a8dd9f1`；`models/{labels.json,vision.onnx,vision4.onnx}` |
+| `dux-gallery` TinyCLIP 模型归档 | `KIDult2226/dux-gallery` release `dux-gallery-models-v1` | `65243a9544ee9c942aa60e24f30b08115ea5dd71d0beb69e4912b1247a8dd9f1`；`models/{labels.json,vision.onnx,vision4.onnx}`；模型归 `dux-gallery` 自身公开 release，不放在本设备支持 release |
 
 ## 公开 release
 
@@ -35,7 +35,8 @@
 - URL：<https://github.com/KIDult2226/y900-porting/releases/tag/y900-device-support-20261226>
 - 资产：`y900-audio-firmware.tar.zst`、`y900-cdsp-firmware.tar.zst`、
   `y900-npu-runtime.tar.zst`、`wowtype-0.7.18-npu-source.tar.zst`、
-  `wowtype-npu-runtime.tar.zst`、`dux-gallery-models.tar.zst`、`SHA256SUMS`
+  `wowtype-npu-runtime.tar.zst`、`SHA256SUMS`（Dux Gallery TinyCLIP 模型不属于设备支持
+  release，见 [`KIDult2226/dux-gallery` release `dux-gallery-models-v1`](https://github.com/KIDult2226/dux-gallery/releases/tag/dux-gallery-models-v1)）
 - 校验：`sha256sum -c SHA256SUMS`；各子目录 `README.md` 列出安装路径与设备系列说明。
 
 - 公开预编译包：所有 Y900 硬件/服务包（`braun`、`dux-camera`、`y900-fd-3a`、

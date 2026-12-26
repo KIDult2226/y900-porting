@@ -20,18 +20,21 @@
 - `tb522fu-desktop-policy-20261225-1-aarch64.pkg.tar.zst` — 升级/ABI 策略与 `/etc/pacman.d/tb522fu.conf`
 - `dux-lenovo-extras-0.2.2-1-any.pkg.tar.zst` — 键盘 RGB/灯环/手电筒/AON 注视/电源策略
 
-### 固件、runtime、模型与脚本
+### 固件、runtime 与脚本
 
 - `y900-cdsp-firmware.tar.zst` — 20 个 CDSP/NPU 固件（`cdsp.*`/`cdsp_dtb.*`），解包到 `/usr/lib/firmware/qcom/sm8750/lenovo/tb522fu/`
 - `y900-npu-runtime.tar.zst` — NPU 用户态 helper/库/activation units；解包到 `/`
 - `y900-audio-firmware.tar.zst` — `TB522FU-skt-tplg.bin` + `aw88461_acf.bin`
 - `y900-audio-driver-inputs.tar.zst` — `sp-bank.bin` + `sp-re.bin`（内核源码/构建输入）
 - `wowtype-0.7.18-npu-source.tar.zst`、`wowtype-npu-runtime.tar.zst` — WowType NPU 源码快照与预编译 userspace（模型权重不随包分发）
-- `dux-gallery-models.tar.zst` — TinyCLIP 模型（labels/vision/vision4 onnx）
 - `tb522fu-camera-loom10.service` — 修复后的相机开机服务单元（`ExecStartPre` 等 DSI 就绪，避免首启被 `ExecCondition` 跳过）
 - `install-y900-public-support.sh` — 一键校验/安装 release 内 pacman 包、固件、NPU runtime、相机 unit（支持 `--dry-run`、`--enable-services`）
 - `safe_pacman_install.py` — 迁移旧手工文件时安全处理 `exists in filesystem` 的工具
 - `SHA256SUMS` — 全部资产校验和
+
+Dux Gallery 的 TinyCLIP 模型归档（`dux-gallery-models.tar.zst`）属于 `KIDult2226/dux-gallery`
+仓库自身的 release `dux-gallery-models-v1`，不在本设备支持 release 重复分发；
+`dux-gallery` 的 pacman 包在 `dux-wayland-v0.1.2` release 发布。
 
 ## 安装（其它 Y900 设备按公开教程）
 
