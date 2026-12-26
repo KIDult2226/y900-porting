@@ -41,12 +41,11 @@ No custom charge-threshold helper or non-stock maintenance/recharge override
 is installed by default. Userspace does not write thresholds or maintenance/
 recharge values automatically.
 
-## 3. Userspace: protocol-aware bypass + default full-charge auto hold
+## 3. Userspace: protocol-aware manual bypass
 
-`y900-porting-services` (current `1.0.0-14`; see
-`KIDult2226/y900-local-pkgs`) provides `y900-charge`, the hold unit, the
-automatic full-charge controller and the `y900-bypass-bar` socket/polkit
-backend:
+`y900-porting-services` (current `1.0.0-15`; see
+`KIDult2226/y900-local-pkgs`) provides `y900-charge`, the hold unit and the
+`y900-bypass-bar` socket/polkit backend:
 
 - Bypass uses the stock property-9 hold (`lenovo_charge_behaviour` /
   `lenovo_charging_enable`), with ownership and watchdog release.
@@ -57,25 +56,18 @@ backend:
   - unknown / Type-C: requires 2 A and 12 W
   - `SDP` / `ACA`: rejected
   - no `lenovo_usb_identity`: legacy PD-only fallback
-- `y900-porting-services` 1.0.0-14 additionally lets the id-gated
-  `y900-bypass reacquire` path tolerate transient `USB_CURRENT_NOW=0` during
-  PPS renegotiation (fresh acquire remains strict `>0`), so a real hold can
-  survive attachment rebind; 1.0.0-13 adds `hold-auto`/`y900-charge-auto.service`
-  default full-charge automatic bypass described below.
-- `y900-charge-auto.service` (`hold-auto`) is enabled by default. At battery
-  `Full` with an eligible external PD/PPS adapter and a matching
-  `/etc/y900-bypass-pm5` controller marker, it automatically acquires the same
-  property-9 `inhibit-charge` hold to prevent the firmware full-charge
-  PPS/5 V standby renegotiation loop. It releases on capacity
-  `<= Y900_CHARGE_AUTO_RELEASE_SOC` (default 95), unplug, or configuration
-  off (`Y900_CHARGE_AUTO_HOLD=0` in `/etc/y900-charge-auto.conf`).
-- Manual/external holds have precedence; an explicit operator off sets a
-  runtime suppression until unplug or the release SOC. Unexpected loss of an
-  auto hold latches auto mode until unplug or the release SOC.
+- `y900-porting-services` 1.0.0-14 lets the id-gated `y900-bypass reacquire`
+  path tolerate transient `USB_CURRENT_NOW=0` during PPS renegotiation
+  (fresh acquire remains strict `>0`), so a real hold can survive attachment
+  rebind.
+- Automatic full-charge bypass (`hold-auto` / `y900-charge-auto.service` /
+  `/etc/y900-charge-auto.conf`) was added experimentally in 1.0.0-13/14 and
+  **removed in 1.0.0-15 per user request**. There is no boot-time or
+  Full-triggered automatic hold; only explicit manual `y900-charge on`/UI
+  actions acquire the hold.
 - The manual template still never starts at boot or on plug-in by itself;
   `/etc/y900-bypass-pm5` is created/refreshed only after physical PM5
-  acceptance and must match the installed controller identity (including
-  `hold-auto`).
+  acceptance and must match the installed controller identity.
 
 ## 4. Current status
 
@@ -92,11 +84,11 @@ backend:
   reproduced a `T` drop. Earlier zero-event runs were low-activity
   artifacts.
 - The kernel default exposes the full stock property surface but does not
-  rewrite ADSP firmware policy. Userspace default mitigation is the
-  full-charge automatic bypass hold above; firmware-level root-cause fix
-  remains pending (see `ADSP-ROOT-CAUSE.md` and CP516).
-- S7 is not closed until a real firmware-level fix or the default full-charge
-  auto-hold policy is verified end-to-end under matched load, including
-  trigger/release/hysteresis and manual priority.
+  rewrite ADSP firmware policy. The experimental full-charge automatic hold
+  mitigation was removed in `1.0.0-15` per user request; only manual bypass
+  remains. Firmware-level root-cause fix remains pending (see
+  `ADSP-ROOT-CAUSE.md` and CP516).
+- S7 is not closed until a real firmware-level fix is available; S7 remains
+  partial.
 - Non-PD bypass code exists, but physical non-PD PM5 acceptance is **pending**
   (no adapter/hardware validation yet).
