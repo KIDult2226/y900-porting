@@ -14,7 +14,7 @@
 
 ## 1. 桌面栈（`[y900]`，`desktop-env-forks`）
 
-`desktop-env-forks/stacks/desktop.json` 是唯一 pin 源；当前 `main` `57afd74`（旧 `release/tablet-ux-20261223` 分支已清理），最新 release 资产含 aarch64 7 个 + x86_64 7 个包与 `y900.db`。
+`desktop-env-forks/stacks/desktop.json` 是唯一 pin 源；当前 `main` `2d7527f`（旧 `release/tablet-ux-20261223` 分支已清理），最新 release 资产含 aarch64 7 个 + x86_64 7 个包与 `y900.db`。
 
 | 组件 | 源仓库 | 栈 pin（`stacks/desktop.json`） | 包名 | 更新方式 |
 |---|---|---|---|---|

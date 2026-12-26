@@ -3,7 +3,7 @@
 账号：[`KIDult2226`](https://github.com/KIDult2226)  
 规则：每个子仓库 README 顶部列出 **通用（Universal）** 与 **Y900 / 8E（SM8750）专用** 修改；
 所有集成分支统一为 **`main`**（linux 例外：`y900/loom10`）；临时/备份/旧实验分支已清理，仅保留活跃发布分支。
-当前基线：桌面栈以 `desktop-env-forks/stacks/desktop.json`（`main` `57afd74`，唯一活跃发布分支；具体 pin 以文件和最新 release `stack.json` 为准）为准；各仓库本地 head 与打包映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。相机内核分支已合并到公开 `linux/y900/loom10` 并推送；`dux-camera`/`braun` 应用侧继续按 `[y900-local]` 分发。
+当前基线：桌面栈以 `desktop-env-forks/stacks/desktop.json`（`main` `2d7527f`，唯一活跃发布分支；具体 pin 以文件和最新 release `stack.json` 为准）为准；各仓库本地 head 与打包映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。相机内核分支已合并到公开 `linux/y900/loom10` 并推送；`dux-camera`/`braun` 应用侧继续按 `[y900-local]` 分发。
 
 ## 线 A · Y900 专用仓库
 
