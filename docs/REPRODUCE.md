@@ -362,11 +362,15 @@ sudo systemctl enable --now y900-bypass-bar.socket
 # 旁路资格不只看 PD：驱动暴露 lenovo_usb_identity 后，PD/PD_DRP/PD_PPS 沿用 ≥7 V 规则，
 # DCP/CDP/BrickID/HVDCP/QC2/3/3.5 按协商电压/能力下限放行，unknown/Type-C 需 2A/12W，
 # SDP/ACA 拒绝；无 identity 的旧驱动仅保留已实测的 PD ≥7 V 路径。
+# 1.0.0-13 增加默认满电自动旁路保持 y900-charge-auto.service/hold-auto（Full + PD/PPS 自动
+# inhibit-charge，SOC<=95% 或掉线释放，手动优先，/etc/y900-charge-auto.conf 可调/可关）；
 # 1.0.0-10 已移除非原厂阈值 helper/unit；原厂充电策略由 ADSP 固件权威决定，
 # 主线内核仅暴露完整 stock Lenovo 属性面（lenovo_settings/usb_identity/charging_enable/
 # charge_control_en/maintenance*/recharge/protection*/input_suspend/probe/charge_behaviour）。
-# 满电 PPS 重协商循环根因尚未修复，S7 保持部分；`charge_control_en=0` 长测暂停，
-# 不要通过默认服务自动写 thresholds/maintenance/recharge。
+# CP516 已捕获真实事件：重连后 PE 初选 PPS PDO#6 5V/5A(bPPS=1)→bSinkPowerStandby=1→
+# USBIN collapse→回切 9V PDO#2；现有 Lenovo/ADSP 属性无可写的 standby/PPS-policy 开关。
+# 满电 PPS 重协商循环 firmware 根因仍 pending，S7 保持部分；不要自动写 thresholds/
+# maintenance/recharge。
 # 不会改 Lenovo 旁路持有状态。
 # 只有完成物理 PM5 验收后才创建 /etc/y900-bypass-pm5；在此之前弹窗显示 locked 是设计行为。
 ```
@@ -412,8 +416,8 @@ install -Dm644 configs/y900/system/etc/systemd/user/tb522fu-keyboard-rescan.serv
 systemctl --user daemon-reload
 # 移植辅助服务包（SD 自动挂载、键盘灯、侧键、y900-sound、手写笔 UPower/udev 通知、
 # y900-charge 旁路控制器与 y900-bypass-bar 只读 socket 等；按需启用 units）
-# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-10; 含 ath12k WoWLAN 规避、
-# 手写笔通知/状态脚本、zram helper 与协议感知旁路供电后端)；全新公共机器跳过本段，按模板手动安装。
+# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-13; 含 ath12k WoWLAN 规避、
+# 手写笔通知/状态脚本、zram helper、协议感知旁路与满电自动旁路保持)；全新公共机器跳过本段，按模板手动安装。
 if [ -d /srv/y900-local-repo ] && grep -q '^\[y900-local\]' /etc/pacman.conf; then
   sudo pacman -S --needed y900-porting-services
   # 首次从手工安装的 /usr/local/bin/y900-charge、/usr/local/libexec/y900-charge/*、
