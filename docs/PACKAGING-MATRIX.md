@@ -19,13 +19,13 @@
 | 组件 | 源仓库 | 栈 pin（`stacks/desktop.json`） | 包名 | 更新方式 |
 |---|---|---|---|---|
 | niri | `KIDult2226/niri` | `1edef727` | `niri-dux-touch` | 改 pin/合并后手动 `build-all.yml`（`arch=both|arm64`，传 `release_tag`）或本地构建；板端 `pacman -Syu` 从 `[y900]` 拉最新 release |
-| Dux Shell | `KIDult2226/DankMaterialShell` | `020444034c` | `dux-shell-touch` | 含系统监视器延迟建页、window-minimize/popup 动效与自动亮度＋注视不息屏快速设置；当前 release 已包含 |
+| Dux Shell | `KIDult2226/DankMaterialShell` | `1bd3f236` | `dux-shell-touch` | 含多显示器抽屉/弹窗先聚焦触发输出、系统监视器延迟建页、window-minimize/popup 动效与自动亮度＋注视不息屏快速设置；下一次双架构 release 生效 |
 | Dux Files | `KIDult2226/dux-files` | `e98b15ae` | `dux-files-touch` | 同上 |
 | Dux qml-common | `KIDult2226/dux-qml-common` | `a04d0ec2` | 由 Dux Shell/Files 构建时嵌入 | 同上（随依赖包） |
 | Dux Qt Runtime | `KIDult2226/dux-qt-runtime` | `8c96c388` | `dux-qt-runtime-git` | 同上 |
 | Quickshell | `quickshell-mirror/quickshell` | `9b0f339b` | `quickshell-git` | 上游 pin；随桌面栈构建 |
 | Dux Zones | `KIDult2226/dux-zones` | `8c16a423` | `dux-plugin-zones` | 同上 |
-| Dux 虚拟键盘 | `KIDult2226/dux-virtualkeyboard` | `e09d36d3` | `dux-plugin-virtualkeyboard` | 同上 |
+| Dux 虚拟键盘 | `KIDult2226/dux-virtualkeyboard` | `6284c072` | `dux-plugin-virtualkeyboard` | 含空格滑动移动光标；下一次双架构 release 生效 |
 | VAAPI 驱动 | `radxa-pkg/qcom-va-driver` | `1.2.0` | `qcom-va-driver` | 源码配方在 `desktop-env-forks/aur/qcom-va-driver`，**不在 `[y900]` release**；按需从 AUR 配方构建/本地安装，`IgnorePkg` 保护本地 ABI |
 | Greeter | `duxlabs-dev/dux-greeter` | 外部 | `dux-greeter-git` | 继续外部（`desktop-env-forks/aur/dux-greeter-git` 或上游包）；不在 `[y900]` release；见 `tb522fu.conf` IgnorePkg |
 
