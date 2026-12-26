@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+#
+# y900-npu-revoke@USER - remove the per-boot ACL added by
+# y900-npu-activate@USER. No [Install] section on purpose; it is started
+# explicitly and exits immediately.
+#
+#   systemctl start y900-npu-revoke@$USER.service
+#
+# The device node is not chmodded or chowned: after this it is exactly the
+# kernel/udev default (0600 root:root) again. A reboot removes the per-boot DT
+# activation itself.
+[Unit]
+Description=Y900 TB522FU on-demand CDSP revoke user grant (%i)
+After=systemd-udevd.service local-fs.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+TimeoutStartSec=30
+ExecStart=/usr/local/libexec/y900-npu/activate revoke %i
+StandardOutput=journal
+StandardError=journal
+
+CapabilityBoundingSet=CAP_FOWNER
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+RemainAfterExit=no
+Restart=no

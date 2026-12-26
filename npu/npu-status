@@ -1,0 +1,80 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+#
+# y900-npu-status - read-only state of the on-demand NPU entry. It never opens
+# the DSP: no fastrpc ioctl, no session, no sandbox run.
+#
+#   npu-status              human readable
+#   npu-status --json       one JSON object
+set -euo pipefail
+
+B=${Y900_NPU_CACHE:-$HOME/.cache/y900-daily/npu}
+STATE=${Y900_NPU_STATE:-$B/state}
+NODE=/dev/fastrpc-cdsp
+
+json=0
+[[ ${1-} == --json ]] && json=1
+
+PIN_SHELL=b759bc2bd7a19f611e24c979fb8bfb9e1af431246978c366c6ecd771c5778951
+PIN_SKEL=9bff43e82844c0628d15a15b851979d11085be0068b870c46fe01bc0c426e854
+PIN_HARNESS=3758dd5049ba920a514a629bf316701cf08fff770ba44d3e5bf425b0e7c8eaf3
+
+board=$(cat /etc/tb522fu/board 2>/dev/null || echo unknown)
+cdsp=absent
+for d in /sys/class/remoteproc/*; do
+	[[ -e $d/name ]] || continue
+	[[ $(cat "$d/name") == cdsp ]] && cdsp=$(cat "$d/state")
+done
+
+node=absent
+[[ -e $NODE ]] && node=present
+nodeperm=$(stat -c '%a %U:%G' "$NODE" 2>/dev/null || echo '-')
+access=no
+[[ -r $NODE && -w $NODE ]] && access=yes
+
+pin() {
+	local f=$1 want=$2 got
+	[[ -f $f ]] || { echo "missing"; return; }
+	got=$(sha256sum "$f" | cut -d' ' -f1)
+	[[ $got == "$want" ]] && echo ok || echo "drift:$got"
+}
+
+p_shell=$(pin "$B/selftest/dsp/fastrpc_shell_unsigned_3" "$PIN_SHELL")
+p_skel=$(pin "$B/skel/libggml-htp-v79.so" "$PIN_SKEL")
+p_harn=$(pin "$B/htp-check/build/htp-check" "$PIN_HARNESS")
+
+lock=free
+if [[ -e $STATE/run.lock ]] && ! flock -n "$STATE/run.lock" true 2>/dev/null; then
+	lock=held
+fi
+
+last=absent
+lastres=0
+if [[ -e $STATE/last.log ]]; then
+	last=$STATE/last.log
+	lastres=$(grep -c 'MUL_MAT F16xF32 .* PASS' "$STATE/last.log" || true)
+	lastres=${lastres:-0}
+fi
+
+mod=no
+grep -q '^tb522fu_cdsp_enable ' /proc/modules 2>/dev/null && mod=yes
+
+if ((json)); then
+	printf '{"board":"%s","cdsp":"%s","node":"%s","node_perm":"%s","node_rw":%s,"pin_shell":"%s","pin_skel":"%s","pin_harness":"%s","lock":"%s","activation_module":"%s","last_passes":%s}\n' \
+		"$board" "$cdsp" "$node" "$nodeperm" \
+		"$([[ $access == yes ]] && echo true || echo false)" \
+		"$p_shell" "$p_skel" "$p_harn" "$lock" "$mod" "${lastres:-0}"
+	exit 0
+fi
+
+printf 'board        : %s\n' "$board"
+printf 'cdsp         : %s\n' "$cdsp"
+printf 'node         : %s %s (%s), rw for %s: %s\n' "$NODE" "$node" "$nodeperm" "$(id -un)" "$access"
+printf 'activation   : per-boot module loaded: %s\n' "$mod"
+printf 'pins         : shell %s | skel %s | harness %s\n' "$p_shell" "$p_skel" "$p_harn"
+printf 'lock         : %s\n' "$lock"
+printf 'last receipt : %s (PASS lines: %s of 2)\n' "$last" "${lastres:-0}"
+if [[ $cdsp != running || $access != yes ]]; then
+	printf 'activate     : y900-npu enable\n'
+fi
+printf 'entry        : %s/on-demand/npu-run (installed entry; use y900-npu)\n' "$B"

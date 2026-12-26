@@ -28,6 +28,7 @@
 - **[docs/HARDWARE-MATRIX.md](docs/HARDWARE-MATRIX.md)** — 45 项硬件 + 跨组件逐项实测状态、边界与未通过项。
 - **[docs/REPRODUCE.md](docs/REPRODUCE.md)** — 最短路径复现教程：从原厂 Android 2.5.10.076 刷入、建 rootfs/boot 镜像、更新内核到可日用系统。
 - **[configs/y900/](configs/y900/)** — 实机脱敏配置模板：niri、Dux/DMS、EasyEffects、自动亮度 daemon、systemd/udev/modprobe。
+- **[audio/firmware/](audio/firmware/README.md)** · **[firmware/npu/](firmware/npu/README.md)** · **[npu/](./npu/README.md)** · **[docs/DEVICE-SPECIFIC-ASSETS.md](docs/DEVICE-SPECIFIC-ASSETS.md)** — Y900/TB522FU 专用音频/ NPU 固件与运行时（已公开，不再只靠私有包）；设备系列标注见该文档。
 - **[docs/DUX-LENOVO-EXTRAS.md](docs/DUX-LENOVO-EXTRAS.md)** · **[docs/DROIDLOOM-Y900.md](docs/DROIDLOOM-Y900.md)** · **[docs/ANDROID-HARDWARE-EVIDENCE.md](docs/ANDROID-HARDWARE-EVIDENCE.md)** · **[docs/REPRODUCE.md 2.10](docs/REPRODUCE.md#210-板端自更新release-直装与回退)** · **[docs/BUILD.md](docs/BUILD.md)** · **[docs/PACMAN-REPO-Y900.md](docs/PACMAN-REPO-Y900.md)** · **[docs/PACKAGING-STANDARD.md](docs/PACKAGING-STANDARD.md)** · **[docs/PACKAGING-MATRIX.md](docs/PACKAGING-MATRIX.md)** · **[docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md)** · **[docs/RELEASES.md](docs/RELEASES.md)**
 - 仓库：[linux](https://github.com/KIDult2226/linux)（`y900/loom10`）、[dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras)、[droidloom](https://github.com/KIDult2226/droidloom)（Y900 部分）、[y900-porting](https://github.com/KIDult2226/y900-porting)（本仓库，含 `flash/arch/`、`audio/dolby-dap/` 与 `audio/loom10-stock/`）、私有 `y900-local-pkgs`（所有新落地包与本地方案唯一来源）。
 
@@ -62,14 +63,14 @@
 |---|---|
 | 启动 | 解锁 BL；原厂 `boot_a` 留 Android；`boot_b` 跑 Linux；整个 `userdata` ext4 根卷并首启扩满（512GB 参考机约 441 GiB；8+128/12+256 按实际 userdata 大小；portable `boot_b` 校验 `PARTNAME=userdata`/`arch` 标记，不再写死 16+512 几何） |
 | 内核 | `7.4.0-rc7-tb522fu-loom10`；[linux](https://github.com/KIDult2226/linux) 分支 `y900/loom10` （最新提交以远端 `y900/loom10` 分支为准，含相机、ath12k WoWLAN/s2idle 修复、手写笔/CPS8601 充电、SKU 通用 rootfs 检查）；最新合适 release 由自更新脚本从 [Releases](https://github.com/KIDult2226/linux/releases) 按资产自动选择（portable `boot_b`、Image/modules/DTB、userspace tar 与 `SHA256SUMS`）；fork 已启用 Actions（GitHub-hosted `loom10-build.yml` 发版） |
-| NPU / 视频 | CDSP HTP 按需启用与撤权；IRIS H.264/HEVC/VP9/AV1 硬解；Gaze HWKM 驱动、AON 相机模块随内核构建 |
+| NPU / 视频 | CDSP HTP 按需启用与撤权；IRIS H.264/HEVC/VP9/AV1 硬解；Gaze HWKM 驱动、AON 相机模块随内核构建；CDSP 固件在 `firmware/npu/`、NPU helper/runtime 在 `npu/` 与公开 release `y900-device-support-20261226` |
 | 内存 / 存储 SKU | ZRAM 大小/`vm.min_free_kbytes` 由 `y900-zram-setup` 按 RAM 缩放；DroidLoom memory-pressure 阈值按 `MemTotal` 缩放；`userdata`/`boot_b` LBA 从本机 GPT 解析；portable root-id 兼容 8+128、12+256 与 16+512 |
 | 桌面（线 B） | 栈清单与最新 release 以 [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) 的 `stacks/desktop.json` 与 GitHub Releases 为准（latest 以 Releases 为准，不写死 tag；aarch64 + x86_64 双架构）；`[y900]` 消费 `releases/latest/download`，`build-all.yml` 手动触发 |
 | Y900 定制 | 联想附加功能（键盘 RGB、灯环、手电筒、原厂 AON 注视不息屏）、自动亮度、电源策略、配置模板；本地包与 PWA 类应用统一走私有 `[y900-local]` 源（见 [PACKAGING-MATRIX.md](docs/PACKAGING-MATRIX.md)） |
-| 音频 | 六路 AW88461 上限 1023 + Awinic 监测回退；内核 `y900/audio`；用户态原厂 Dolby DAP2 精确复刻 `y900-dolby-dap 1.0.0-4` 已落板（`y900-dolby.service` enabled，保留 `y900.internal.stockdax` 节点，源码 `audio/dolby-dap/`），StockDAX 源码在 `audio/loom10-stock/` 且 `y900-stockdax`/`y900-studio2` 保留回退；最终桌面登录听感待验收；EasyEffects STAX AutoEq 预设模板 |
+| 音频 | 六路 AW88461 上限 1023 + Awinic 监测回退；内核 `y900/audio`；公开音频固件/驱动输入在 `audio/firmware/` 与公开 release `y900-device-support-20261226`，`linux` 已直接纳入 `sp-bank.bin`/`sp-re.bin`；用户态原厂 Dolby DAP2 精确复刻 `y900-dolby-dap 1.0.0-4` 已落板（`y900-dolby.service` enabled，保留 `y900.internal.stockdax` 节点，源码 `audio/dolby-dap/`），StockDAX 源码在 `audio/loom10-stock/` 且 `y900-stockdax`/`y900-studio2` 保留回退；最终桌面登录听感待验收；EasyEffects STAX AutoEq 预设模板 |
 | Android 应用 | [DroidLoom](https://github.com/KIDult2226/droidloom) `main` `c7e183f`（上游 release 67 基线）：平板身份、Activity Embedding、微信分栏、Monet、App Freezer、自适应内存压力策略（8+128/12+256/16+512）；UnifiedPush 由 phonewave-pushd 提供 |
 | 锁屏 | Gaze 前摄刷脸（仅 Dux 锁屏，HWKM 封存），首次登录仍用密码；AON 眼动注视不息屏按需供电 |
-| 待办 / 边界 | TPM、USB Host/DP、触觉等仍阻塞或待验；手写笔/CPS8601/ath12k 修复与 8+128/12+256/16+512 自适应配置待板端实机复核；私有固件/Dolby/IR/Gaze 包不随仓库分发 |
+| 待办 / 边界 | TPM、USB Host/DP、触觉等仍阻塞或待验；手写笔/CPS8601/ath12k 修复与 8+128/12+256/16+512 自适应配置待板端实机复核；音频/NPU 固件与 NPU helper/runtime 已公开（`audio/firmware/`、`firmware/npu/`、`npu/`、release `y900-device-support-20261226`）；其余（Dolby runtime、Gaze 包、逐机 3D LUT 等）仍按原厂/私有分发 |
 
 ## 仓库结构
 

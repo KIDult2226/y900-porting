@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+#
+# y900-npu-activate@USER - authenticated, one-shot per-boot CDSP enablement and
+# per-user grant of /dev/fastrpc-cdsp. There is deliberately no [Install]
+# section: `systemctl enable` has nothing to install, so this can never become
+# a boot-time or resident service.
+#
+#   systemctl start y900-npu-activate@$USER.service    # one run, then gone
+#   journalctl -u y900-npu-activate@$USER.service -n 50
+#
+# The work is done by the root-owned helper. It delegates the DT/module/firmware
+# activation to the pre-existing /var/lib/tb522fu/npu-loom7 bundle and only adds
+# a POSIX ACL to the single non-secure compute node; it never chmods the node
+# and never touches adsp or the -secure endpoints.
+[Unit]
+Description=Y900 TB522FU on-demand CDSP activation and user grant (%i)
+After=systemd-udevd.service local-fs.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+TimeoutStartSec=120
+ExecStart=/usr/local/libexec/y900-npu/activate grant %i
+StandardOutput=journal
+StandardError=journal
+
+# Bounded privilege: module load, ACL change, and udev netlink only.
+CapabilityBoundingSet=CAP_SYS_MODULE CAP_FOWNER CAP_NET_ADMIN
+NoNewPrivileges=yes
+PrivateTmp=yes
+# ProtectSystem=strict excludes /dev; the fastrpc node and dma_heap stay
+# visible. ProtectKernelTunables only makes /sys and /proc/sys read-only;
+# module loading is the init_module syscall (CAP_SYS_MODULE), not a /sys
+# write, so insmod is unaffected.
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+# must stay off: this unit is the one-shot module loader
+ProtectKernelModules=no
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+# Never a resident or restarted consumer.
+RemainAfterExit=no
+Restart=no

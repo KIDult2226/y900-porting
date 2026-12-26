@@ -1,0 +1,161 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+#
+# y900-npu-app - run one user-launched program against the installed, pinned
+# TB522FU HTP runtime, without sudo and without a global LD_LIBRARY_PATH.
+#
+#   y900-npu-app --check            verify pins/node/runtime, no exec
+#   y900-npu-app --env              print export lines for `eval "$( ... )"`
+#   y900-npu-app -- CMD [ARGS...]   exec CMD with the HTP environment
+#
+# Everything stays in the calling process: LD_LIBRARY_PATH, ADSP_LIBRARY_PATH,
+# DSP_LIBRARY_PATH and GGML_HEXAGON_LIBHTP_DIR are set for the exec'd child
+# only. /etc/environment, profile files, systemd units and sudo are untouched.
+#
+# Pins are read from the installed root-owned manifest
+# /usr/local/lib/y900-npu/INSTALLED.sha256 (the same one install-board.sh
+# writes and `activate verify` checks). Nothing here relaxes that manifest:
+# a missing entry, a writable manifest, or a hash mismatch exits 15.
+#
+# Exit codes: 0 ok, 2 usage, 11 must not run as root, 14 adapter not usable
+#             (CDSP not activated/granted), 15 pinned runtime drift/missing,
+#             17 environment cannot be provided (shell not reachable).
+set -euo pipefail
+export PATH=/usr/bin:/usr/sbin:/bin:/sbin
+export LC_ALL=C
+
+PREFIX=${Y900_NPU_PREFIX:-/usr/local/lib/y900-npu}
+ART=$PREFIX/artifacts
+MANIFEST=$PREFIX/INSTALLED.sha256
+NODE=/dev/fastrpc-cdsp
+DMA=/dev/dma_heap/system
+SHELL_NAME=fastrpc_shell_unsigned_3
+
+# The installed layout keeps the DSP shell and the v79 skeleton in different
+# directories. libcdsprpc's own shell search is a ';' list; the skeleton is
+# addressed by absolute path through GGML_HEXAGON_LIBHTP_DIR.
+SKEL_DIR=$ART/skel
+SHELL_DIR=$ART/selftest/dsp
+DSP_LIST=$SKEL_DIR';'$SHELL_DIR
+
+OLD_LD=${LD_LIBRARY_PATH-}
+OLD_ADSP=${ADSP_LIBRARY_PATH-}
+OLD_DSP=${DSP_LIBRARY_PATH-}
+
+die() { local c=$1; shift; printf 'y900-npu-app: %s\n' "$*" >&2; exit "$c"; }
+say() { printf '%s\n' "$*"; }
+user=$(id -un)
+
+usage() { sed -n '4,22p' "$0" | sed 's/^# \{0,1\}//'; }
+
+# A pinned input must be a plain file that this user cannot rewrite. Root
+# ownership is asserted by install.sh --verify; at runtime the property that
+# matters is that the caller cannot change the bytes it is about to hash.
+pinnable() {
+	local f=$1 mode
+	[[ -f $f && ! -L $f ]] || return 1
+	[[ ! -w $f ]] || return 1
+	mode=$(stat -c '%a' -- "$f") || return 1
+	(( (0$mode & 022) == 0 )) || return 1
+}
+
+pin_of() {
+	local p=$1 out
+	out=$(awk -v p="$p" '$2 == p { print $1; found = 1 } END { exit !found }' "$MANIFEST") || return 1
+	[[ $out =~ ^[0-9a-f]{64}$ ]] || return 1
+	printf '%s\n' "$out"
+}
+
+check_pins() {
+	local rel f want got
+	[[ -f $MANIFEST && ! -L $MANIFEST && ! -w $MANIFEST ]] || \
+		die 15 "missing or writable pin manifest: $MANIFEST"
+	(( (0$(stat -c '%a' -- "$MANIFEST") & 022) == 0 )) || \
+		die 15 "pin manifest is group/other writable: $MANIFEST"
+	for rel in \
+		lib/libcdsprpc.so \
+		lib/libcdsprpc.so.1 \
+		skel/libggml-htp-v79.so \
+		selftest/dsp/fastrpc_shell_unsigned_3; do
+		f=$ART/$rel
+		pinnable "$f" || die 15 "pinned artifact missing or writable by $user: $f"
+		want=$(pin_of "$f") || die 15 "artifact is not in the installed manifest: $f"
+		got=$(sha256sum -- "$f" | cut -d' ' -f1)
+		[[ $got == "$want" ]] || die 15 "artifact pin drift: $f"
+	done
+}
+
+# libcdsprpc resolves the unsigned shell from its own search list and takes the
+# FIRST existing match (DSP_LIBS_LOCATION: /usr/lib/rfsa/adsp then /usr/lib/dsp,
+# followed by /vendor/dsp). ADSP_LIBRARY_PATH is not consulted for the shell.
+# So check in that same order: any earlier foreign file shadows our pinned
+# shell, even if our link exists.
+check_shell_reachable() {
+	local f want got
+	for f in "/usr/lib/rfsa/adsp/$SHELL_NAME" "/usr/lib/dsp/$SHELL_NAME" "/vendor/dsp/$SHELL_NAME"; do
+		[[ -e $f && -f $f ]] || continue
+		want=$(pin_of "$SHELL_DIR/$SHELL_NAME") || die 15 "shell pin missing from the manifest"
+		got=$(sha256sum -- "$f" | cut -d' ' -f1)
+		[[ $got == "$want" ]] || die 15 "DSP shell at $f shadows the pinned one (earlier in libcdsprpc's search path)"
+		return 0
+	done
+	die 17 "pinned DSP shell is not reachable from libcdsprpc's search path; rerun install.sh"
+}
+
+check_adapter() {
+	local name st
+	[[ -c $NODE ]] || { printf '%s\n' "$NODE is absent: CDSP is not activated for this boot." \
+		"Activate it once per boot with:" "  y900-npu enable" \
+		"or let the readiness unit do it:" "  systemctl start tb522fu-npu-ready@$user.service" >&2; exit 14; }
+	[[ -r $NODE && -w $NODE ]] || { printf '%s\n' "$NODE is not rw for $user." \
+		"Grant it for this boot with:" "  y900-npu enable" \
+		"or start the readiness unit:" "  systemctl start tb522fu-npu-ready@$user.service" >&2; exit 14; }
+	[[ -e $DMA && -r $DMA ]] || die 14 "$DMA is not readable (render group)"
+	name=$(grep -l '^cdsp$' /sys/class/remoteproc/*/name 2>/dev/null | head -1 || true)
+	[[ -n $name ]] || die 14 "CDSP remoteproc is absent (device tree disabled this boot)"
+	st=$(cat -- "${name%/name}/state" 2>/dev/null || true)
+	[[ $st == running ]] || die 14 "CDSP state is '${st:-unknown}', not running"
+}
+
+print_env() {
+	printf 'export LD_LIBRARY_PATH=%q\n' "$ART/lib${OLD_LD:+:$OLD_LD}"
+	printf 'export GGML_HEXAGON_LIBHTP_DIR=%q\n' "$SKEL_DIR"
+	printf 'export ADSP_LIBRARY_PATH=%q\n' "$DSP_LIST${OLD_ADSP:+;$OLD_ADSP}"
+	printf 'export DSP_LIBRARY_PATH=%q\n' "$DSP_LIST${OLD_DSP:+;$OLD_DSP}"
+}
+
+(( EUID != 0 )) || die 11 "run as the normal user; the CDSP node is granted per user"
+
+case ${1-} in
+-h|--help) usage; exit 0 ;;
+--check)
+	check_pins
+	check_shell_reachable
+	check_adapter
+	say "runtime    : pinned ($ART)"
+	say "node       : $NODE rw for $user"
+	say "result     : READY"
+	exit 0
+	;;
+--env)
+	check_pins
+	check_shell_reachable
+	check_adapter
+	print_env
+	exit 0
+	;;
+--) shift ;;
+-*) usage >&2; exit 2 ;;
+esac
+[[ $# -gt 0 ]] || { usage >&2; exit 2; }
+
+check_pins
+check_shell_reachable
+check_adapter
+
+export LD_LIBRARY_PATH="$ART/lib${OLD_LD:+:$OLD_LD}"
+export GGML_HEXAGON_LIBHTP_DIR=$SKEL_DIR
+export ADSP_LIBRARY_PATH="$DSP_LIST${OLD_ADSP:+;$OLD_ADSP}"
+export DSP_LIBRARY_PATH="$DSP_LIST${OLD_DSP:+;$OLD_DSP}"
+
+exec "$@"

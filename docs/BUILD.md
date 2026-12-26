@@ -46,6 +46,7 @@ GitHub-hosted `loom10-build.yml` 在 `y900/build-kernel.sh` 之外还会自动�
    - 相机：`drivers/media/i2c/gt9772b.ko`、`sc820acs.ko` 与
      `y900/camera/rear-main/tb522fu_rear_capture.ko`（head `5d909632b` 起随主线构建）
 4. `depmod`、生成 `modules.tar.gz`；打包 initramfs（`initramfs-early-gpucc.py` 在内建 SMMU 依赖处提前加载 GPUCC，再 `mkinitramfs.py` 写入 `init`/`check-root`/`modules.tar.gz`）。默认写入 `portable` root-id（跳过 PARTUUID+ext4 UUID 绑定，但仍校验 `PARTNAME=userdata`、ext4 标签 `arch`、`/etc/y900-arch-root` 的 board/root 行与文件系统健康）；`Y900_PORTABLE_ROOT_ID=0` + `Y900_ROOT_ID_FILE=<文件路径>` 才写强制绑定行。
+   - 音频：`y900/audio/private/sp-bank.bin`、`sp-re.bin` 已随公开仓库提交（Y900/TB522FU 专用），`build-kernel.sh` 默认 `Y900_AUDIO_INPUTS=$ROOT/y900/audio/private` 即可编译自定义 `snd-q6apm.ko`/`q6apm-dai.ko`（不再需要私有包）；运行时固件 `TB522FU-skt-tplg.bin`/`aw88461_acf.bin` 在 `y900-porting/audio/firmware/` 或公开 release `y900-device-support-20261226`。
 5. 打包 `Image`/`Image.gz`/DTB/`SHA256SUMS` 与 NPU/IRIS/相机/AON service 及脚本。
 
 **每次更新内核必须遵守**：不得跳过 NPU bundle、IRIS、Gaze、AON 模块的构建与安装。
@@ -85,10 +86,12 @@ Y900_PORTABLE_ROOT_ID=0 Y900_ROOT_ID_FILE=/tmp/y900-root-id bash y900/build-kern
 - **NPU/CDSP**：`activate` 按 `uname -r` 后缀分发到 `activate.<tag>`；
   `install-npu-bundle.sh --release REL --dir DIR` 生成 `/var/lib/tb522fu/npu-<tag>/`
   （0600/0700）与 `activate.<tag>`，更新 `/usr/local/lib/y900-npu/INSTALLED.sha256`。
-  登录时由 `tb522fu-npu-ready@<user>.service`（参考机 helper）验证模块/固件/DT 后加载
-  一次性模块并给 `/dev/fastrpc-cdsp` 加 ACL。新内核后确认
-  `/usr/local/libexec/y900-npu/activate.<tag> verify`、`tb522fu-npu-ready@<user>` active、
-  `y900-npu run` 两轮 PASS。
+  固件（20 个 `cdsp*`）在公开仓库 `firmware/npu/`，用户态脚本在 `npu/`，二进制
+  artifacts 在公开 release `y900-device-support-20261226` 的 `y900-npu-runtime.tar.zst`；
+  设备系列约束/哈希见 [DEVICE-SPECIFIC-ASSETS.md](DEVICE-SPECIFIC-ASSETS.md)。
+  参考机 `tb522fu-npu-ready@<user>.service` 仅作登录便利自动激活；没有它时可在
+  需要时运行 `y900-npu enable`（经 `y900-npu-activate@$USER`）并核对
+  `/usr/local/libexec/y900-npu/activate.<tag> verify`、`y900-npu run` 两轮 PASS。
 - **IRIS**：`tb522fu-iris-loom10.service` 调 `/usr/local/libexec/tb522fu-iris-activate`
   （即 `activate-iris.sh`），加载 `qcom-iris`/`tb522fu-iris-enable` 并等待解码/编码节点。
 - **相机**：`tb522fu-camera-loom10.service` 加载 `camcc/cambistmclkcc/i2c_qcom_cci/

@@ -1,7 +1,6 @@
 [Unit]
 Description=Configure RAM-sized LZ4 ZRAM swap
 After=local-fs.target
-Before=swap.target
 
 [Service]
 Type=oneshot

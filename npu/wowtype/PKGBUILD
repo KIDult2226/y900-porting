@@ -1,0 +1,13 @@
+pkgname=wowtype-npu
+pkgver=0.7.18.npu1
+pkgrel=1
+pkgdesc="WowType offline input method with NPU QNN HTP voice backend (local package)"
+arch=('aarch64')
+url="local://wowtype-npu"
+license=('MIT' 'Apache-2.0' 'GPL-3.0-or-later')
+depends=('fcitx5' 'python')
+source=("wowtype-stage.tar.zst")
+sha256sums=('2b798472846e93d746b4cfd30148b8b20e146d53de0696ec22cc602560867df6')
+package() {
+  cp -a "$srcdir/usr" "$pkgdir/"
+}

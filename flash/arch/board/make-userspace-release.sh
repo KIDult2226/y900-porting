@@ -35,6 +35,8 @@ put "$repo/configs/y900/system/etc/sysctl.d/90-y900-zram.conf" \
     etc/sysctl.d/90-y900-zram.conf 644
 put "$repo/configs/y900/system/etc/systemd/system/zram-swap.service" \
     etc/systemd/system/zram-swap.service 644
+put "$repo/configs/y900/system/etc/systemd/system/tb522fu-camera-loom10.service" \
+    etc/systemd/system/tb522fu-camera-loom10.service 644
 put "$repo/configs/y900/system/etc/udev/rules.d/90-tb522fu-stylus-notify.rules" \
     etc/udev/rules.d/90-tb522fu-stylus-notify.rules 644
 put "$repo/configs/y900/system/usr/lib/systemd/system-sleep/00-y900-ath12k-wowlan-disable" \

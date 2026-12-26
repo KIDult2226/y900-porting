@@ -1,0 +1,982 @@
+diff --git a/core/include/wowtype_core.h b/core/include/wowtype_core.h
+index a2a41bc..62a903c 100644
+--- a/core/include/wowtype_core.h
++++ b/core/include/wowtype_core.h
+@@ -291,6 +291,12 @@ void wowtype_voice_key_down(WowtypeVoice *voice);
+ void wowtype_voice_key_up(WowtypeVoice *voice);
+ /* 丢掉这次说的话（Esc、切走输入框）。 */
+ void wowtype_voice_cancel(WowtypeVoice *voice);
++/* 直接开始/结束听（虚拟键盘按钮用）：start 等价于点按开始（静音超时自动结束），
++ * stop 立即收尾出最终结果；错误/没听清仍通过 poll 返回。 */
++void wowtype_voice_start(WowtypeVoice *voice);
++void wowtype_voice_stop(WowtypeVoice *voice);
++/* 当前识别后端：0 未加载/未知，1 CPU，2 NPU（QNN HTP）。 */
++int wowtype_voice_backend(const WowtypeVoice *voice);
+ /* 返回 WOWTYPE_VOICE_*。 */
+ int wowtype_voice_poll(WowtypeVoice *voice);
+ /* 上一次 poll 对应的文本；下一次 poll 或释放前有效。 */
+diff --git a/core/src/voice_ffi.rs b/core/src/voice_ffi.rs
+index 4194c15..d06aecc 100644
+--- a/core/src/voice_ffi.rs
++++ b/core/src/voice_ffi.rs
+@@ -382,8 +382,25 @@ impl Worker {
+                 channels,
+             );
+             let pcm = to_i16(&Resampler::new(rate, TARGET_RATE).process(&mono));
+-            for chunk in pcm.chunks(1600) {
+-                let _ = self.tx.send(Msg::Pcm(chunk.to_vec()));
++            let pace_ms = std::env::var("WOWTYPE_VOICE_WAV_PACE_MS")
++                .ok()
++                .and_then(|v| v.parse::<u64>().ok())
++                .unwrap_or(0);
++            if pace_ms > 0 {
++                let tx = self.tx.clone();
++                let chunks: Vec<Vec<i16>> = pcm.chunks(1600).map(|c| c.to_vec()).collect();
++                std::thread::spawn(move || {
++                    for chunk in chunks {
++                        std::thread::sleep(Duration::from_millis(pace_ms));
++                        if tx.send(Msg::Pcm(chunk)).is_err() {
++                            break;
++                        }
++                    }
++                });
++            } else {
++                for chunk in pcm.chunks(1600) {
++                    let _ = self.tx.send(Msg::Pcm(chunk.to_vec()));
++                }
+             }
+             return Ok(Source::Wav);
+         }
+@@ -585,6 +602,45 @@ pub unsafe extern "C" fn wowtype_voice_cancel(voice: *mut WowtypeVoice) {
+     }
+ }
+ 
++/// 直接开始听（虚拟键盘按钮等外部控制用）：等价于点按开始，静音超时或
++/// wowtype_voice_stop 结束。已经在听时什么都不做。
++#[no_mangle]
++pub unsafe extern "C" fn wowtype_voice_start(voice: *mut WowtypeVoice) {
++    if let Some(voice) = unsafe { voice.as_mut() } {
++        if voice.trigger.is_recording() {
++            return;
++        }
++        let now = Instant::now();
++        let actions = voice.trigger.on_down(now);
++        voice.apply(actions);
++        // 立即松开 -> 点按模式：按静音超时或再次 stop 结束
++        let actions = voice.trigger.on_up(now);
++        voice.apply(actions);
++    }
++}
++
++/// 直接结束听并出最终结果（虚拟键盘按钮等外部控制用）。
++#[no_mangle]
++pub unsafe extern "C" fn wowtype_voice_stop(voice: *mut WowtypeVoice) {
++    if let Some(voice) = unsafe { voice.as_mut() } {
++        if !voice.trigger.is_recording() && voice.tx.is_none() {
++            return;
++        }
++        voice.trigger = VoiceTrigger::new(voice.trigger_cfg);
++        voice.stop();
++    }
++}
++
++/// 当前识别后端：0 未加载/未知，1 CPU，2 NPU（QNN HTP）。
++#[no_mangle]
++pub unsafe extern "C" fn wowtype_voice_backend(_voice: *const WowtypeVoice) -> c_int {
++    match wtlocal::current_backend() {
++        "npu" => 2,
++        "cpu" => 1,
++        _ => 0,
++    }
++}
++
+ /// 定时调用：推进状态机（点按模式的静音结束），返回 VOICE_* 状态。
+ /// 文本用 wowtype_voice_text 取。
+ #[no_mangle]
+diff --git a/fcitx5-addon/src/wowtype_engine.cpp b/fcitx5-addon/src/wowtype_engine.cpp
+index b993aa0..3469f21 100644
+--- a/fcitx5-addon/src/wowtype_engine.cpp
++++ b/fcitx5-addon/src/wowtype_engine.cpp
+@@ -6,6 +6,7 @@
+ #include <algorithm>
+ #include <chrono>
+ #include <cstddef>
++#include <cstdio>
+ #include <ctime>
+ #include <cstdint>
+ #include <cstdlib>
+@@ -166,6 +167,93 @@ std::string voiceWave(const std::vector<int> &levels) {
+     }
+     return out;
+ }
++
++/// 把任意 UTF-8 文本转义成 JSON 字符串内容（VoiceStatus 用）。
++std::string jsonEscape(const std::string &in) {
++    std::string out;
++    out.reserve(in.size() + 8);
++    for (const unsigned char c : in) {
++        switch (c) {
++        case '"':
++            out += "\\\"";
++            break;
++        case '\\':
++            out += "\\\\";
++            break;
++        case '\n':
++            out += "\\n";
++            break;
++        case '\r':
++            out += "\\r";
++            break;
++        case '\t':
++            out += "\\t";
++            break;
++        default:
++            if (c < 0x20) {
++                char buf[8];
++                std::snprintf(buf, sizeof buf, "\\u%04x", c);
++                out += buf;
++            } else {
++                out += static_cast<char>(c);
++            }
++            break;
++        }
++    }
++    return out;
++}
++
++// UTF-8 / surrounding-text helpers for streaming voice commit.
++size_t voiceUtf8Count(const std::string &s) { return fcitx::utf8::length(s); }
++
++size_t voiceUtf8CommonChars(const std::string &a, const std::string &b) {
++    const size_t n = std::min(voiceUtf8Count(a), voiceUtf8Count(b));
++    auto ia = a.begin();
++    auto ib = b.begin();
++    size_t i = 0;
++    for (; i < n; ++i) {
++        auto na = fcitx::utf8::nextNChar(ia, 1);
++        auto nb = fcitx::utf8::nextNChar(ib, 1);
++        if (na - ia != nb - ib) {
++            break;
++        }
++        bool same = true;
++        for (auto x = ia, y = ib; x != na; ++x, ++y) {
++            if (*x != *y) {
++                same = false;
++                break;
++            }
++        }
++        if (!same) {
++            break;
++        }
++        ia = na;
++        ib = nb;
++    }
++    return i;
++}
++
++std::string voiceUtf8Slice(const std::string &s, size_t start, size_t count) {
++    auto b = fcitx::utf8::nextNChar(s.begin(), start);
++    auto e = fcitx::utf8::nextNChar(b, count);
++    return std::string(b, e);
++}
++
++bool voiceUtf8EndsWith(const std::string &s, const std::string &suffix) {
++    if (suffix.empty()) {
++        return true;
++    }
++    if (suffix.size() > s.size()) {
++        return false;
++    }
++    return s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
++}
++
++std::string voicePrefixBeforeCursor(const fcitx::SurroundingText &sur) {
++    auto end = fcitx::utf8::nextNChar(sur.text().begin(), sur.cursor());
++    return std::string(sur.text().begin(), end);
++}
++
+ constexpr uint64_t kVoiceErrorUsec = 1500 * 1000;
+ /// 「没有语音模型，去设置里下载」这句提示显示多久。
+ constexpr uint64_t kVoiceHintUsec = 4000 * 1000;
+@@ -932,6 +1020,14 @@ std::string WowtypeControl::mode() { return engine_->modeName(); }
+ 
+ std::string WowtypeControl::version() { return WOWTYPE_ADDON_VERSION; }
+ 
++std::string WowtypeControl::voiceStart() { return engine_->controlVoiceStart(); }
++
++std::string WowtypeControl::voiceStop() { return engine_->controlVoiceStop(); }
++
++std::string WowtypeControl::voiceCancel() { return engine_->controlVoiceCancel(); }
++
++std::string WowtypeControl::voiceStatus() { return engine_->controlVoiceStatus(); }
++
+ std::string WowtypeControl::setMode(const std::string &mode) {
+     if (!engine_->setModeByName(mode)) {
+         throw fcitx::dbus::MethodCallError("org.freedesktop.DBus.Error.InvalidArgs",
+@@ -1521,17 +1617,16 @@ void WowtypeEngine::applyConfig() {
+     }
+     if (key.sym() != voiceKey_.sym() || key.states() != voiceKey_.states()) {
+         if (voiceActive()) {
+-            cancelVoice();
++            cancelVoice(false);
+         }
+         voiceKeyDown_ = false;
+     }
+     voiceKey_ = key;
+     voiceCopy_ = envOr("WOWTYPE_VOICE_COPY", *config_.voiceCopy);
+-    if (voiceKey_.sym() != FcitxKey_None && !voice_) {
++    if (voiceKey_.sym() != FcitxKey_None) {
+         // 只建句柄：不开麦克风、不读模型，第一次按热键时才读。模型从来不在这里下载，
+         // 没下载时按热键只提示去「WowType 设置 → 语音」里下载
+-        const char *dir = std::getenv("WOWTYPE_VOICE_MODEL_DIR");
+-        voice_ = wowtype_voice_new(dir);
++        ensureVoice();
+     }
+     if (voice_) {
+         // 点按说话的静音超时（#285）：0 不自动结束，再点一下语音键结束
+@@ -2975,7 +3070,7 @@ void WowtypeEngine::deactivate(const fcitx::InputMethodEntry &entry,
+         finishCommit(ic, state, wowtype_session_reset(state->session_, 1));
+     }
+     if (voiceActive() && voiceIc_.get() == event.inputContext()) {
+-        cancelVoice();
++        cancelVoice(false);
+     }
+     // 按住语音键时焦点切走（或者换了输入法）：松开的那一下到不了这里。不清掉的话，回来后第一次按语音键
+     // 会被当成还按着时的自动重复吃掉，没有反应
+@@ -3237,23 +3332,17 @@ bool WowtypeEngine::handleVoiceKey(fcitx::InputContext *ic, WowtypeState *state,
+             voiceIc_ = ic->watch();
+             voiceShowing_ = true;
+             voiceErrorUntil_ = 0;
++            voiceUiPhase_ = 0;
++            voiceUiLevel_ = 0;
++            voiceUiText_.clear();
++            voiceUiError_.clear();
++            voiceUiResetAt_ = 0;
++            voiceStreamText_.clear();
++            voiceStreamMode_ = 0;
+         }
+         wowtype_voice_key_down(voice_);
+         pollVoice();
+-        if (!voiceTimer_) {
+-            voiceTimer_ = instance_->eventLoop().addTimeEvent(
+-                CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + kVoicePollUsec, kTimerAccuracyUsec,
+-                [this](fcitx::EventSourceTime *source, uint64_t) {
+-                    if (pollVoice()) {
+-                        source->setNextInterval(kVoicePollUsec);
+-                        source->setOneShot();
+-                    }
+-                    return true;
+-                });
+-        } else {
+-            voiceTimer_->setNextInterval(kVoicePollUsec);
+-            voiceTimer_->setOneShot();
+-        }
++        armVoiceTimer();
+         return true;
+     }
+ 
+@@ -3281,7 +3370,13 @@ bool WowtypeEngine::pollVoice() {
+     auto *ic = voiceIc_.get();
+     if (!ic) {
+         // 输入框没了
+-        cancelVoice();
++        cancelVoice(false);
++        return false;
++    }
++    if (instance_->mostRecentInputContext() != ic) {
++        // 焦点切到别的输入框:立即结束原任务,不回删已提交文字,
++        // 后续延迟到达的识别结果也不能再改旧/新输入框。
++        cancelVoice(false);
+         return false;
+     }
+     checkOverlayAck(ic);
+@@ -3290,9 +3385,21 @@ bool WowtypeEngine::pollVoice() {
+     switch (phase) {
+     case WOWTYPE_VOICE_LISTENING: {
+         const int level = wowtype_voice_level(voice_);
++        voiceUiPhase_ = 1;
++        voiceUiLevel_ = level;
++        voiceUiText_ = text;
++        voiceUiError_.clear();
++        if (voiceStreamMode_ == 0 && !text.empty()) {
++            voiceStreamMode_ = voiceStreamAllowed(ic) ? 1 : -1;
++        }
++        if (voiceStreamMode_ == 1 && !text.empty()) {
++            voiceStreamApply(ic, text);
++        }
++        const bool streamed = voiceStreamMode_ == 1 || voiceStreamMode_ == 2;
++        const std::string inlinePartial = streamed ? std::string() : text;
+         if (voiceOverlay()) {
+-            // 浮条由 GNOME 扩展画，这里只留编辑区里识别到一半的字
+-            showVoice(ic, {}, text);
++            // 浮条由 GNOME 扩展画,这里只留编辑区里识别到一半的字
++            showVoice(ic, {}, inlinePartial);
+             sendVoiceOverlay(ic, kOverlayListening, "正在听…", level);
+             return true;
+         }
+@@ -3301,28 +3408,54 @@ bool WowtypeEngine::pollVoice() {
+         if (voiceLevels_.size() > kVoiceBars) {
+             voiceLevels_.erase(voiceLevels_.begin());
+         }
+-        showVoice(ic, "🎙 " + voiceWave(voiceLevels_) + " ", text);
++        showVoice(ic, "🎙 " + voiceWave(voiceLevels_) + " ", inlinePartial);
+         return true;
+     }
+     case WOWTYPE_VOICE_RECOGNIZING: {
++        voiceUiPhase_ = 2;
++        voiceUiLevel_ = 0;
++        voiceUiText_ = text;
++        if (voiceStreamMode_ == 0 && !text.empty()) {
++            voiceStreamMode_ = voiceStreamAllowed(ic) ? 1 : -1;
++        }
++        if (voiceStreamMode_ == 1 && !text.empty()) {
++            voiceStreamApply(ic, text);
++        }
++        const bool streamed = voiceStreamMode_ == 1 || voiceStreamMode_ == 2;
++        const std::string inlinePartial = streamed ? std::string() : text;
+         if (voiceOverlay()) {
+-            showVoice(ic, {}, text);
++            showVoice(ic, {}, inlinePartial);
+             sendVoiceOverlay(ic, kOverlayRecognizing, "识别中…", 0);
+             return true;
+         }
+         static const char *const kDots[] = {"·    ", "··   ", "···  ", "···· ", "·····"};
+-        showVoice(ic, std::string("🎙 ") + kDots[(voiceFrame_++ / 3) % 5] + " ", text);
++        showVoice(ic, std::string("🎙 ") + kDots[(voiceFrame_++ / 3) % 5] + " ", inlinePartial);
+         return true;
+     }
+     case WOWTYPE_VOICE_RESULT: {
+-        clearVoice(true);
++        voiceUiPhase_ = 3;
++        voiceUiLevel_ = 0;
++        voiceUiText_ = text;
++        voiceUiError_.clear();
++        voiceUiResetAt_ = fcitx::now(CLOCK_MONOTONIC) + 1500000;
+         // 和工具栏、表情面板上屏的一样交给会话：补空格、记上文，互译时进原文
+         auto *state = ic->propertyFor(&factory_);
+         coreReady();
+         syncSession(state);
+-        finishCommit(ic, state,
+-                     wowtype_session_commit_text(state->session_, text.c_str(),
+-                                                 prevChar(ic).value_or(0)));
++        const WowtypeFrame *frame = wowtype_session_commit_text(
++            state->session_, text.c_str(), prevChar(ic).value_or(0));
++        if (voiceStreamMode_ == 1) {
++            if (!voiceStreamCommitFinal(ic, state, frame)) {
++                WLOG_W() << "WowType: 语音流式收尾校验失败,保留已提交内容";
++            }
++        } else if (voiceStreamMode_ == 2 && !voiceStreamText_.empty()) {
++            WLOG_W() << "WowType: 语音流式尾部失配,保留已提交内容";
++        } else {
++            finishCommit(ic, state, frame);
++        }
++        voiceStreamText_.clear();
++        voiceStreamMode_ = 0;
++        clearVoice(true);
+         // 上屏以后再复制，复制不成也不影响上屏；密码框里说的话不进剪贴板
+         if (voiceCopy_ && !ic->capabilityFlags().testAny(fcitx::CapabilityFlag::PasswordOrSensitive) &&
+             !wowtype::copyToClipboard(text)) {
+@@ -3336,6 +3469,7 @@ bool WowtypeEngine::pollVoice() {
+     }
+     case WOWTYPE_VOICE_ERROR:
+         WLOG_I() << "WowType: 语音 " << text;
++        voiceStreamRollback(ic);
+         voiceErrorText_ = text;
+         if (voiceOverlay()) {
+             showVoice(ic, {}, {});
+@@ -3361,6 +3495,11 @@ bool WowtypeEngine::pollVoice() {
+                            (wowtype_voice_model_state(voice_) == WOWTYPE_VOICE_MODEL_MISSING
+                                 ? kVoiceHintUsec
+                                 : kVoiceErrorUsec);
++        voiceUiPhase_ = 4;
++        voiceUiLevel_ = 0;
++        voiceUiError_ = text;
++        voiceUiText_.clear();
++        voiceUiResetAt_ = voiceErrorUntil_;
+         return true;
+     default:
+         if (voiceErrorUntil_ && fcitx::now(CLOCK_MONOTONIC) < voiceErrorUntil_) {
+@@ -3371,6 +3510,8 @@ bool WowtypeEngine::pollVoice() {
+             return true;
+         }
+         clearVoice();
++        voiceStreamText_.clear();
++        voiceStreamMode_ = 0;
+         return false;
+     }
+ }
+@@ -3428,11 +3569,275 @@ void WowtypeEngine::clearVoice(bool done) {
+     voiceIc_.unwatch();
+ }
+ 
+-void WowtypeEngine::cancelVoice() {
++bool WowtypeEngine::voiceStreamAllowed(fcitx::InputContext *ic) {
++    if (!ic) {
++        return false;
++    }
++    if (instance_->mostRecentInputContext() != ic) {
++        return false;
++    }
++    static const bool enabled = [] {
++        const char *env = std::getenv("WOWTYPE_VOICE_STREAM");
++        return !(env && std::string(env) == "0");
++    }();
++    if (!enabled) {
++        return false;
++    }
++    if (!ic->capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText)) {
++        return false;
++    }
++    if (ic->capabilityFlags().testAny(fcitx::CapabilityFlag::PasswordOrSensitive)) {
++        return false;
++    }
++    const auto &sur = ic->surroundingText();
++    return sur.isValid() && sur.anchor() == sur.cursor();
++}
++
++bool WowtypeEngine::voiceStreamTailMatches(fcitx::InputContext *ic) {
++    if (!ic || instance_->mostRecentInputContext() != ic ||
++        !ic->capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText) ||
++        ic->capabilityFlags().testAny(fcitx::CapabilityFlag::PasswordOrSensitive)) {
++        return false;
++    }
++    const auto &sur = ic->surroundingText();
++    if (!sur.isValid() || sur.anchor() != sur.cursor()) {
++        return false;
++    }
++    if (voiceStreamText_.empty()) {
++        return true;
++    }
++    return voiceUtf8EndsWith(voicePrefixBeforeCursor(sur), voiceStreamText_);
++}
++
++bool WowtypeEngine::voiceStreamApply(fcitx::InputContext *ic, const std::string &next) {
++    if (!ic) {
++        return false;
++    }
++    if (voiceStreamMode_ == 0) {
++        voiceStreamMode_ = voiceStreamAllowed(ic) ? 1 : -1;
++    }
++    if (voiceStreamMode_ != 1) {
++        return false;
++    }
++    if (next == voiceStreamText_) {
++        return true;
++    }
++    // Every edit, including append-only, requires the client's own
++    // surrounding text to still end with exactly what we committed at the
++    // cursor. This stops further typing if the user changed the tail, moved
++    // the cursor, switched context, or if the client cannot prove the tail.
++    if (ic != voiceIc_.get() || !voiceStreamTailMatches(ic)) {
++        voiceStreamMode_ = 2;
++        WLOG_W() << "WowType: 语音流式上屏尾部校验失败,停止改字";
++        return false;
++    }
++    const size_t oldChars = voiceUtf8Count(voiceStreamText_);
++    const size_t newChars = voiceUtf8Count(next);
++    const size_t common = voiceUtf8CommonChars(voiceStreamText_, next);
++    if (common == oldChars) {
++        const std::string insert = voiceUtf8Slice(next, oldChars, newChars - oldChars);
++        if (!insert.empty()) {
++            ic->commitString(insert);
++        }
++        voiceStreamText_ = next;
++        return true;
++    }
++    auto &sur = ic->surroundingText();
++    const std::string full = sur.text();
++    const size_t cursorChars = sur.cursor();
++    auto cursorIt = fcitx::utf8::nextNChar(full.begin(), cursorChars);
++    std::string prefix(full.begin(), cursorIt);
++    const size_t del = oldChars - common;
++    ic->deleteSurroundingText(-static_cast<int>(del), static_cast<unsigned int>(del));
++    auto end = fcitx::utf8::nextNChar(prefix.begin(), voiceUtf8Count(prefix) - del);
++    prefix.assign(prefix.begin(), end);
++    const std::string insert = voiceUtf8Slice(next, common, newChars - common);
++    if (!insert.empty()) {
++        ic->commitString(insert);
++    }
++    voiceStreamText_ = next;
++    return true;
++}
++
++bool WowtypeEngine::voiceStreamCommitFinal(fcitx::InputContext *ic, WowtypeState *state,
++                                           const WowtypeFrame *frame) {
++    if (!ic || voiceStreamMode_ != 1) {
++        return false;
++    }
++    const std::string finalText = frame && frame->commit ? frame->commit : "";
++    if (!voiceStreamApply(ic, finalText)) {
++        return false;
++    }
++    const bool learned = countLearned(frame);
++    if (!finalText.empty()) {
++        recordStats(ic, finalText, frame);
++    }
++    state->forgetCandidates();
++    if (state->composing()) {
++        syncView(state);
++    }
++    if (learned) {
++        maybeSaveUserDict(false);
++    }
++    return true;
++}
++
++void WowtypeEngine::voiceStreamRollback(fcitx::InputContext *ic) {
++    if (ic && voiceStreamMode_ == 1 && !voiceStreamText_.empty() && ic == voiceIc_.get() &&
++        instance_->mostRecentInputContext() == ic && voiceStreamTailMatches(ic)) {
++        const size_t n = voiceUtf8Count(voiceStreamText_);
++        if (n > 0) {
++            ic->deleteSurroundingText(-static_cast<int>(n), static_cast<unsigned int>(n));
++            ic->surroundingText().deleteText(-static_cast<int>(n), static_cast<unsigned int>(n));
++        }
++    }
++    voiceStreamText_.clear();
++    voiceStreamMode_ = 0;
++}
++
++void WowtypeEngine::cancelVoice(bool allowRollback) {
+     if (voice_) {
+         wowtype_voice_cancel(voice_);
+     }
++    voiceStreamRollback(allowRollback ? voiceIc_.get() : nullptr);
+     clearVoice();
++    voiceUiPhase_ = 0;
++    voiceUiLevel_ = 0;
++    voiceUiText_.clear();
++    voiceUiError_.clear();
++    voiceUiResetAt_ = 0;
++}
++
++bool WowtypeEngine::ensureVoice() {
++    if (!voice_) {
++        const char *dir = std::getenv("WOWTYPE_VOICE_MODEL_DIR");
++        voice_ = wowtype_voice_new(dir);
++    }
++    if (voice_) {
++        wowtype_voice_set_silence_timeout(
++            voice_, static_cast<unsigned>(*config_.voiceSilenceTimeout));
++    }
++    return voice_ != nullptr;
++}
++
++void WowtypeEngine::armVoiceTimer() {
++    if (!voiceTimer_) {
++        voiceTimer_ = instance_->eventLoop().addTimeEvent(
++            CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + kVoicePollUsec, kTimerAccuracyUsec,
++            [this](fcitx::EventSourceTime *source, uint64_t) {
++                if (pollVoice()) {
++                    source->setNextInterval(kVoicePollUsec);
++                    source->setOneShot();
++                }
++                return true;
++            });
++    } else {
++        voiceTimer_->setNextInterval(kVoicePollUsec);
++        voiceTimer_->setOneShot();
++    }
++}
++
++namespace {
++const char *voiceBackendName(const WowtypeVoice *voice) {
++    if (!voice) {
++        return "none";
++    }
++    switch (wowtype_voice_backend(voice)) {
++    case 2:
++        return "npu";
++    case 1:
++        return "cpu";
++    default:
++        return "unknown";
++    }
++}
++} // namespace
++
++std::string WowtypeEngine::controlVoiceStatus() {
++    const uint64_t now = fcitx::now(CLOCK_MONOTONIC);
++    if ((voiceUiPhase_ == 3 || voiceUiPhase_ == 4) && voiceUiResetAt_ != 0 &&
++        now >= voiceUiResetAt_) {
++        voiceUiPhase_ = 0;
++        voiceUiLevel_ = 0;
++        voiceUiText_.clear();
++        voiceUiError_.clear();
++        voiceUiResetAt_ = 0;
++    }
++    if (voiceUiPhase_ == 1 && !voiceActive()) {
++        voiceUiPhase_ = 0;
++        voiceUiLevel_ = 0;
++    }
++    std::string out = "{\"phase\":";
++    out += std::to_string(voiceUiPhase_);
++    out += ",\"level\":";
++    out += std::to_string(voiceUiLevel_);
++    out += ",\"text\":\"";
++    out += jsonEscape(voiceUiText_);
++    out += "\",\"error\":\"";
++    out += jsonEscape(voiceUiError_);
++    out += "\",\"backend\":\"";
++    out += voiceBackendName(voice_);
++    out += "\",\"model\":";
++    out += std::to_string(voice_ ? wowtype_voice_model_state(voice_) : 0);
++    out += "}";
++    return out;
++}
++
++std::string WowtypeEngine::controlVoiceStart() {
++    if (!ensureVoice()) {
++        voiceUiPhase_ = 4;
++        voiceUiError_ = "语音模块不可用";
++        voiceUiResetAt_ = fcitx::now(CLOCK_MONOTONIC) + 2000000;
++        return controlVoiceStatus();
++    }
++    if (voiceActive()) {
++        return controlVoiceStatus();
++    }
++    fcitx::InputContext *ic = instance_->mostRecentInputContext();
++    if (!ic) {
++        voiceUiPhase_ = 4;
++        voiceUiError_ = "没有可用的输入框";
++        voiceUiResetAt_ = fcitx::now(CLOCK_MONOTONIC) + 2000000;
++        return controlVoiceStatus();
++    }
++    if (ic->capabilityFlags().testAny(fcitx::CapabilityFlag::Password) ||
++        ic->capabilityFlags().testAny(fcitx::CapabilityFlag::Sensitive)) {
++        voiceUiPhase_ = 4;
++        voiceUiError_ = "密码框不能用语音";
++        voiceUiResetAt_ = fcitx::now(CLOCK_MONOTONIC) + 2000000;
++        return controlVoiceStatus();
++    }
++    voiceKeyDown_ = false;
++    voiceIc_ = ic->watch();
++    voiceShowing_ = true;
++    voiceErrorUntil_ = 0;
++    voiceUiPhase_ = 0;
++    voiceUiLevel_ = 0;
++    voiceUiText_.clear();
++    voiceUiError_.clear();
++    voiceUiResetAt_ = 0;
++    voiceStreamText_.clear();
++    voiceStreamMode_ = 0;
++    wowtype_voice_start(voice_);
++    pollVoice();
++    armVoiceTimer();
++    return controlVoiceStatus();
++}
++
++std::string WowtypeEngine::controlVoiceStop() {
++    if (voice_ && voiceActive()) {
++        wowtype_voice_stop(voice_);
++        pollVoice();
++        if (voiceActive()) {
++            armVoiceTimer();
++        }
++    }
++    return controlVoiceStatus();
++}
++
++std::string WowtypeEngine::controlVoiceCancel() {
++    cancelVoice();
++    return controlVoiceStatus();
+ }
+ 
+ // ---------------------------------------------------------------------------
+diff --git a/fcitx5-addon/src/wowtype_engine.h b/fcitx5-addon/src/wowtype_engine.h
+index c5869bf..d98dc9e 100644
+--- a/fcitx5-addon/src/wowtype_engine.h
++++ b/fcitx5-addon/src/wowtype_engine.h
+@@ -438,12 +438,20 @@ public:
+     /// zh / en / translate / toggle（只在中英之间切），返回切完以后的模式。
+     std::string setMode(const std::string &mode);
+     std::string version();
++    std::string voiceStart();
++    std::string voiceStop();
++    std::string voiceCancel();
++    std::string voiceStatus();
+ 
+ private:
+     WowtypeEngine *engine_;
+     FCITX_OBJECT_VTABLE_METHOD(mode, "Mode", "", "s");
+     FCITX_OBJECT_VTABLE_METHOD(setMode, "SetMode", "s", "s");
+     FCITX_OBJECT_VTABLE_METHOD(version, "Version", "", "s");
++    FCITX_OBJECT_VTABLE_METHOD(voiceStart, "VoiceStart", "", "s");
++    FCITX_OBJECT_VTABLE_METHOD(voiceStop, "VoiceStop", "", "s");
++    FCITX_OBJECT_VTABLE_METHOD(voiceCancel, "VoiceCancel", "", "s");
++    FCITX_OBJECT_VTABLE_METHOD(voiceStatus, "VoiceStatus", "", "s");
+ };
+ 
+ class WowtypeEngine final : public fcitx::InputMethodEngineV2 {
+@@ -492,6 +500,11 @@ public:
+     /// 工具栏 / 表情面板 / 展开面板的候选框上点了翻页按钮、滚了滚轮：和键盘上按 sym（Page Up /
+     /// Page Down、上下键）一样交给会话，照会话的页和光标重画。面板的页码、光标只在会话里有一份。
+     void panelListKey(fcitx::InputContext *ic, WowtypeState *state, fcitx::KeySym sym);
++    /// 虚拟键盘等外部控制（D-Bus VoiceStart/Stop/Cancel/Status）：都返回状态 JSON。
++    std::string controlVoiceStart();
++    std::string controlVoiceStop();
++    std::string controlVoiceCancel();
++    std::string controlVoiceStatus();
+     /// 互译：上屏译文；还没译好就记下来，好了再上屏。
+ 
+ private:
+@@ -638,7 +651,20 @@ private:
+                    const std::string &partial);
+     /// done：识别完了（语音浮条显示「识别完成」再淡出），否则直接收起。
+     void clearVoice(bool done = false);
+-    void cancelVoice();
++    /// allowRollback=false: 换焦/重载等非用户取消时不回删已流式上屏的文字。
++    void cancelVoice(bool allowRollback = true);
++    /// 流式上屏:在输入框里逐段提交中间结果;只在同一输入框、支持 surrounding、
++    /// 非敏感字段且能证明尾部匹配时改字;否则退回预编辑/整段提交。
++    bool voiceStreamAllowed(fcitx::InputContext *ic);
++    bool voiceStreamTailMatches(fcitx::InputContext *ic);
++    bool voiceStreamApply(fcitx::InputContext *ic, const std::string &next);
++    bool voiceStreamCommitFinal(fcitx::InputContext *ic, WowtypeState *state,
++                                const WowtypeFrame *frame);
++    void voiceStreamRollback(fcitx::InputContext *ic);
++    /// 确保语音句柄已建（不开麦克风、不读模型）并按配置设置静音超时。
++    bool ensureVoice();
++    /// 启动/重置 50ms 语音轮询定时器（热键与虚拟键盘 D-Bus 控制共用）。
++    void armVoiceTimer();
+     /// GNOME 下由 WowType 扩展画语音浮条、展开面板的网格：插件经 D-Bus 把状态发给它。
+     void setupOverlays();
+     /// 展开面板的网格（#270）：盯着扩展登记的名字，收回执和鼠标点的格子。
+@@ -781,11 +807,22 @@ private:
+     std::string voiceErrorText_;
+     /// 开始说话时的输入框；结果只往这里上屏。
+     fcitx::TrackableObjectReference<fcitx::InputContext> voiceIc_;
++    /// 流式上屏状态:0 未决定、1 已启用、2 尾部失配(不再改字)、-1 不可用(预编辑)。
++    int voiceStreamMode_ = 0;
++    /// 已经流式提交到输入框里的中间文本(校验尾部与回删用)。
++    std::string voiceStreamText_;
+     std::unique_ptr<fcitx::EventSourceTime> voiceTimer_;
+     /// 最近几次轮询的音量（0–100），画成滚动的波形。
+     std::vector<int> voiceLevels_;
+     /// 轮询次数，「识别中」的省略号动画用。
+     unsigned voiceFrame_ = 0;
++    /// D-Bus VoiceStatus 用：0 idle、1 listening、2 recognizing、3 done、4 error。
++    int voiceUiPhase_ = 0;
++    int voiceUiLevel_ = 0;
++    std::string voiceUiText_;
++    std::string voiceUiError_;
++    /// done/error 状态保留到这一刻（单调时钟，微秒）。
++    uint64_t voiceUiResetAt_ = 0;
+ 
+     // 互译
+     WowtypeTranslator *translator_ = nullptr;
+diff --git a/voice/src/wtlocal/mod.rs b/voice/src/wtlocal/mod.rs
+index 601cade..006b3bf 100644
+--- a/voice/src/wtlocal/mod.rs
++++ b/voice/src/wtlocal/mod.rs
+@@ -5,9 +5,11 @@
+ //! - 去掉 rayon / memmap2 / zip / tokio，改为标准库并行、整文件读入、系统 `unzip`
+ //! - 引擎接口改为本项目的 [`AsrChannel`]，同步喂 PCM、同步取结果
+ 
+-mod fbank;
++mod engine;
++pub mod fbank;
+ mod kernels;
+ mod model;
++mod npu;
+ pub mod pack;
+ mod parallel;
+ mod stream;
+@@ -15,11 +17,13 @@ mod xnet;
+ 
+ pub mod download;
+ 
++pub use engine::Engine;
+ pub use model::Model;
+ pub use stream::{FinalMode, Stabilizer, Stream};
+ 
+ use anyhow::Result;
+ use std::path::{Path, PathBuf};
++use std::sync::atomic::{AtomicU8, Ordering};
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
+ 
+@@ -29,19 +33,53 @@ use crate::asr::AsrChannel;
+ /// 慢机器上自动降低刷新频率，避免解码把录音线程拖死。
+ const PARTIAL_EVERY: usize = 30;
+ 
+-static CACHE: Mutex<Option<(PathBuf, Arc<Model>)>> = Mutex::new(None);
++static CACHE: Mutex<Option<(PathBuf, Arc<Engine>)>> = Mutex::new(None);
++/// 0 unknown, 1 cpu, 2 npu
++static BACKEND: AtomicU8 = AtomicU8::new(0);
++
++/// 最近一次加载的识别后端：npu / cpu / none。
++pub fn current_backend() -> &'static str {
++    match BACKEND.load(Ordering::Relaxed) {
++        2 => "npu",
++        1 => "cpu",
++        _ => "none",
++    }
++}
+ 
+ /// 加载（并缓存）模型。同一目录重复调用只解析一次。
+-pub fn load(dir: &Path) -> Result<Arc<Model>> {
++/// 默认优先 NPU（QNN HTP），缺失/失败时回退 CPU；`WOWTYPE_VOICE_BACKEND=cpu|npu` 可强制。
++pub fn load(dir: &Path) -> Result<Arc<Engine>> {
+     let mut cache = CACHE.lock().unwrap();
+     if let Some((cached, model)) = cache.as_ref() {
+         if cached == dir {
+             return Ok(model.clone());
+         }
+     }
+-    let model = Arc::new(Model::load(dir)?);
+-    *cache = Some((dir.to_path_buf(), model.clone()));
+-    Ok(model)
++    let pref = std::env::var("WOWTYPE_VOICE_BACKEND")
++        .unwrap_or_default()
++        .to_ascii_lowercase();
++    let engine = if pref == "cpu" {
++        BACKEND.store(1, Ordering::Relaxed);
++        Arc::new(Engine::Cpu(Arc::new(Model::load(dir)?)))
++    } else {
++        match npu::NpuModel::load(dir) {
++            Ok(model) => {
++                BACKEND.store(2, Ordering::Relaxed);
++                eprintln!("wowtype: 语音识别后端：NPU (QNN HTP)");
++                Arc::new(Engine::Npu(Arc::new(model)))
++            }
++            Err(e) => {
++                if pref == "npu" {
++                    return Err(e);
++                }
++                BACKEND.store(1, Ordering::Relaxed);
++                eprintln!("wowtype: NPU 后端不可用（{e:#}），使用 CPU 后端");
++                Arc::new(Engine::Cpu(Arc::new(Model::load(dir)?)))
++            }
++        }
++    };
++    *cache = Some((dir.to_path_buf(), engine.clone()));
++    Ok(engine)
+ }
+ 
+ /// 离线识别渠道：喂 16kHz 单声道 PCM，结束时取文本。
+@@ -70,6 +108,10 @@ impl WtLocalChannel {
+         self.stream.push(pcm);
+     }
+ 
++    pub fn backend_name(&self) -> &'static str {
++        self.stream.backend_name()
++    }
++
+     /// 新音频够 [`PARTIAL_EVERY`] 帧就重算中间结果；返回中间结果是否变了。
+     ///
+     /// 和 `feed` 不同，这里不按上次耗时限频：调用方只在音频收完、没有积压时调，
+diff --git a/voice/src/wtlocal/model.rs b/voice/src/wtlocal/model.rs
+index e630aaf..a8867f9 100644
+--- a/voice/src/wtlocal/model.rs
++++ b/voice/src/wtlocal/model.rs
+@@ -128,11 +128,7 @@ impl Model {
+             .first()
+             .copied()
+             .unwrap_or(0);
+-        let vocab: Vec<String> = std::fs::read_to_string(dir.join("dict.decoder.utf8.txt"))
+-            .context("词表不存在")?
+-            .lines()
+-            .map(|s| s.split(' ').nth(1).unwrap_or("").to_string())
+-            .collect();
++        let vocab: Vec<String> = load_vocab(dir)?;
+         if vocab.len() != out {
+             bail!("词表大小 {} 与模型输出 {out} 不符", vocab.len());
+         }
+@@ -274,26 +270,39 @@ impl Model {
+ 
+     /// CTC 折叠：去重、去 blank；英文词首（|xxx）前补空格
+     pub fn text(&self, ids: &[u32]) -> String {
+-        let mut s = String::new();
+-        let mut prev = u32::MAX;
+-        for &i in ids {
+-            if i != prev && i != 0 {
+-                match self.vocab[i as usize].as_str() {
+-                    "<UNK>" => {}
+-                    "<SPACE>" => s.push(' '),
+-                    t if t.len() > 1 && t.starts_with('|') => {
+-                        if s.ends_with(|c: char| c.is_ascii_alphanumeric()) {
+-                            s.push(' ');
+-                        }
+-                        s.push_str(&t[1..]);
++        ctc_text(&self.vocab, ids)
++    }
++}
++
++pub(crate) fn load_vocab(dir: &Path) -> Result<Vec<String>> {
++    Ok(std::fs::read_to_string(dir.join("dict.decoder.utf8.txt"))
++        .context("词表不存在")?
++        .lines()
++        .map(|s| s.split(' ').nth(1).unwrap_or("").to_string())
++        .collect())
++}
++
++/// CTC 折叠：去重、去 blank；英文词首（|xxx）前补空格
++pub(crate) fn ctc_text(vocab: &[String], ids: &[u32]) -> String {
++    let mut s = String::new();
++    let mut prev = u32::MAX;
++    for &i in ids {
++        if i != prev && i != 0 {
++            match vocab.get(i as usize).map(String::as_str).unwrap_or("") {
++                "<UNK>" => {}
++                "<SPACE>" => s.push(' '),
++                t if t.len() > 1 && t.starts_with('|') => {
++                    if s.ends_with(|c: char| c.is_ascii_alphanumeric()) {
++                        s.push(' ');
+                     }
+-                    t => s.push_str(t),
++                    s.push_str(&t[1..]);
+                 }
++                t => s.push_str(t),
+             }
+-            prev = i;
+         }
+-        s
++        prev = i;
+     }
++    s
+ }
+ 
+ fn norm(x: &[f32], (g, b): &(Vec<f32>, Vec<f32>)) -> Vec<f32> {
+diff --git a/voice/src/wtlocal/stream.rs b/voice/src/wtlocal/stream.rs
+index b3e040e..48f1252 100644
+--- a/voice/src/wtlocal/stream.rs
++++ b/voice/src/wtlocal/stream.rs
+@@ -1,7 +1,7 @@
+ //! 流式识别：说话中分块解码出中间结果（每块带前文/后文上下文重算，已定稿块不再变化）；
+ //! 结束时整段一次解码出定稿，整段更准；太长时注意力开销平方增长，改用已定稿块 + 尾部
++use super::engine::Engine;
+ use super::fbank::{Fbank, DIM};
+-use super::model::Model;
+ use std::sync::Arc;
+ 
+ /// 中间结果的前文、块长、后文（特征帧，10ms/帧）
+@@ -25,7 +25,7 @@ pub enum FinalMode {
+ }
+ 
+ pub struct Stream {
+-    m: Arc<Model>,
++    m: Arc<Engine>,
+     fb: Fbank,
+     feats: Vec<[f32; DIM]>,
+     ids: Vec<u32>,
+@@ -34,7 +34,7 @@ pub struct Stream {
+ }
+ 
+ impl Stream {
+-    pub fn new(m: Arc<Model>) -> Self {
++    pub fn new(m: Arc<Engine>) -> Self {
+         Stream {
+             m,
+             fb: Fbank::new(),
+@@ -59,6 +59,10 @@ impl Stream {
+         self.fresh
+     }
+ 
++    pub fn backend_name(&self) -> &'static str {
++        self.m.backend_name()
++    }
++
+     /// 解码 [s - prev, end) 并补 pad 帧静音，返回 s 之后的输出帧
+     fn decode(&self, prev: usize, end: usize, pad: usize) -> Vec<u32> {
+         let a = self.s.saturating_sub(prev);

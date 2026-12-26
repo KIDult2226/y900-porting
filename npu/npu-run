@@ -1,0 +1,243 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+#
+# y900-npu-run - explicit, on-demand execution of the verified HTP matmul on the
+# TB522FU CDSP. Nothing is started at boot, nothing stays running afterwards,
+# and no persistent state is written outside the user's own cache directory.
+#
+#   npu-run                 run once (sandboxed), print the receipt path
+#   npu-run --check         preconditions and artifact pins only, no DSP use
+#   npu-run --json          machine readable one-line result
+#   npu-run --keep-log DIR  also copy the receipt to DIR
+#
+# Exit codes:
+#   0  PASS            10 wrong board/machine      11 must not run as root
+#   12 CDSP not enabled this boot                  13 CDSP not running
+#   14 device node missing or not rw               15 artifact missing/hash drift
+#   16 another run holds the lock                  17 sandbox tooling missing
+#   18 run failed                                  19 wrong domain / no PASS
+#   20 post-run DSP state abnormal
+#
+# Rollback: nothing persistent is written. The device tree activation lives for
+# one boot and the sandbox is discarded, so a plain reboot returns the machine to
+# "CDSP disabled". If the DSP ends in a recovering state the entry reports exit
+# 20 and the same reboot applies; no service or unit is left enabled.
+#
+# Design notes (all of it measured on this board, see R/npu/board/htp-matmul.log):
+#   * only /dev/fastrpc-cdsp (non-secure) and /dev/dma_heap/system are bound;
+#     the two -secure nodes are never visible inside the sandbox
+#   * --clearenv, no HOME, /usr read-only, /tmp tmpfs, private pid/net/ipc ns
+#   * the domain is chosen by libcdsprpc (nsp1000, unsigned PD); no --uri
+#     override and no hard-coded domain is passed in
+#   * the three DSP/host artifacts are pinned by sha256 before the run
+#   * the run holds a lock for its whole lifetime so two sessions cannot
+#     contend for the compute DSP
+set -euo pipefail
+umask 077
+
+B=${Y900_NPU_CACHE:-$HOME/.cache/y900-daily/npu}
+SHELL_FW=$B/selftest/dsp/fastrpc_shell_unsigned_3
+SKEL=$B/skel/libggml-htp-v79.so
+HARNESS=$B/htp-check/build/htp-check
+LIBS=$B/lib
+NODE=/dev/fastrpc-cdsp
+DMA=/dev/dma_heap/system
+STATE=${Y900_NPU_STATE:-$B/state}
+TO=${Y900_NPU_TIMEOUT:-180}
+
+PIN_SHELL=b759bc2bd7a19f611e24c979fb8bfb9e1af431246978c366c6ecd771c5778951
+PIN_SKEL=9bff43e82844c0628d15a15b851979d11085be0068b870c46fe01bc0c426e854
+PIN_HARNESS=3758dd5049ba920a514a629bf316701cf08fff770ba44d3e5bf425b0e7c8eaf3
+
+mode=run
+json=0
+keeplog=
+while (($#)); do
+	case $1 in
+	--check) mode=check ;;
+	--json) json=1 ;;
+	--keep-log) [[ -n ${2-} ]] || { echo 'expected --keep-log DIR' >&2; exit 2; }; keeplog=$2; shift ;;
+	-h|--help)
+		cat <<'USAGE'
+y900-npu-run - explicit one-shot HTP matmul on the TB522FU CDSP
+
+  npu-run                 run once in a bubblewrap sandbox, print receipt path
+  npu-run --check         preconditions + artifact pins only, no DSP use
+  npu-run --json          one-line machine readable result
+  npu-run --keep-log DIR  copy the receipt to DIR
+  npu-run --help          this text
+
+Environment: Y900_NPU_CACHE (default ~/.cache/y900-daily/npu),
+             Y900_NPU_STATE (default $Y900_NPU_CACHE/state),
+             Y900_NPU_TIMEOUT (seconds, default 180)
+
+Properties:
+  * on demand only: no boot unit, no daemon, nothing left running
+  * sandbox: private pid/net/ipc/user ns, clearenv, no HOME, /usr ro,
+    only /dev/fastrpc-cdsp and /dev/dma_heap/system are visible
+  * never uses the -secure endpoints and refuses any domain that is not the
+    library-selected unsigned compute domain (nsp1000)
+  * three artifacts pinned by sha256 before the run
+  * one run at a time (flock); a second caller exits 16 instead of contending
+  * rollback: nothing persistent; reboot returns to "CDSP disabled"
+USAGE
+		exit 0 ;;
+	*) echo "unknown argument: $1" >&2; exit 2 ;;
+	esac
+	shift
+done
+
+say() { ((json)) || printf '%s\n' "$*"; }
+die() { local c=$1; shift; ((json)) && printf '{"result":"error","code":%d,"detail":"%s"}\n' "$c" "$*" || printf 'npu-run: %s\n' "$*" >&2; exit "$c"; }
+
+# --- static environment -------------------------------------------------------
+[[ $(cat /etc/tb522fu/board 2>/dev/null) == lenovo-tb522fu ]] || die 10 "not a TB522FU"
+[[ $(uname -m) == aarch64 ]] || die 10 "not aarch64"
+(( EUID != 0 )) || die 11 "run as the normal user; the DSP node is granted per run"
+
+cdsp_state() {
+	local d n
+	for d in /sys/class/remoteproc/*; do
+		[[ -e $d/name ]] || continue
+		n=$(cat "$d/name")
+		[[ $n == cdsp ]] && { cat "$d/state"; return 0; }
+	done
+	return 1
+}
+
+# --- artifact pins -----------------------------------------------------------
+check_pins() {
+	local spec f pin got
+	for spec in "$PIN_SHELL:$SHELL_FW" "$PIN_SKEL:$SKEL" "$PIN_HARNESS:$HARNESS"; do
+		pin=${spec%%:*}; f=${spec#*:}
+		[[ -f $f ]] || die 15 "missing artifact: $f"
+		got=$(sha256sum "$f" | cut -d' ' -f1)
+		[[ $got == "$pin" ]] || die 15 "hash drift: $f ($got)"
+	done
+	[[ -d $LIBS ]] || die 15 "missing $LIBS (libcdsprpc for the backend)"
+}
+
+# --- preconditions -----------------------------------------------------------
+activation_hint() {
+	local why=${1:-"The on-demand NPU is not active for this boot."} u
+	u=$(id -un)
+	printf '%s\n' \
+		"$why" \
+		"Activate/grant it with:" \
+		"  y900-npu enable" \
+		"or start the narrow service directly:" \
+		"  systemctl start y900-npu-activate@$u.service" >&2
+}
+
+check_env() {
+	local st
+	st=$(cdsp_state) || { activation_hint "CDSP is not active for this boot." >&2; die 12 "CDSP is not present on this boot (device tree disabled)"; }
+	[[ $st == running ]] || { activation_hint "CDSP state is '$st'." >&2; die 13 "CDSP state is '$st'"; }
+	[[ -e $NODE ]] || die 14 "missing $NODE"
+	[[ -r $NODE && -w $NODE ]] || { activation_hint "The DSP node is present but not writable by this user." >&2; die 14 "$NODE is not rw for this user; run: y900-npu enable"; }
+	[[ -e $DMA && -r $DMA ]] || die 14 "$DMA not readable (render group)"
+	command -v bwrap >/dev/null || die 17 "bwrap missing"
+	command -v flock >/dev/null || die 17 "flock missing"
+}
+
+# --- run ---------------------------------------------------------------------
+mkdir -p "$STATE"
+lock=$STATE/run.lock
+exec 9>"$lock"
+flock -n 9 || die 16 "another npu run holds $lock"
+
+if [[ $mode == check ]]; then
+	check_pins
+	check_env
+	say "board      : TB522FU"
+	say "cdsp       : running"
+	say "node       : $NODE (non-secure only)"
+	say "pins       : shell skel harness verified"
+	say "lock       : free"
+	say "result     : READY (no DSP use in check mode)"
+	((json)) && printf '{"result":"ready","code":0}\n'
+	exit 0
+fi
+
+check_pins
+check_env
+
+receipt=$(mktemp "$STATE/run-$(date -u +%Y%m%dT%H%M%S%NZ)-XXXXXX.log")
+
+set +e
+out=$(timeout "$TO" bwrap --unshare-all --die-with-parent --new-session --clearenv \
+	--dev /dev --dir /dev/dma_heap \
+	--dev-bind "$DMA" /dev/dma_heap/system \
+	--dev-bind "$NODE" /dev/fastrpc-cdsp \
+	--proc /proc --tmpfs /tmp \
+	--ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/bin /bin \
+	--ro-bind "$LIBS" /libs --setenv LD_LIBRARY_PATH /libs \
+	--dir /dsp \
+	--ro-bind "$SHELL_FW" /dsp/fastrpc_shell_unsigned_3 \
+	--ro-bind "$SKEL" /dsp/libggml-htp-v79.so \
+	--symlink /dsp /vendor/dsp \
+	--setenv ADSP_LIBRARY_PATH /dsp --setenv DSP_LIBRARY_PATH /dsp \
+	--setenv GGML_HEXAGON_LIBHTP_DIR /dsp \
+	--setenv GGML_HEXAGON_DEVICES 1 \
+	--setenv GGML_HEXAGON_VERBOSE 1 \
+	--setenv GGML_HEXAGON_PROFILE 1 \
+	--ro-bind "$HARNESS" /htp-check \
+	/htp-check 2>&1)
+rc=$?
+set -e
+printf '%s\n' "$out" > "$receipt"
+ln -sf -- "${receipt##*/}" "$STATE/last.log"
+
+# The UTC prefix sorts chronologically; never split a state path at whitespace.
+receipts=("$STATE"/run-*.log)
+if (( ${#receipts[@]} > 5 )); then
+	rm -- "${receipts[@]:0:${#receipts[@]}-5}"
+fi
+
+((json)) || printf '%s\n' "$out"
+
+# --- verdict -----------------------------------------------------------------
+# evidence of the right endpoint: the only *opened* node must be the non-secure
+# cdsp one, and no secure/adsp node may appear in an open line. The harness also
+# prints a permission listing after the run, so match on the "opened" verb only.
+domain_ok=0
+grep -q 'opened non-secure device node /dev/fastrpc-cdsp' "$receipt" && domain_ok=1
+grep -q "remote_session_control Unsigned PD enable 1" "$receipt" || domain_ok=0
+grep -q "name 'nsp1000'" "$receipt" || domain_ok=0
+grep -Eq 'opened.*fastrpc-(adsp|cdsp)-secure|opened.*fastrpc-adsp' "$receipt" && domain_ok=0
+
+passes=$(grep -cE '^HTP0 MUL_MAT F16xF32 pass=[12], checked=2048, .* PASS$' "$receipt" || true)
+
+st=$(cdsp_state 2>/dev/null || echo missing)
+
+if (( rc != 0 )); then
+	((json)) && printf '{"result":"error","code":18,"rc":%d,"receipt":"%s"}\n' "$rc" "$receipt" \
+		|| printf '\nresult     : FAIL (harness rc=%d)\nreceipt    : %s\n' "$rc" "$receipt" >&2
+	exit 18
+fi
+if (( domain_ok != 1 )); then
+	((json)) && printf '{"result":"error","code":19,"detail":"domain evidence","receipt":"%s"}\n' "$receipt" \
+		|| printf '\nresult     : FAIL (non-secure compute domain not evidenced)\nreceipt    : %s\n' "$receipt" >&2
+	exit 19
+fi
+if (( passes != 2 )); then
+	((json)) && printf '{"result":"error","code":19,"detail":"pass count %d","receipt":"%s"}\n' "$passes" "$receipt" \
+		|| printf '\nresult     : FAIL (%d of 2 matmul rounds passed)\nreceipt    : %s\n' "$passes" "$receipt" >&2
+	exit 19
+fi
+if [[ $st != running ]]; then
+	((json)) && printf '{"result":"error","code":20,"cdsp":"%s","receipt":"%s"}\n' "$st" "$receipt" \
+		|| printf '\nresult     : DSP state after the run is %s (the activation is per boot; reboot to reset)\n' "$st" >&2
+	exit 20
+fi
+
+[[ -n $keeplog ]] && { mkdir -p "$keeplog"; cp -f "$receipt" "$keeplog/"; }
+
+if ((json)); then
+	printf '{"result":"pass","code":0,"rounds":%d,"domain":"nsp1000","node":"cdsp-non-secure","cdsp":"running","receipt":"%s"}\n' "$passes" "$receipt"
+else
+	printf '\nresult     : PASS (%d rounds, non-secure cdsp / nsp1000 unsigned PD)\n' "$passes"
+	printf 'prefix     : %s\n' "$(grep -m1 'Hexagon Arch version' "$receipt" || echo 'arch line missing')"
+	printf 'receipt    : %s\n' "$receipt"
+	printf 'note       : one-shot harness exited; no service was started\n'
+fi

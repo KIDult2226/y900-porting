@@ -1,0 +1,208 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+#
+# y900-npu - user entry point for the on-demand TB522FU CDSP (HTP) path.
+#
+# Everything runs as the calling user. The only privileged step is the
+# authenticated start of the narrow y900-npu-activate@/y900-npu-revoke@
+# units; no sudoers entry, no setuid helper and no boot-time unit is used.
+#
+#   y900-npu status [--json]   board/CDSP/node/pins/receipt state, no DSP use
+#   y900-npu check             y900-npu-run --check (pins + preconditions)
+#   y900-npu run [opts]        one real HTP matmul round set, sandboxed
+#   y900-npu enable            start y900-npu-activate@$USER.service (auth)
+#   y900-npu revoke            start y900-npu-revoke@$USER.service   (auth)
+#   y900-npu libs              verify the installed libcdsprpc pin, no DSP use
+#   y900-npu access            show the node DAC/ACL without changing it
+#   y900-npu receipts          list the last five run receipts
+#
+# Exit codes are the ones documented by npu-run (0/10..20) plus:
+#   21 the activation/revocation unit did not produce the requested state
+#
+# After a reboot the device tree is back to "disabled": `run` exits 12 until
+# `enable` has been started for that boot. `revoke` removes only the ACL; the
+# node stays 0600 root:root and a reboot is the final rollback.
+set -euo pipefail
+export PATH=/usr/bin:/usr/sbin:/bin:/sbin
+export LC_ALL=C
+
+PREFIX=${Y900_NPU_PREFIX:-/usr/local/lib/y900-npu}
+ART=$PREFIX/artifacts
+NODE=/dev/fastrpc-cdsp
+SYS_RPROC=/sys/class/remoteproc
+SYSTEMCTL=${Y900_NPU_SYSTEMCTL:-systemctl}
+LIB_PIN=2405cdb2ab080765763af2d3c75a97cf932e091dfa1bb8b6855dd4b11ed6dc39
+STATE=${Y900_NPU_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/y900-npu}
+export Y900_NPU_CACHE=$ART
+export Y900_NPU_STATE=$STATE
+
+usage() {
+	sed -n '4,24p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+die() { local c=$1; shift; printf 'y900-npu: %s\n' "$*" >&2; exit "$c"; }
+say() { printf '%s\n' "$*"; }
+user=$(id -un)
+
+cdsp_state() {
+	local d
+	for d in "$SYS_RPROC"/*; do
+		[[ -e $d/name ]] || continue
+		[[ $(cat "$d/name" 2>/dev/null) == cdsp ]] && { cat "$d/state" 2>/dev/null; return 0; }
+	done
+	return 1
+}
+
+activation_hint() {
+	cat >&2 <<-EOF
+	CDSP is not usable this boot ($1).
+	Activate it with:
+	  y900-npu enable
+	or start the narrow service directly:
+	  systemctl start y900-npu-activate@$user.service
+	Then rerun:
+	  y900-npu run
+	EOF
+}
+
+access_hint() {
+	cat >&2 <<-EOF
+	$NODE is not writable by $user (default: 0600 root:root).
+	Grant it for this boot:
+	  y900-npu enable
+	or start the narrow service directly:
+	  systemctl start y900-npu-activate@$user.service
+	Revoke it afterwards:
+	  y900-npu revoke
+	EOF
+}
+
+require_runner() {
+	[[ -x $ART/on-demand/npu-run ]] || die 17 "missing $ART/on-demand/npu-run (run install-board.sh)"
+}
+
+# Same payload install-board.sh pins; checked before every live run so a
+# replaced root-owned library is noticed like npu-run notices its artifacts.
+check_libs() {
+	local l f got
+	for l in libcdsprpc.so libcdsprpc.so.1; do
+		f=$ART/lib/$l
+		[[ -f $f ]] || die 15 "missing pinned library: $f"
+		got=$(sha256sum -- "$f" | cut -d' ' -f1)
+		[[ $got == "$LIB_PIN" ]] || die 15 "library pin drift: $l ($got)"
+	done
+}
+
+precheck() {
+	local st
+	st=$(cdsp_state) || { activation_hint "device tree disabled"; return 12; }
+	[[ $st == running ]] || { activation_hint "remoteproc state '$st'"; return 13; }
+	[[ -c $NODE ]] || { activation_hint "no $NODE"; return 14; }
+	[[ -r $NODE && -w $NODE ]] || { access_hint; return 14; }
+	check_libs
+	return 0
+}
+
+do_status() {
+	[[ -x $ART/on-demand/npu-status ]] || die 17 "missing $ART/on-demand/npu-status (run install-board.sh)"
+	exec "$ART/on-demand/npu-status" "$@"
+}
+
+do_check() {
+	require_runner
+	# npu-run owns the check output, its JSON error and its activation hint.
+	exec "$ART/on-demand/npu-run" --check "$@"
+}
+
+do_run() {
+	local rc=0 a json=0
+	for a in "$@"; do [[ $a == --json ]] && json=1; done
+	require_runner
+	precheck || rc=$?
+	if (( rc != 0 )); then
+		(( json )) && printf '{"result":"error","code":%d,"detail":"activate with y900-npu enable"}\n' "$rc"
+		exit "$rc"
+	fi
+	exec "$ART/on-demand/npu-run" "$@"
+}
+
+unit_start() {
+	local unit=$1 verb=$2
+	command -v "$SYSTEMCTL" >/dev/null || die 17 "systemctl not found"
+	"$SYSTEMCTL" start "$unit" || {
+		printf 'y900-npu: %s failed; inspect:\n  journalctl -u %s -n 50 --no-pager\n' "$verb" "$unit" >&2
+		printf 'if no polkit agent is available, start it from an authenticated session.\n' >&2
+		exit 21
+	}
+}
+
+do_enable() {
+	local st
+	(( EUID != 0 )) || die 11 "run as the target user, not root"
+	require_runner
+	unit_start "y900-npu-activate@$user.service" activate
+	st=$(cdsp_state) || st=absent
+	[[ $st == running ]] || die 21 "activation returned but cdsp is '$st'; journalctl -u y900-npu-activate@$user.service -n 50"
+	[[ -c $NODE && -r $NODE && -w $NODE ]] || \
+		die 21 "cdsp is running but $NODE is not rw for $user; check the unit log"
+	say "cdsp      : running (this boot only)"
+	say "node      : $NODE granted to $user"
+	say "next      : y900-npu run"
+	say "revoke    : systemctl start y900-npu-revoke@$user.service"
+}
+
+do_revoke() {
+	(( EUID != 0 )) || die 11 "run as the target user, not root"
+	unit_start "y900-npu-revoke@$user.service" revoke
+	if [[ -e $NODE ]] && [[ -w $NODE ]]; then
+		die 21 "$NODE is still writable; journalctl -u y900-npu-revoke@$user.service -n 50"
+	fi
+	say "revoked; $NODE is back to its default access"
+}
+
+do_libs() {
+	check_libs
+	say "libcdsprpc : pinned and readable ($ART/lib)"
+}
+
+do_access() {
+	local meta acl
+	if [[ ! -e $NODE ]]; then
+		say "node   : absent (CDSP disabled this boot)"
+		say "enable : y900-npu enable"
+		return 0
+	fi
+	meta=$(stat -c '%a %U:%G' -- "$NODE" 2>/dev/null || echo unknown)
+	say "node   : $NODE $meta"
+	acl=$(getfacl -cp -- "$NODE" 2>/dev/null | awk -F: '$1=="user" && $2!="" {printf "%s=%s ", $2, $3}' || true)
+	[[ -n $acl ]] && say "acl    : $acl" || say "acl    : none"
+	if [[ -r $NODE && -w $NODE ]]; then
+		say "access : rw for $user"
+	else
+		say "access : no (read/write) for $user"
+		access_hint
+	fi
+	return 0
+}
+
+do_receipts() {
+	[[ -d $STATE ]] || { say "no receipts yet ($STATE)"; return 0; }
+	find "$STATE" -maxdepth 1 -name 'run-*.log' -printf '%T@ %p\n' 2>/dev/null \
+		| sort -rn | head -5 | cut -d' ' -f2- || true
+	return 0
+}
+
+cmd=${1:-status}
+[[ $# -gt 0 ]] && { cmd=$1; shift; }
+case $cmd in
+-h|--help|help) usage ;;
+status) do_status "$@" ;;
+check) do_check "$@" ;;
+run) do_run "$@" ;;
+enable) do_enable "$@" ;;
+revoke) do_revoke "$@" ;;
+libs) do_libs "$@" ;;
+access) do_access "$@" ;;
+receipts) do_receipts "$@" ;;
+*) usage >&2; exit 2 ;;
+esac

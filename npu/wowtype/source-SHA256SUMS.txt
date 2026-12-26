@@ -1,0 +1,4 @@
+bb09b701b0ea604b9b313c2d89d42a1e04ef9a1b07c126c26d08781e7e0becd7  /home/kidult226/Y900/private/wowtype-npu-release/source/wowtype-0.7.18-npu-source.tar.zst
+00f91d5e6cb5e1f4251e9a0af6a840488f0dfec4b8fcd5d5291a42dc41685d73  /home/kidult226/Y900/private/wowtype-npu-release/patches/tracked-changes-vs-de0aa926.patch
+7e1175466b3cf8ecd6732f64bb077629fffb52e72bfc852a52adf1e4f922604e  /home/kidult226/Y900/private/wowtype-npu-release/patches/changed-files.sha256
+19768a1d69080fe08d0c1369b28415522f8f7d38f08a93eb5b27678971dd7ec5  /home/kidult226/Y900/private/wowtype-npu-release/packaging/PKGBUILD

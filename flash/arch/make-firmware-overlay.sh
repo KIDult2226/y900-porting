@@ -12,6 +12,9 @@ set -euo pipefail
 
 vendor=${1:?usage: $0 VENDOR_DIR OUTPUT_DIR}
 out=${2:?usage: $0 VENDOR_DIR OUTPUT_DIR}
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+audio_public="$repo_root/audio/firmware"
+npu_public="$repo_root/firmware/npu"
 
 copy() {
     local src=$1 dst=$2
@@ -65,9 +68,19 @@ install -d "$out/$wifi"
 dd if="$bdf" of="$out/$wifi/board.bin" bs=1 skip=1024 count=123600 status=none
 chmod 644 "$out/$wifi/board.bin"
 
-# Audio ACF + VPU (audio topology/UCM files live in flash/arch/overlay)
-copy "$vendor/firmware/aw882xx_acf.bin" usr/lib/firmware/qcom/sm8750/lenovo/tb522fu/aw88461_acf.bin
+# Audio ACF (public copy in this repo; fallback to owner's stock dump) + VPU.
+# audio topology/UCM files live in flash/arch/overlay.
+acf="$audio_public/aw88461_acf.bin"
+[[ -f $acf ]] || acf="$vendor/firmware/aw882xx_acf.bin"
+install -Dm644 "$acf" "$out/usr/lib/firmware/qcom/sm8750/lenovo/tb522fu/aw88461_acf.bin"
 copy "$vendor/firmware/vpu35_4v.mbn" usr/lib/firmware/qcom/vpu/vpu35_p4.mbn
+
+# CDSP / NPU firmware (20 files, public copies in firmware/npu/; the same
+# hash list as linux/y900/npu/fw.sha256). Y900/TB522FU-specific, not generic.
+for f in "$npu_public"/cdsp.* "$npu_public"/cdsp_dtb.*; do
+    [[ -f $f ]] || continue
+    install -Dm644 "$f" "$out/usr/lib/firmware/qcom/sm8750/lenovo/tb522fu/$(basename "$f")"
+done
 
 echo "firmware overlay: $out"
 count=$(find "$out/usr/lib/firmware" -type f | wc -l)
