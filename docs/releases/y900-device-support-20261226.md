@@ -11,7 +11,7 @@
 ### 可直接安装的 pacman 预编译包（aarch64，除注明外）
 
 - `y900-porting-services-1.0.0-15-aarch64.pkg.tar.zst` — 手写笔 UPower/udev、`pen-charge-status`、自适应 ZRAM、协议感知手动 `y900-charge`/`y900-bypass-bar` 旁路、键盘灯/侧键/SD 挂载等 units
-- `y900-fd-3a-0.1.5-1-aarch64.pkg.tar.zst` — IFE980 FD 3A/标定 helper、`ife980-fd-hw` 相机 provider、FD 默认 modprobe/broker drop-in、三摄 smoke 脚本（0.1.6 源码在 `packages/y900-fd-3a/`，待下一次构建）
+- `y900-fd-3a-0.1.9-1-aarch64.pkg.tar.zst` — IFE980 FD 3A/标定 helper、`ife980-fd-hw` 相机 provider（VFE dma-buf→EGL 零拷贝预览、多 EGL context 修复）、FD 默认 modprobe/broker drop-in、三摄 smoke 脚本
 - `dux-camera-0.1.0.r46.gcd138e8-1-aarch64.pkg.tar.zst` — Dux 原生相机/broker/Iris/qcom-jenc/FD provider hook
 - `braun-2026.12.25.r26-1-aarch64.pkg.tar.zst` — TB522FU 相机服务（GPU demosaic/降噪/对焦/多帧）
 - `power-profiles-daemon-0.30-10-aarch64.pkg.tar.zst` — Y900 SCMI cpufreq / Adreno / thermal 三档 PPD 补丁版
@@ -70,7 +70,7 @@ pen-charge-status
 sudo pacman -U --noconfirm --needed \
   braun-2026.12.25.r26-1-aarch64.pkg.tar.zst \
   dux-camera-0.1.0.r46.gcd138e8-1-aarch64.pkg.tar.zst \
-  y900-fd-3a-0.1.5-1-aarch64.pkg.tar.zst \
+  y900-fd-3a-0.1.9-1-aarch64.pkg.tar.zst \
   y900-porting-services-1.0.0-15-aarch64.pkg.tar.zst \
   power-profiles-daemon-0.30-10-aarch64.pkg.tar.zst \
   y900-dolby-dap-1.0.0-4-aarch64.pkg.tar.zst \
@@ -99,7 +99,7 @@ y900-npu status
 
 - **充电协议**：手动旁路与 PPS 重协商 reacquire 已在此包；ADSP 固件满电 PPS 重协商根因仍待完善（S7 部分），自动满电旁路按用户要求移除。
 - **Gaze/HWKM**：`packages/gaze-y900/` 公开了 PAM/HWKM 配方与源码；Gaze 上游基础包是第三方可选件，不随本 release 分发；不装 Gaze 时使用密码登录。
-- **相机 FD**：release 提供已验的 `y900-fd-3a 0.1.5` 预编译包；仓库 `packages/y900-fd-3a/` 是 0.1.6 源码（GPU still 后处理），需下一次工作站/CI 构建后再替换 release 资产。
+- **相机 FD**：release 提供 `y900-fd-3a 0.1.9` 预编译包；仓库 `packages/y900-fd-3a/` 同版本源码，含 GPU still 后处理、VFE dma-buf→EGL 预览与多 context 修复（0.1.8/0.1.9 已在板端验证）。
 - **Y900 平板绝不编译**；仅在主机或 GitHub-hosted arm64 runner 构建。
 
 ---

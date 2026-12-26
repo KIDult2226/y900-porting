@@ -40,7 +40,7 @@ multicam switching smoke test, and NV12/YUYV frame comparison tool.
 - `/usr/lib/y900-fd-3a/run_fd_multicam_smoke.sh` — front -> rear main -> rear sub -> front smoke
 - `/usr/lib/y900-fd-3a/compare_frames.py` — padded NV12 / YUYV comparison (host)
 - `/usr/lib/y900-fd-3a/fd_route.sh` — set/tear down one sensor's FD media route, or change PIX geometry
-- `/usr/lib/y900-fd-3a/ife980-fd-hw` — broker FD provider (0.1.6; default via systemd drop-in)
+- `/usr/lib/y900-fd-3a/ife980-fd-hw` — broker FD provider (0.1.9; default via systemd drop-in)
 - `/etc/modprobe.d/90-y900-camera-fd.conf` — enables FD + OV13B10 BGGR at boot
 - `/etc/systemd/system/y900-camera-broker.service.d/10-fd.conf` — selects FD provider by default
 - `/usr/share/doc/y900-fd-3a/README.md` — this file
