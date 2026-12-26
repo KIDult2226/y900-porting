@@ -51,7 +51,7 @@
 
 | 包 | 来源/状态 | 更新触发 | 说明 |
 |---|---|---|---|
-| `gnome-clocks` | 本地 `gnome-clocks` fork（`y900` 分支） | 刷新 `gnome-clocks-src.tar.zst` 缓存 | 法定节假日跳过 + RTC alarm 唤醒 |
+| `gnome-clocks` | [`KIDult2226/gnome-clocks`](https://github.com/KIDult2226/gnome-clocks/tree/y900) fork（`y900` 分支，源自 `GNOME/gnome-clocks` 51.0） | 刷新 `gnome-clocks-src.tar.zst` 缓存 | 法定节假日跳过 + RTC alarm 唤醒 |
 | `dux-gallery` | 本地 `dux-gallery`（当前 `r20`） | 刷新 src/models 缓存 | QNN HTP 文件夹由系统提供 |
 | `dux-camera` | 本地 `dux-camera`（r29 已合并入 `y900-local-pkgs` main；相机 session 持续迭代时以 `origin/main` 为准） | 刷新 src 缓存并 bump pkgver | 私有原厂美颜库/许可证不随包分发 |
 | `mark-shot-dux` | `KIDult2226/mark-shot` fork `fc501193` | 工作站更新 `build-inputs` 源包后 GitHub-hosted 构建 | VAAPI H.264/GIF/尺寸回退修复 |
@@ -69,6 +69,7 @@
 | `PiliPlus`、`mpv-dux-y900` | 各自 GitHub Release 资产（`pacman -U`/解包配置）；`media-kit` 按 git commit pin | 从 Release 下载最新资产；`media-kit` 由 PiliPlus 构建机拉取 pin commit |
 | AUR / 外部包 | AUR 源码包**禁止在 Y900 上用 `yay`/`makepkg` 编译**；仅装工作站/GitHub-hosted 编好的预编译 `.pkg.tar.zst`（`pacman -U`），或上游 aarch64 预编译包 | 在工作站/GitHub-hosted 构建后上传 release 或 `pacman -U`；禁止 x86_64-only 配方冒充 aarch64 |
 | 内核 `linux`（`y900/loom10`）+ `y900-porting` 刷机套件 | GitHub-hosted `loom10-build.yml` 发布的完整 `linux` Release + 仓库 `flash/arch/`；不是 pacman 包 | 见 [BUILD.md](BUILD.md) / [REPRODUCE.md](REPRODUCE.md)；Y900 只刷入/自更新预编译产物 |
+| `xwayland-satellite` DnD fork | [`KIDult2226/xwayland-satellite`](https://github.com/KIDult2226/xwayland-satellite) `dnd-bridge` 分支（fork `Supreeeme/xwayland-satellite`，源码构建，无 `[y900-local]` 包） | 需要时从 fork `dnd-bridge` 构建安装；上游 `Supreeeme/xwayland-satellite` main 保持跟踪 |
 
 ## 3. 板端标准安装顺序（复现本机）
 

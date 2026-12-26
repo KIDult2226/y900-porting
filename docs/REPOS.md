@@ -37,7 +37,8 @@
 | [media-kit](https://github.com/KIDult2226/media-kit) | fork `media-kit/media-kit` | `main` (`9703a21`) + `linux-egl-fix` (`ef118a1`) | `main` 跟踪上游并放 Y900 文档；`linux-egl-fix` 基于 PiliPlus `native`（`85f0a69`，保留 media_kit_video 1.2.5 Dart API）+ 隔离 EGL direct-context 渲染，已合入/对齐上游 main Linux 修复（#1275/#1288/#1290/#1292、`efd7256`），作 PiliPlus ARM64 构建 pin |
 | [mpv-dux-y900](https://github.com/KIDult2226/mpv-dux-y900) | 自建 | `main` (`893aa56e`) | Dux/Material 3 OSD、触控手势、歌词/音轨/字幕菜单（面板 LUT 为 Y900 可选） |
 | [kitty](https://github.com/KIDult2226/kitty) | fork `kovidgoyal/kitty` | `y900/titlebar-tabs` (`4a8e41f`) + release `y900-20261223` | Y900 Wayland CSD 标题栏触控标签页；`[y900-local]` 包 `kitty`，GitHub release 自动更新 |
-| [gnome-clocks](https://gitlab.gnome.org/GNOME/gnome-clocks)（本机 fork `y900`） | fork `GNOME/gnome-clocks` | `y900` (`2d90f96`) | 法定节假日跳过 + s2idle RTC 唤醒；`[y900-local]` 包 `gnome-clocks`（本地源码缓存） |
+| [gnome-clocks](https://github.com/KIDult2226/gnome-clocks) | fork [`GNOME/gnome-clocks`](https://github.com/GNOME/gnome-clocks) | [`y900`](https://github.com/KIDult2226/gnome-clocks/tree/y900) (`8e806a4a5a`) | 法定节假日跳过 + s2idle RTC 唤醒；`[y900-local]` 包 `gnome-clocks`（由该 fork 源码构建） |
+| [xwayland-satellite](https://github.com/KIDult2226/xwayland-satellite) | fork [`Supreeeme/xwayland-satellite`](https://github.com/Supreeeme/xwayland-satellite) | [`dnd-bridge`](https://github.com/KIDult2226/xwayland-satellite/tree/dnd-bridge) (`074f36da6e`) | X11↔Wayland XDND 拖放桥：W→X/X→W、INCR 完成、取消清理与源释放、UTF-8 文本目标别名；Y900 触摸桌面拖放路径使用，源码分支已发布 |
 | `dux-camera`（本地树） | 自建 | `main` (`1df5c1e`) | 原生 Y900 相机(GPU 美颜/多摄/Iris 编码);内核相机分支已合入 `linux/y900/loom10` `5d909632b`;`[y900-local]` 包 `dux-camera`/`braun` |
 | `dux-gallery`（本地树） | 自建 | `master` (`e5fb13a`) | 触控相册、PQ HDR、TinyCLIP 分类；`[y900-local]` 包 `dux-gallery`（本地源码/model 缓存） |
 
