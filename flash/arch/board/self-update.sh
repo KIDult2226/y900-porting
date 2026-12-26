@@ -82,6 +82,14 @@ with open(path, encoding="utf-8") as fh:
     data = json.load(fh)
 releases = data if isinstance(data, list) else [data]
 core = ("Image", "modules.tar.gz", "sm8750-lenovo-y900-acm.dtb", "SHA256SUMS")
+# Optional Route D camera-ICP assets (newer kernel releases carry them;
+# older releases remain selectable).
+camera_icp_optional = (
+    "60-persistent-v4l.rules",
+    "90-y900-cam-icp.rules",
+    "90-y900-cam-icp.conf",
+    "y900-camera-icp-fw.tar.zst",
+)
 companion = (
     "activate",
     "activate.template",
@@ -125,7 +133,8 @@ for rel in releases:
         boots.sort(key=lambda n: ("universal" not in n, n))
         boot = boots[0]
     users.sort(key=lambda n: ("stylus" in n, n))
-    print("\t".join((tag, boot, users[0], *companion)))
+    extra = [n for n in camera_icp_optional if n in names]
+    print("\t".join((tag, boot, users[0], *companion, *extra)))
     break
 else:
     suffix = f" for tag {want}" if want else ""
@@ -271,7 +280,11 @@ if [[ ! -f $BK/companions-old.tar.gz ]]; then
         usr/local/libexec/y900-pm3-read-pon
         etc/systemd/system/tb522fu-aon-cam.service
         etc/systemd/system/y900-pm3-pon.service
-        etc/udev/rules.d/70-tb522fu-aon-cam.rules)
+        etc/udev/rules.d/70-tb522fu-aon-cam.rules
+        etc/udev/rules.d/60-persistent-v4l.rules
+        etc/udev/rules.d/90-y900-cam-icp.rules
+        etc/modprobe.d/90-y900-cam-icp.conf
+        usr/lib/firmware/qcom/sm8750/lenovo/tb522fu)
     existing=()
     for p in "${old_companions[@]}"; do
         if [[ -e /$p ]]; then existing+=("$p"); fi
@@ -296,6 +309,10 @@ if [[ $COMPANIONS_ONLY != 1 ]]; then
     # Never restore archive uid/gid (old assets may be owned by uid 1001), and
     # never let directory entries overwrite /, /usr or /etc metadata.
     tar --no-same-owner --no-overwrite-dir -xzf modules.tar.gz -C /
+    # Route D static DT no longer uses the dynamic overlay; remove a stale
+    # module left by an earlier release so it cannot be auto-loaded.
+    rm -f "/usr/lib/modules/$KREL/extra/cam_ovl.ko" \
+        "/lib/modules/$KREL/extra/cam_ovl.ko"
     depmod -a "$KREL"
     install -d -m 755 /boot/dtbs/qcom
     install -m 644 sm8750-lenovo-y900-acm.dtb /boot/dtbs/qcom/sm8750-lenovo-y900-acm.dtb
@@ -344,6 +361,37 @@ for f in /usr/lib/systemd/system-sleep/00-y900-ath12k-wowlan-disable \
     /usr/local/libexec/y900-zram-setup /usr/local/libexec/droidloom-memory-pressure; do
     if [[ -e $f ]]; then chmod 755 "$f"; fi
 done
+echo "installing Route D camera ICP udev/modprobe/firmware"
+if [[ -f 60-persistent-v4l.rules ]]; then
+    install -Dm644 60-persistent-v4l.rules /etc/udev/rules.d/60-persistent-v4l.rules
+fi
+if [[ -f 90-y900-cam-icp.rules ]]; then
+    install -Dm644 90-y900-cam-icp.rules /etc/udev/rules.d/90-y900-cam-icp.rules
+fi
+if [[ -f 90-y900-cam-icp.conf ]]; then
+    install -Dm644 90-y900-cam-icp.conf /etc/modprobe.d/90-y900-cam-icp.conf
+fi
+if [[ -f y900-camera-icp-fw.tar.zst ]]; then
+    command -v zstd >/dev/null || { echo "missing tool: zstd (needed for camera firmware)" >&2; exit 1; }
+    fw_prefix="usr/lib/firmware/qcom/sm8750/lenovo/tb522fu/CAMERA_ICP"
+    if tar --zstd -tf y900-camera-icp-fw.tar.zst | awk -v p="$fw_prefix" '
+        BEGIN { bad = 0 }
+        {
+            n = $0
+            if (n == "usr/lib/firmware/qcom/sm8750/lenovo/tb522fu/") next
+            if (n !~ /^usr\/lib\/firmware\/qcom\/sm8750\/lenovo\/tb522fu\/CAMERA_ICP\.[A-Za-z0-9._-]+$/) bad = 1
+        }
+        END { if (bad) exit 1 }'; then
+        tar --zstd --no-same-owner --no-overwrite-dir -xf y900-camera-icp-fw.tar.zst -C /
+    else
+        echo "refusing camera firmware archive with unexpected paths" >&2
+        exit 1
+    fi
+fi
+if [[ -f /usr/lib/modules/$KREL/extra/cam_ovl.ko || -f /lib/modules/$KREL/extra/cam_ovl.ko ]]; then
+    rm -f "/usr/lib/modules/$KREL/extra/cam_ovl.ko" "/lib/modules/$KREL/extra/cam_ovl.ko"
+    depmod -a "$KREL"
+fi
 rm -f /etc/udev/hwdb.d/61-y900-nvt-pen.hwdb
 systemd-hwdb update >/dev/null 2>&1 || true
 udevadm control --reload-rules >/dev/null 2>&1 || true
