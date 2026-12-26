@@ -58,6 +58,14 @@ typedef ptrdiff_t GLsizeiptr;
 #define EGL_OPENGL_ES_API 0x30A0
 #define EGL_PLATFORM_SURFACELESS_MESA 0x31DD
 #define EGL_PLATFORM_GBM_KHR 0x31D7
+#define EGL_LINUX_DMA_BUF_EXT 0x3270
+#define EGL_LINUX_DRM_FOURCC_EXT 0x3271
+#define EGL_DMA_BUF_PLANE0_FD_EXT 0x3272
+#define EGL_DMA_BUF_PLANE0_OFFSET_EXT 0x3273
+#define EGL_DMA_BUF_PLANE0_PITCH_EXT 0x3274
+#define DRM_FORMAT_R8 0x20203852u
+typedef void *EGLImageKHR;
+#define EGL_NO_IMAGE_KHR ((EGLImageKHR)0)
 
 #define GL_TEXTURE_2D 0x0DE1
 #define GL_TEXTURE0 0x84C0
@@ -106,6 +114,10 @@ static EGLBoolean (*p_eglDestroySurface)(EGLDisplay, EGLSurface);
 static EGLBoolean (*p_eglTerminate)(EGLDisplay);
 static EGLint (*p_eglGetError)(void);
 static void *(*p_eglGetProcAddress)(const char *);
+static EGLImageKHR (*p_eglCreateImageKHR)(EGLDisplay, EGLContext, EGLenum,
+                                          void *, const EGLint *);
+static EGLBoolean (*p_eglDestroyImageKHR)(EGLDisplay, EGLImageKHR);
+static void (*p_glEGLImageTargetTexture2DOES)(GLenum, void *);
 
 static const GLubyte *(*p_glGetString)(GLenum);
 static GLenum (*p_glGetError)(void);
@@ -227,6 +239,16 @@ static int fd_gpu_load_abi(char *err, size_t elen)
     LOAD_FN(g_egl_lib, eglGetError, eglGetError, abi_fail);
     p_eglGetProcAddress = (void *(*)(const char *))dlsym(g_egl_lib,
                                                          "eglGetProcAddress");
+    if (p_eglGetProcAddress) {
+        p_eglCreateImageKHR = (EGLImageKHR (*)(EGLDisplay, EGLContext,
+                                                EGLenum, void *,
+                                                const EGLint *))
+            p_eglGetProcAddress("eglCreateImageKHR");
+        p_eglDestroyImageKHR = (EGLBoolean (*)(EGLDisplay, EGLImageKHR))
+            p_eglGetProcAddress("eglDestroyImageKHR");
+        p_glEGLImageTargetTexture2DOES = (void (*)(GLenum, void *))
+            p_eglGetProcAddress("glEGLImageTargetTexture2DOES");
+    }
     g_gbm_lib = dlopen("libgbm.so.1", RTLD_NOW | RTLD_LOCAL);
     if (!g_gbm_lib)
         g_gbm_lib = dlopen("libgbm.so", RTLD_NOW | RTLD_LOCAL);
@@ -855,12 +877,157 @@ void fd_gpu_destroy(struct fd_gpu *g)
     free(g);
 }
 
+/* Each fd_gpu owns its own EGL context.  The provider keeps both a preview
+ * context and a full-still context alive, so every entry point must bind its
+ * own context before touching GL/EGLImage objects. */
+static int fd_gpu_current(struct fd_gpu *g)
+{
+    if (!g || g->dpy == EGL_NO_DISPLAY || g->ctx == EGL_NO_CONTEXT ||
+        !p_eglMakeCurrent)
+        return -1;
+    return p_eglMakeCurrent(g->dpy, g->surf, g->surf, g->ctx) ? 0 : -1;
+}
+
+static int fd_gpu_draw(struct fd_gpu *g, GLuint ytex, GLuint uvtex,
+                       int w, int h, int flipx, int flipy, double sharpen,
+                       double thresh, double ltm, double tone, double radius,
+                       unsigned char *dst)
+{
+    if (fd_gpu_current(g) != 0)
+        return -1;
+    p_glActiveTexture(GL_TEXTURE0);
+    p_glBindTexture(GL_TEXTURE_2D, ytex);
+    p_glActiveTexture(GL_TEXTURE1);
+    p_glBindTexture(GL_TEXTURE_2D, uvtex);
+    p_glActiveTexture(GL_TEXTURE0);
+    p_glUseProgram(g->prog);
+    p_glUniform1i(g->u_y, 0);
+    p_glUniform1i(g->u_uv, 1);
+    p_glUniform2f(g->u_size, (GLfloat)w, (GLfloat)h);
+    p_glUniform2f(g->u_uv_size, (GLfloat)w, (GLfloat)(h * 0.5));
+    p_glUniform2f(g->u_flip, (GLfloat)(flipx ? 1 : 0),
+                  (GLfloat)(flipy ? 1 : 0));
+    p_glUniform1f(g->u_sharpen, (GLfloat)sharpen);
+    p_glUniform1f(g->u_thresh, (GLfloat)thresh);
+    p_glUniform1f(g->u_ltm, (GLfloat)ltm);
+    p_glUniform1f(g->u_tone, (GLfloat)tone);
+    p_glUniform1f(g->u_radius, (GLfloat)radius);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, g->fbo);
+    p_glViewport(0, 0, w, h);
+    p_glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    p_glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, dst);
+    GLenum e = p_glGetError();
+    return e == GL_NO_ERROR ? 0 : -1;
+}
+
+static int fd_gpu_dmabuf_tex(struct fd_gpu *g, int fd, int w, int h,
+                             int pitch, int offset, GLuint *tex,
+                             EGLImageKHR *img)
+{
+    if (!p_eglCreateImageKHR || !p_eglDestroyImageKHR ||
+        !p_glEGLImageTargetTexture2DOES)
+        return -1;
+    EGLint attrs[] = {
+        EGL_WIDTH, w, EGL_HEIGHT, h,
+        EGL_LINUX_DRM_FOURCC_EXT, (EGLint)DRM_FORMAT_R8,
+        EGL_DMA_BUF_PLANE0_FD_EXT, fd,
+        EGL_DMA_BUF_PLANE0_OFFSET_EXT, offset,
+        EGL_DMA_BUF_PLANE0_PITCH_EXT, pitch,
+        EGL_NONE,
+    };
+    EGLImageKHR im = p_eglCreateImageKHR(g->dpy, EGL_NO_CONTEXT,
+                                         (EGLenum)EGL_LINUX_DMA_BUF_EXT,
+                                         NULL, attrs);
+    if (im == EGL_NO_IMAGE_KHR)
+        return -1;
+    GLuint t = 0;
+    p_glGenTextures(1, &t);
+    p_glActiveTexture(GL_TEXTURE0);
+    p_glBindTexture(GL_TEXTURE_2D, t);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    p_glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, im);
+    if (p_glGetError() != GL_NO_ERROR) {
+        p_glDeleteTextures(1, &t);
+        p_eglDestroyImageKHR(g->dpy, im);
+        return -1;
+    }
+    *tex = t;
+    *img = im;
+    return 0;
+}
+
+int fd_gpu_process_dmabuf(struct fd_gpu *g, int y_fd, int uv_fd,
+                          int w, int h, int y_pitch, int uv_pitch,
+                          int flipx, int flipy, double sharpen,
+                          double thresh, double ltm, double tone,
+                          double radius, unsigned char *dst)
+{
+    if (!g || !dst || w != g->w || h != g->h || y_pitch < w ||
+        uv_pitch < w || (h & 1) || y_fd < 0 || uv_fd < 0)
+        return -1;
+    if (fd_gpu_current(g) != 0)
+        return -1;
+    GLuint ytex = 0, uvtex = 0;
+    EGLImageKHR yimg = EGL_NO_IMAGE_KHR, uvimg = EGL_NO_IMAGE_KHR;
+    int rc = -1;
+    if (fd_gpu_dmabuf_tex(g, y_fd, w, h, y_pitch, 0, &ytex, &yimg) != 0)
+        goto out;
+    if (fd_gpu_dmabuf_tex(g, uv_fd, w, h / 2, uv_pitch, 0, &uvtex, &uvimg) != 0)
+        goto out;
+    rc = fd_gpu_draw(g, ytex, uvtex, w, h, flipx, flipy, sharpen, thresh,
+                     ltm, tone, radius, dst);
+out:
+    if (ytex) p_glDeleteTextures(1, &ytex);
+    if (uvtex) p_glDeleteTextures(1, &uvtex);
+    if (yimg != EGL_NO_IMAGE_KHR && p_eglDestroyImageKHR)
+        p_eglDestroyImageKHR(g->dpy, yimg);
+    if (uvimg != EGL_NO_IMAGE_KHR && p_eglDestroyImageKHR)
+        p_eglDestroyImageKHR(g->dpy, uvimg);
+    return rc;
+}
+
+int fd_gpu_process_nv12_dmabuf(struct fd_gpu *g, int nv_fd, int w, int h,
+                               int pitch, size_t uv_offset, int flipx,
+                               int flipy, double sharpen, double thresh,
+                               double ltm, double tone, double radius,
+                               unsigned char *dst)
+{
+    if (!g || !dst || w != g->w || h != g->h || pitch < w ||
+        (h & 1) || nv_fd < 0 || uv_offset > (size_t)INT32_MAX)
+        return -1;
+    if (fd_gpu_current(g) != 0)
+        return -1;
+    GLuint ytex = 0, uvtex = 0;
+    EGLImageKHR yimg = EGL_NO_IMAGE_KHR, uvimg = EGL_NO_IMAGE_KHR;
+    int rc = -1;
+    if (fd_gpu_dmabuf_tex(g, nv_fd, w, h, pitch, 0, &ytex, &yimg) != 0)
+        goto out;
+    if (fd_gpu_dmabuf_tex(g, nv_fd, w, h / 2, pitch, (int)uv_offset,
+                          &uvtex, &uvimg) != 0)
+        goto out;
+    rc = fd_gpu_draw(g, ytex, uvtex, w, h, flipx, flipy, sharpen, thresh,
+                     ltm, tone, radius, dst);
+out:
+    if (ytex) p_glDeleteTextures(1, &ytex);
+    if (uvtex) p_glDeleteTextures(1, &uvtex);
+    if (yimg != EGL_NO_IMAGE_KHR && p_eglDestroyImageKHR)
+        p_eglDestroyImageKHR(g->dpy, yimg);
+    if (uvimg != EGL_NO_IMAGE_KHR && p_eglDestroyImageKHR)
+        p_eglDestroyImageKHR(g->dpy, uvimg);
+    return rc;
+}
+
 int fd_gpu_process(struct fd_gpu *g, const unsigned char *nv, int w, int h,
                    int bpl, int flipx, int flipy, double sharpen,
                    double thresh, double ltm, double tone, double radius,
                    unsigned char *dst)
 {
     if (!g || !nv || !dst || w != g->w || h != g->h || bpl < w)
+        return -1;
+    if (fd_gpu_current(g) != 0)
         return -1;
     const unsigned char *ysrc;
     if (bpl == w) {
@@ -887,25 +1054,8 @@ int fd_gpu_process(struct fd_gpu *g, const unsigned char *nv, int w, int h,
     p_glBindTexture(GL_TEXTURE_2D, g->uv_tex);
     p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h / 2, GL_LUMINANCE,
                       GL_UNSIGNED_BYTE, uvsrc);
-    p_glActiveTexture(GL_TEXTURE0);
-    p_glUseProgram(g->prog);
-    p_glUniform1i(g->u_y, 0);
-    p_glUniform1i(g->u_uv, 1);
-    p_glUniform2f(g->u_size, (GLfloat)w, (GLfloat)h);
-    p_glUniform2f(g->u_uv_size, (GLfloat)w, (GLfloat)(h * 0.5));
-    p_glUniform2f(g->u_flip, (GLfloat)(flipx ? 1 : 0),
-                  (GLfloat)(flipy ? 1 : 0));
-    p_glUniform1f(g->u_sharpen, (GLfloat)sharpen);
-    p_glUniform1f(g->u_thresh, (GLfloat)thresh);
-    p_glUniform1f(g->u_ltm, (GLfloat)ltm);
-    p_glUniform1f(g->u_tone, (GLfloat)tone);
-    p_glUniform1f(g->u_radius, (GLfloat)radius);
-    p_glBindFramebuffer(GL_FRAMEBUFFER, g->fbo);
-    p_glViewport(0, 0, w, h);
-    p_glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    p_glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, dst);
-    GLenum e = p_glGetError();
-    return e == GL_NO_ERROR ? 0 : -1;
+    return fd_gpu_draw(g, g->y_tex, g->uv_tex, w, h, flipx, flipy, sharpen,
+                       thresh, ltm, tone, radius, dst);
 }
 
 static double fd_clampd(double v, double lo, double hi)
@@ -920,6 +1070,8 @@ int fd_gpu_process_still_nv12(struct fd_gpu *g, unsigned char *nv, int w,
 {
     if (!g || !nv || w != g->w || h != g->h || bpl < w || (w & 1) ||
         (h & 1))
+        return -1;
+    if (fd_gpu_current(g) != 0)
         return -1;
     if (fd_gpu_compile_still(g) != 0)
         return -1;
@@ -1121,6 +1273,28 @@ int fd_gpu_selftest(void)
         printf("FD_GPU_SELFTEST_FAIL still lr %u %u uv=%u\n",
                nv[4 * w + 4], nv[4 * w + 28], uv[4 * (w / 2) + 4]);
         fail = 1;
+    }
+    /* A second live context (provider still context) takes over the EGL
+     * current context; processing on g must still bind g's own context. */
+    if (!fail) {
+        char e2[256] = "";
+        struct fd_gpu *g2 = fd_gpu_create(64, 64, e2, sizeof(e2));
+        if (g2) {
+            memset(uv, 128, (size_t)w * (h / 2));
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    nv[y * w + x] = (unsigned char)(x < w / 2 ? 64 : 192);
+            if (fd_gpu_process(g, nv, w, h, w, 0, 0, 0, 0, 0, 0, 2, dst) != 0) {
+                printf("FD_GPU_SELFTEST_FAIL ctx-switch process\n");
+                fail = 1;
+            } else if (abs((int)dst[(4 * w + 4) * 4] - 64) > 4 ||
+                       abs((int)dst[(4 * w + 28) * 4] - 192) > 4) {
+                printf("FD_GPU_SELFTEST_FAIL ctx-switch lr %u %u\n",
+                       dst[(4 * w + 4) * 4], dst[(4 * w + 28) * 4]);
+                fail = 1;
+            }
+            fd_gpu_destroy(g2);
+        }
     }
     free(nv);
     free(dst);

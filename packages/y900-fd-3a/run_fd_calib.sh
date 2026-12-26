@@ -38,11 +38,11 @@ if [ "$SENSOR" = "ov13b10" ]; then
     fi
 fi
 if [ -z "${TOOL:-}" ]; then
-    TOOL=$(command -v ife980-fd-3a || true)
-fi
-if [ -z "${TOOL:-}" ] || [ ! -x "$TOOL" ]; then
-    echo "ife980-fd-3a not found; install the y900-fd-3a package or set TOOL=/path/to/ife980-fd-3a" >&2
-    exit 1
+    if [ -x /usr/bin/ife980-fd-3a ]; then
+        TOOL=/usr/bin/ife980-fd-3a
+    else
+        TOOL=/home/kidult226/Y900/private/build/tb522fu-loom7/cp91/camera-ife980/calib/ife980_fd_3a
+    fi
 fi
 MEDIA=/dev/media0
 ROTATE_DEFAULT=0

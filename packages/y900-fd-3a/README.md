@@ -114,8 +114,18 @@ LSC index hysteresis, and logs per-point AF sharpness FOM.
   qcom-jenc); CPU fallback exists only for systems without EGL/debug.
 - Stock calibration data is derived from the Y900 stock tuned `.bin` tables and
   compiled as constants; no vendor `.so` or model blobs are shipped.
+- `fd_gpu_process_dmabuf()` (0.1.7) imports two linear R8 dma-bufs (Y and
+  interleaved UV planes) as EGLImages and runs the same GLES2 preview/tone
+  pipeline directly, avoiding the CPU NV12 texture upload. Host-verified against
+  the CPU-upload path (0 differing bytes on a linear GBM dmabuf test).
+- `fd_gpu_process_nv12_dmabuf()` + provider integration (0.1.8): the broker
+  child exports each VFE capture buffer with `VIDIOC_EXPBUF` and imports the
+  single-plane NV12 dma-buf directly into EGL for preview; export/EGL failure
+  falls back to the existing MMAP CPU upload path. Host GBM R8 single-buffer
+  offset test (pitch=256, width=250, UV at pitch*h) matches CPU path 0 diff.
+- 0.1.9: every fd_gpu entry point binds its own EGL context (`fd_gpu_current`) before GL/EGLImage work. The provider keeps a preview context and a full-still context alive; without rebinding, after the first still capture the still context stayed current and the next session's preview dma-buf import failed (observed on board: first session OK, second session logged `GPU dma-buf preview import failed`). `--gpu-selftest` now also exercises a second live context switch.
 
-## Broker FD provider (`ife980-fd-hw`, 0.1.6, default)
+## Broker FD provider (`ife980-fd-hw`, 0.1.9, default)
 
 `/usr/lib/y900-fd-3a/ife980-fd-hw` speaks the Braun session protocol over an
 inherited `SOCK_SEQPACKET` fd. The system broker (`y900-camera-broker`) spawns it

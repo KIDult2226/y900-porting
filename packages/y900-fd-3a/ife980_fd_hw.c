@@ -94,6 +94,7 @@ struct hw_stream {
     struct v4l2_requestbuffers req;
     void *maps[4];
     size_t lens[4];
+    int exp_fds[4];                  /* VFE dma-buf fds (preview zero-copy) */
     int focus_min, focus_max;
     bool focus_active;
     int focus_req_x, focus_req_y;
@@ -372,6 +373,10 @@ static void hw_release_buffers(struct hw_stream *st)
             munmap(st->maps[i], st->lens[i]);
             st->maps[i] = NULL;
         }
+        if (st->exp_fds[i] >= 0) {
+            close(st->exp_fds[i]);
+            st->exp_fds[i] = -1;
+        }
         st->lens[i] = 0;
     }
     struct v4l2_requestbuffers free_req;
@@ -444,6 +449,20 @@ static int hw_setup_buffers(struct hw_stream *st, int width, int height,
             hw_release_buffers(st);
             return -1;
         }
+        /* Export each VFE buffer as a dma-buf before QBUF (vb2 only allows
+         * exporting dequeued buffers) so preview can import it straight into
+         * EGL without a CPU NV12 upload.  Export failure is non-fatal:
+         * hw_nv12_to_bgra falls back to the MMAP CPU upload. */
+        struct v4l2_exportbuffer exp;
+        memset(&exp, 0, sizeof(exp));
+        exp.type = st->type;
+        exp.index = i;
+        exp.flags = O_CLOEXEC;
+        if (xioctl(st->vfd, VIDIOC_EXPBUF, &exp) == 0) {
+            st->exp_fds[i] = exp.fd;
+        } else {
+            st->exp_fds[i] = -1;
+        }
         if (xioctl(st->vfd, VIDIOC_QBUF, &b) != 0) {
             snprintf(err, elen, "FD QBUF init: %s", strerror(errno));
             hw_release_buffers(st);
@@ -487,6 +506,8 @@ static int hw_start(struct hw_stream *st, const char *id, char *err, size_t elen
     memset(st, 0, sizeof(*st));
     st->active = 1;
     st->vfd = st->vfe_fd = st->sensor_fd = st->lens_fd = st->slots_fd = -1;
+    for (int i = 0; i < 4; i++)
+        st->exp_fds[i] = -1;
     st->focus_min = 0;
     st->focus_max = 512;
     const struct hw_cam *cam = NULL;
@@ -617,9 +638,12 @@ static inline unsigned char hw_clamp8(int v)
     return (unsigned char)(v < 0 ? 0 : (v > 255 ? 255 : v));
 }
 
+static int g_dmabuf_preview_disabled;
+
 static void hw_nv12_to_bgra(const unsigned char *nv, int w, int h, int bpl,
                             int rotate, int mirror, double sharpen,
-                            unsigned char *dst)
+                            unsigned char *dst, int dmabuf_fd,
+                            size_t dmabuf_uv_offset)
 {
     if (!g_gpu_disabled && g_gpu_mode && w >= 16 && h >= 16 && !(h & 1)) {
         if (g_gpu && (g_gpu_w != w || g_gpu_h != h)) {
@@ -644,6 +668,15 @@ static void hw_nv12_to_bgra(const unsigned char *nv, int w, int h, int bpl,
             double radius = (double)(w < h ? w : h) / 128.0;
             if (radius < 4.0)
                 radius = 4.0;
+            if (dmabuf_fd >= 0 && !g_dmabuf_preview_disabled) {
+                if (fd_gpu_process_nv12_dmabuf(g_gpu, dmabuf_fd, w, h, bpl,
+                                               dmabuf_uv_offset, flipx, flipy,
+                                               sharpen, g_sharpen_thresh,
+                                               g_ltm, g_tone, radius, dst) == 0)
+                    return;
+                g_dmabuf_preview_disabled = 1;
+                fprintf(stderr, "y900-fd-hw: GPU dma-buf preview import failed; falling back to CPU upload\n");
+            }
             if (fd_gpu_process(g_gpu, nv, w, h, bpl, flipx, flipy, sharpen,
                                g_sharpen_thresh, g_ltm, g_tone, radius,
                                dst) == 0)
@@ -1277,7 +1310,7 @@ static int hw_jpeg_encode_cpu(const unsigned char *nv12, int w, int h,
     unsigned char *bgra = malloc((size_t)w * (size_t)h * 4);
     if (!bgra)
         return -1;
-    hw_nv12_to_bgra(nv12, w, h, w, 0, 0, 0.0, bgra);
+    hw_nv12_to_bgra(nv12, w, h, w, 0, 0, 0.0, bgra, -1, 0);
     tjhandle tj = tjInitCompress();
     if (!tj) {
         free(bgra);
@@ -1673,8 +1706,10 @@ static int hw_serve_stream(int sock, struct hw_stream *st)
             }
             if (slot >= 0) {
                 unsigned char *dst = st->slots + (size_t)slot * st->slot_bytes;
+                int exp_fd = b.index < 4 ? st->exp_fds[b.index] : -1;
                 hw_nv12_to_bgra(st->maps[b.index], st->cap_w, st->cap_h,
-                                st->bpl, st->rotate, st->mirror, g_sharpen, dst);
+                                st->bpl, st->rotate, st->mirror, g_sharpen, dst,
+                                exp_fd, (size_t)st->bpl * st->cap_h);
                 st->seq++;
                 if (hw_send_frame(sock, (uint32_t)slot, (uint32_t)st->out_w,
                                   (uint32_t)st->out_h, st->seq) >= 0)
@@ -1842,7 +1877,7 @@ static int hw_selftest(void)
         double old_ltm = g_ltm, old_tone = g_tone;
         g_ltm = 0.5;
         g_tone = 0.0;
-        hw_nv12_to_bgra(cnv, CW, CH, CW, 0, 0, 0, cout);
+        hw_nv12_to_bgra(cnv, CW, CH, CW, 0, 0, 0, cout, -1, 0);
         g_ltm = old_ltm;
         g_tone = old_tone;
         if (cout[(32 * CW + 32) * 4] <= 140 ||

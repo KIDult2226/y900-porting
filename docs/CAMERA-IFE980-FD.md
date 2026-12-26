@@ -2,7 +2,7 @@
 
 [返回 Y900 线](Y900.md) · [硬件能力矩阵](HARDWARE-MATRIX.md)
 
-SM8750 的 IFE0/1/2 Full 路径（`qcom_camss` IFE980 FD）已经在 `KIDult2226/linux` 分支 `y900/loom10` 合入，配套用户态 3A/标定工具与三摄切换 smoke 放在公开仓库 `KIDult2226/y900-porting` 的 `packages/y900-fd-3a/`（预编译包随公开 release `y900-device-support-*` 发布，当前已验 `0.1.5-1`；源码目录为 0.1.6）。
+SM8750 的 IFE0/1/2 Full 路径（`qcom_camss` IFE980 FD）已经在 `KIDult2226/linux` 分支 `y900/loom10` 合入，配套用户态 3A/标定工具与三摄切换 smoke 放在公开仓库 `KIDult2226/y900-porting` 的 `packages/y900-fd-3a/`（源码目录为 `0.1.9`；公开 release `y900-device-support-*` 的预编译包仍以该 release 资产为准）。
 
 ## 内核侧（`y900/loom10`）
 
@@ -44,7 +44,7 @@ cat /sys/module/ov13b10/parameters/y900_bggr      # Y
 
 ## 用户态工具（公开 `packages/y900-fd-3a/`；预编译包见公开 release）
 
-包 `y900-fd-3a 0.1.3-1`（`local-source`，配方内直接 vendor C 源码、推导的标定头文件、脚本和文档，无 vendor `.so`/模型）：
+源码/开发包 `y900-fd-3a 0.1.9-1`（`local-source`，配方内直接 vendor C 源码、推导的标定头文件、脚本和文档，无 vendor `.so`/模型）：
 
 - `ife980_fd_3a.c` + `y900_fd_calib.h` → `/usr/bin/ife980-fd-3a`
   - 原厂 tuned 推导的 AWB locus、8 档 CCM、4 档 17×13 LSC mesh（150 K LSC 滞回）
@@ -63,7 +63,7 @@ cat /sys/module/ov13b10/parameters/y900_bggr      # Y
   - 通过继承的 `SOCK_SEQPACKET` fd 实现 Braun session 协议（Open/Focus/Shoot/Release/Controls/Close），复用 `ife980_fd_3a.c` 的 3A/标定核心，把 NV12 转 BGRA（前摄镜像、OV02B10 旋转 180°）写入 4 槽共享帧环；0.1.6 预览默认优先通过可选 `libgbm` 打开 `/dev/dri/renderD128..135` 走 EGL GBM，失败再退回 Mesa surfaceless，最后回退 CPU（EGL/GLES2/GBM 均 `dlopen` 加载，软件渲染器拒绝），在 GPU 上同时做 luma coring unsharp + 8-tap 局部基色 LTM-like 局部对比 + GTM-like 影调曲线
   - `Shoot`：停预览 → `fd_route.sh fmt` 切 VFE PIX 到 native-4 全分辨率 → `a3_reapply` → 多帧 3A → MNDS 4px 填充到 16 对齐 native 宽度 → **0.1.6 Freedreno GPU 全分辨率 still 后处理**（5×5 双边 Y 降噪 + 3×3 UV 色度降噪 + LTM-like/GTM 影调 + coring unsharp；shader 输出 Y/U/V 通道，CPU 只拷入 NV12，不再做空间滤波）→ qcom-jenc 硬件 JPEG（失败回退 libjpeg-turbo）→ 恢复预览；实测输出 ov13b10 4208×3120、sc820acs 3264×2448、ov02b10 1600×1200
   - 0.1.2/0.1.3 包安装默认 broker drop-in（`Y900_BROKER_HW_CMD=/usr/lib/y900-fd-3a/ife980-fd-hw`）与 modprobe 文件；可删两文件重启回退 Braun。`Y900_FD_SHARPEN/LTM/TONE/GPU/LIFT/CONTRAST/ABF/Y_TARGET` 可调；0.1.3 修 `run_fd_calib.sh` 对 `tb522fu_rear_capture` 固定 SBGGR10 的检查；0.1.6 把缺少的 ASF/GTM/LTM 以用户态 GPU 预览 + GPU still 等价阶段补齐（`Y900_FD_GPU=0` 同时禁用 preview/still GPU 仅作调试回退；`Y900_FD_GPU_FORCE=1` 允许软件 EGL 仅调试）。
-  - 0.1.1 曾在 `.23` 通过 Dux CLI/GUI、v4l2loopback `/dev/video42`、DroidLoom 共享路径与 Braun 回退验证（CP477）；0.1.2 `.25` 已安装，CP481/CP483 完成默认 FD boot、全分辨率 still、v4l2loopback、Braun 回退与 r46 动态 Iris record 验证；0.1.5 在 CP513/CP514 完成板端 Freedreno 预览（Adreno 830/GBM 20fps/CPU1.6%）与亮场三摄/同场 Braun 基线（FD still 偏软低对比）；0.1.6 host 回归通过：`HW_SELFTEST_PASS`、`FD_GPU_SELFTEST_PASS`（host radeonsi，含 still NV12 自测）、`AARCH64_BUILD_OK`、`HOST_TEST_PASS`，全分辨率 4208×3120 host GPU 单测 63ms；boards 验收待下一窗口。
+  - 0.1.1 曾在 `.23` 通过 Dux CLI/GUI、v4l2loopback `/dev/video42`、DroidLoom 共享路径与 Braun 回退验证（CP477）；0.1.2 `.25` 已安装，CP481/CP483 完成默认 FD boot、全分辨率 still、v4l2loopback、Braun 回退与 r46 动态 Iris record 验证；0.1.5 在 CP513/CP514 完成板端 Freedreno 预览（Adreno 830/GBM 20fps/CPU1.6%）与亮场三摄/同场 Braun 基线（FD still 偏软低对比）；0.1.6 host 回归通过：`HW_SELFTEST_PASS`、`FD_GPU_SELFTEST_PASS`（host radeonsi，含 still NV12 自测）、`AARCH64_BUILD_OK`、`HOST_TEST_PASS`，全分辨率 4208×3120 host GPU 单测 63ms；0.1.7 增加 dmabuf EGL API；0.1.8 常驻 provider 接入 VFE dma-buf→EGL 预览（失败回退 mmap CPU 上传）；0.1.9 修复多 EGL context 切换，板端连续两 session 验证 dma-buf 预览无 fallback（CP544/CP545）。
 
 ### 板端命令
 

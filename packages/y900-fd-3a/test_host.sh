@@ -2,7 +2,7 @@
 # Host regression for IFE980 FD 3A/calibration tool (no board access).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-CROSS=${AARCH64_CLANG:-aarch64-linux-gnu-clang}
+CROSS=${AARCH64_CLANG:-/home/kidult226/Y900/tmp/camera-cross/aarch64-clang}
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/fd-3a-host-test.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 
