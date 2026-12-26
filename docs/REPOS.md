@@ -2,8 +2,8 @@
 
 账号：[`KIDult2226`](https://github.com/KIDult2226)  
 规则：每个子仓库 README 顶部列出 **通用（Universal）** 与 **Y900 / 8E（SM8750）专用** 修改；
-所有集成分支统一为 **`main`**（linux 例外：`y900/loom10`），旧实验分支只作历史保留。
-当前基线（2026-12-24）：桌面栈以 `desktop-env-forks/stacks/desktop.json`（`main` `0c32bfc`，发布分支 `release/tablet-ux-20261223` `d7e6161`（release pin Dux `cae001ca7`））为准；各仓库本地 head 与打包映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。相机内核分支 OV13B10/GT9772B/SC820ACS 已由相机 session 合并到公开 `linux/y900/loom10` head `5d909632b` 并推送；`dux-camera`/`braun` 应用侧继续按 `[y900-local]` 分发。
+所有集成分支统一为 **`main`**（linux 例外：`y900/loom10`）；临时/备份/旧实验分支已清理，仅保留活跃发布分支。
+当前基线：桌面栈以 `desktop-env-forks/stacks/desktop.json`（`main` `57afd74`，唯一活跃发布分支；具体 pin 以文件和最新 release `stack.json` 为准）为准；各仓库本地 head 与打包映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。相机内核分支已合并到公开 `linux/y900/loom10` 并推送；`dux-camera`/`braun` 应用侧继续按 `[y900-local]` 分发。
 
 ## 线 A · Y900 专用仓库
 
@@ -14,7 +14,7 @@
 | [droidloom](https://github.com/KIDult2226/droidloom) | fork `denialwm/droidloom` | `main` (`c7e183f`) | 通用：hwrng、返回键/标题栏 hit-box、触摸路由、10-bit 格式；Y900 专用：tablet 身份/400 dpi/Activity Embedding、平行视界（Settings/微信）、QQ/微信平板登录、Monet bridge/timer 15s、idle-stop、route/tun、PSI memory-pressure、THP madvise、wrapper 校验；运行时配套在 `contrib/y900/` |
 | [y900-porting](https://github.com/KIDult2226/y900-porting) | 自建 hub | `main` (本仓库) | 文档、硬件矩阵、配置模板 `configs/y900/`、`flash/arch/` 刷机套件、`audio/dolby-dap/` 原厂 DAP2 精确复刻源码、`audio/loom10-stock/` StockDAX 用户态源码（回退）、[新落地打包标准](PACKAGING-STANDARD.md) |
 | `y900-local-pkgs`（私有） | 自建本地打包/更新仓库 | `main` | `inventory.json`、本地 PKGBUILD/补丁、GitHub-hosted `build-local.yml` 构建预编译 release、`[y900-local]` 预编译包同步（Y900 绝不编译）；所有 Y900 新应用落地的唯一来源 |
-| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | `main` (`0c32bfc`) + `release/tablet-ux-20261223` (`d7e6161`) | 桌面栈 manifest、PKGBUILD、双架构构建 workflow、AUR 配方、`[y900]` pacman 源；`stacks/desktop.json` 同时服务两条线；`build-all.yml` 手动发布 release |
+| [desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks) | 自建文档/构建仓库 | `main` (`57afd74`) | 桌面栈 manifest、PKGBUILD、双架构构建 workflow、AUR 配方、`[y900]` pacman 源；`stacks/desktop.json` 为唯一 pin 源；`build-all.yml` 手动发布 release |
 
 ## 线 B · Universal 通用仓库
 
