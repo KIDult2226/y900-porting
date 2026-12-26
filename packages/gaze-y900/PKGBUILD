@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Preserve all existing tablet binaries and packaged defaults except the session hook.
+pkgname=gaze-y900
+pkgver=0.6.2
+pkgrel=6
+pkgdesc='Gaze for Y900: password and HWKM protected templates, Dux lock screen only'
+arch=(aarch64)
+url='https://gaze.gundulabs.com'
+license=(GPL-3.0-or-later GPL-2.0-only)
+depends=(gtk4 libadwaita adwaita-icon-theme gstreamer gst-plugins-base gst-plugins-good
+         gst-plugin-pipewire gst-plugin-libcamera libcamera tpm2-tss zlib dbus pam libsodium systemd-libs kmod)
+provides=(gaze gaze-gui)
+conflicts=(gaze gaze-bin gaze-gui gaze-gui-bin)
+backup=(etc/gaze/config.toml)
+options=('!strip' '!debug' '!lto')
+_base=gaze-y900-0.6.2-4-aarch64.pkg.tar.xz
+source=("$_base" pam_gaze_session.so gaze-hwkm.service 30-hwkm.conf)
+noextract=("$_base")
+mapfile -t sha256sums < "$startdir/payload.sha256"
+PKGEXT=.pkg.tar.zst
+COMPRESSZST=(zstd -c -T1 -3 -)
+
+package() {
+    cd "$pkgdir"
+    bsdtar -xpf "$srcdir/$_base" etc usr
+    install -m755 "$srcdir/pam_gaze_session.so" usr/lib/security/pam_gaze_session.so
+    install -Dm644 "$srcdir/gaze-hwkm.service" usr/lib/systemd/system/gaze-hwkm.service
+    install -Dm644 "$srcdir/30-hwkm.conf" usr/lib/systemd/system/gazed.service.d/30-hwkm.conf
+}

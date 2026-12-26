@@ -1,0 +1,12 @@
+#!/bin/sh
+# Defense in depth: clear any runtime WoWLAN configuration before kernel
+# suspend so older ath12k modules also use the normal suspend/resume path.
+# The 90-y900-ath12k.conf module option is the primary fix.
+[ "${1:-}" = "pre" ] || exit 0
+command -v iw >/dev/null 2>&1 || exit 0
+for p in /sys/class/ieee80211/phy*; do
+    [ -e "$p" ] || continue
+    phy=$(basename "$p")
+    iw phy "$phy" wowlan disable >/dev/null 2>&1 || true
+done
+exit 0

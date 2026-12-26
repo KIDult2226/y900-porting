@@ -1,0 +1,1103 @@
+#!/usr/bin/python3
+"""Event-driven acceptance for a real Y900 lid-close -> secure lock + dark
+panel -> lid-open -> restore on a locked session.
+
+Read-only observer deployed to the desktop user. It never injects or sends a
+lid/tablet switch, never locks or unlocks, never writes brightness, power or
+authentication state. It subscribes to the existing tb522fu-blank.service
+user-journal events (the real blank/wake script), snapshots the driver's
+published lid switch, backlight, DMS lock/panel state, front-camera PHY
+and logind LockedHint. It records two natural close orders in the same login:
+
+  lit-close   lid closed while the panel was lit; the close event is the
+              blank service's own "Backlight: 0".
+  dark-close  the panel was blanked while the lid was open (an idle blank),
+              then the lid was closed; the close event is the blank service's
+              "Lid closed while blank" from that same service invocation and
+              the open-lid blank snapshot is retained with it.
+
+A first completed order is kept and the observer continues waiting for the
+other order, in either order. Duplicate cycles are ignored, and cycles from a
+different foreground login session or a different blank service invocation are
+never joined. Both orders must restore the saved brightness and remain
+securely locked on lid open. Only --import reads previous observer records,
+confined to this boot.
+
+    lid-accept.py             wait for both real natural orders in this login
+    lid-accept.py --arm       run the wait as one transient user service
+    lid-accept.py --disarm    stop that service (one command)
+    lid-accept.py --import    offline journal parse only (no wait)
+"""
+import argparse
+import datetime
+import fcntl
+import getpass
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import select
+import subprocess
+import sys
+import time
+import uuid
+
+RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR') or '/run/user/%d' % os.getuid())
+STATE = Path(os.environ.get('XDG_STATE_HOME') or (Path.home() / '.local/state')) / 'y900-lid-accept'
+RECEIPTS = STATE / 'receipts'
+LOCK_PATH = RUNTIME / 'y900-lid-accept.lock'
+PANEL = Path('/sys/class/backlight/ktz8866-backlight')
+FRONT_PHY = Path('/sys/bus/platform/devices/adaf000.phy/power')
+VERSION = 4
+SAVED = RUNTIME / 'tb522fu-backlight.saved'
+SERDEV = Path('/sys/bus/serial/devices')
+BLANK_UNIT = 'tb522fu-blank.service'
+ACCEPT_UNIT = 'y900-lid-accept'
+ACCEPT_UNIT_FULL = ACCEPT_UNIT + '.service'
+INSTALLED = Path.home() / '.local/libexec/tb522fu-power'
+DEFAULT_EXPECT_SHA = 'aae51340cd23448ef48bc91eda6ae217c8d22154fb4322cd2ab8135ce88e1c87'
+EVIDENCE_PREFIX = 'Y900-LID-EVIDENCE '
+# Evidence from two observer rounds must never be joined. A systemd service
+# exposes its unit invocation as INVOCATION_ID; a manual/test run gets a
+# process-local value until the journal entry supplies the real one.
+OBSERVER_SEGMENT = os.environ.get('INVOCATION_ID') or ('local-' + uuid.uuid4().hex)
+BACKLIGHT_RE = re.compile(r'^Backlight: (\d+)$')
+DARK_LID = 'Lid closed while blank'
+ORDER_LIT = 'lit-close'
+ORDER_DARK = 'dark-close'
+ORDERS = (ORDER_LIT, ORDER_DARK)
+DEFAULT_TIMEOUT = 43200
+RESTORE_SETTLE = 1.0
+DMSCALL_TIMEOUT = 5
+
+ENV = dict(os.environ)
+ENV.setdefault('DBUS_SESSION_BUS_ADDRESS', 'unix:path=%s/bus' % RUNTIME)
+ENV['LC_ALL'] = 'C'
+
+
+def run(cmd, timeout=5):
+    try:
+        return subprocess.run(cmd, env=ENV, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def read_text(path):
+    try:
+        return path.read_text().strip().strip('\x00')
+    except OSError:
+        return None
+
+
+def read_int(path):
+    text = read_text(path)
+    try:
+        return int(text) if text is not None else None
+    except ValueError:
+        return None
+
+
+def session_id():
+    # A user manager can outlive the graphical login that supplied its env.
+    result = run(['loginctl', 'show-seat', 'seat0', '-P', 'ActiveSession'])
+    if result and result.returncode == 0 and result.stdout.strip():
+        return result.stdout.strip()
+    return None
+
+
+def script_sha():
+    try:
+        return hashlib.sha256(INSTALLED.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def read_saved():
+    value = read_int(SAVED)
+    return value if value is not None and value > 0 else None
+
+
+def driver_lid():
+    for stats in sorted(SERDEV.glob('*/statistics')):
+        try:
+            text = stats.read_text()
+        except OSError:
+            continue
+        match = re.search(r'\blid_closed=([01])\b', text)
+        if match:
+            return match.group(1) == '1', ' '.join(text.split())
+    return None, None
+
+
+def lock_state():
+    out = {'dms_secure': None, 'dms_locked': None, 'logind_locked': None}
+    result = run(['dms', 'ipc', 'call', 'lock', 'status'], timeout=DMSCALL_TIMEOUT)
+    if result and result.returncode == 0:
+        try:
+            status = json.loads(result.stdout)
+            out['dms_secure'] = status.get('sessionLockSecure') is True
+            out['dms_locked'] = status.get('sessionLockLocked') is True
+            out['panel_blanked'] = status.get('panelBlanked')
+        except ValueError:
+            pass
+    sid = session_id()
+    if sid:
+        result = run(['loginctl', 'show-session', sid, '-p', 'User', '-p', 'Seat', '-p', 'Remote',
+                      '-p', 'Type', '-p', 'Active', '-p', 'LockedHint'])
+        if result and result.returncode == 0:
+            fields = set(result.stdout.splitlines())
+            if {'User=' + str(os.getuid()), 'Seat=seat0', 'Remote=no', 'Type=wayland', 'Active=yes'} <= fields:
+                out['session'] = sid
+                out['logind_locked'] = 'LockedHint=yes' in fields
+    return out
+
+
+def unit_state():
+    result = run(['systemctl', '--user', 'is-active', BLANK_UNIT])
+    return result.stdout.strip() if result and result.stdout.strip() else 'unknown'
+
+
+def locked(snap):
+    lock = snap.get('lock') or {}
+    return (lock.get('dms_secure') is True and lock.get('dms_locked') is True and
+            lock.get('logind_locked') is True)
+
+
+def snapshot():
+    started = time.monotonic()
+    lid, lid_stat = driver_lid()
+    return {
+        't_wall': time.time(),
+        'monotonic': started,
+        'lid_closed': lid,
+        'lid_stat': lid_stat,
+        'brightness': read_int(PANEL / 'brightness'),
+        'actual_brightness': read_int(PANEL / 'actual_brightness'),
+        'saved': read_saved(),
+        'lock': lock_state(),
+        'front_phy_state': read_text(FRONT_PHY / 'runtime_status'),
+        'front_active_ms': read_int(FRONT_PHY / 'runtime_active_time'),
+        'unit_state': unit_state(),
+        'boot_id': read_text(Path('/proc/sys/kernel/random/boot_id')),
+        'monotonic_end': time.monotonic(),
+    }
+
+
+def decode_message(entry):
+    message = entry.get('MESSAGE')
+    if isinstance(message, list):
+        try:
+            return bytes(message).decode('utf-8', 'replace')
+        except (TypeError, ValueError):
+            return ''
+    return message if isinstance(message, str) else ''
+
+
+def journal_fields(entry):
+    keys = ('__CURSOR', '__REALTIME_TIMESTAMP', '__MONOTONIC_TIMESTAMP', '_BOOT_ID', '_PID',
+            '_SYSTEMD_USER_UNIT', '_SYSTEMD_INVOCATION_ID', 'SYSLOG_IDENTIFIER', '_TRANSPORT')
+    out = {key: entry[key] for key in keys if key in entry}
+    out['MESSAGE'] = decode_message(entry)
+    return out
+
+
+def from_blank_unit(jfields):
+    return jfields.get('_SYSTEMD_USER_UNIT') == BLANK_UNIT
+
+
+def journal_stream(unit, timeout):
+    cmd = ['journalctl', '--user', '-b', '-u', unit, '-o', 'json', '-f', '-n', '0', '--no-pager']
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=ENV)
+    deadline = time.monotonic() + timeout
+    fd = proc.stdout.fileno()
+    buffer = b''
+    try:
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            # Block until the journal has something or the deadline passes;
+            # this is a subscription, not a poll.
+            ready, _, _ = select.select([fd], [], [], remaining)
+            if not ready:
+                return
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                return
+            buffer += chunk
+            while b'\n' in buffer:
+                line, buffer = buffer.split(b'\n', 1)
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    yield json.loads(line)
+                except ValueError:
+                    continue
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+def message_of(record):
+    return ((record.get('journal') or {}).get('MESSAGE') or '').strip()
+
+
+def invocation_id(record):
+    return (record.get('journal') or {}).get('_SYSTEMD_INVOCATION_ID')
+
+
+def make_record(cycle, kind, order, jfields, snap, expect_sha):
+    record = {
+        'v': VERSION,
+        'cycle': cycle,
+        'kind': kind,
+        'journal': jfields,
+        'snap': snap,
+        'script_sha': script_sha(),
+        'expect_sha': expect_sha,
+        'observer_segment': OBSERVER_SEGMENT,
+        'recorded_at': time.time(),
+    }
+    if order is not None:
+        record['order'] = order
+    return record
+
+
+def close_order(record):
+    message = message_of(record)
+    if message == 'Backlight: 0':
+        return ORDER_LIT
+    if message == DARK_LID:
+        return ORDER_DARK
+    return None
+
+
+def close_common_ok(record):
+    jfields = record.get('journal') or {}
+    snap = record.get('snap') or {}
+    if record.get('script_sha') != record.get('expect_sha'):
+        return False
+    if not from_blank_unit(jfields) or message_of(record) not in ('Backlight: 0', DARK_LID):
+        return False
+    if snap.get('unit_state') not in ('activating', 'active'):
+        return False
+    if snap.get('lid_closed') is not True or not locked(snap):
+        return False
+    if not isinstance(snap.get('saved'), int) or snap['saved'] <= 1:
+        return False
+    actual = snap.get('actual_brightness')
+    return snap.get('brightness') == 0 and type(actual) is int and 0 <= actual <= 1
+
+
+def blank_ok(blank, close=None):
+    """An idle blank captured while the lid was open, before a dark lid close."""
+    jfields = blank.get('journal') or {}
+    snap = blank.get('snap') or {}
+    if blank.get('kind') not in (None, 'blank'):
+        return False
+    if not from_blank_unit(jfields) or message_of(blank) != 'Backlight: 0':
+        return False
+    if snap.get('unit_state') not in ('activating', 'active'):
+        return False
+    if snap.get('lid_closed') is not False or not locked(snap):
+        return False
+    saved = snap.get('saved')
+    if not isinstance(saved, int) or saved <= 1:
+        return False
+    actual = snap.get('actual_brightness')
+    if snap.get('brightness') != 0 or type(actual) is not int or not (0 <= actual <= 1):
+        return False
+    if close is not None:
+        if (close.get('snap') or {}).get('saved') != saved:
+            return False
+        blank_sid = (snap.get('lock') or {}).get('session')
+        close_sid = ((close.get('snap') or {}).get('lock') or {}).get('session')
+        if blank_sid is not None and close_sid is not None and blank_sid != close_sid:
+            return False
+    return True
+
+
+def close_ok(record, blank=None):
+    order = close_order(record)
+    if order is None or not close_common_ok(record):
+        return False
+    if order == ORDER_LIT:
+        return True
+    if blank is None or not blank_ok(blank, record):
+        return False
+    invocation = invocation_id(record)
+    return bool(invocation) and invocation == invocation_id(blank)
+
+
+def _monotonic(record):
+    journal = record.get('journal') or {}
+    value = journal.get('__MONOTONIC_TIMESTAMP')
+    if value is None:
+        raise KeyError('__MONOTONIC_TIMESTAMP')
+    return int(value) / 1_000_000
+
+
+def _snapshot_times(record):
+    snap = record.get('snap') or {}
+    start = snap['monotonic']
+    end = snap['monotonic_end']
+    if isinstance(start, bool) or isinstance(end, bool):
+        raise TypeError('bool timestamp')
+    if not isinstance(start, (int, float)) or not isinstance(end, (int, float)):
+        raise TypeError('non-numeric timestamp')
+    return start, end
+
+
+def evaluate(cycle, records, expect_sha, source):
+    by_kind = {}
+    conflicts = set()
+    for record in records:
+        if not isinstance(record, dict) or record.get('cycle') != cycle:
+            continue
+        kind = record.get('kind')
+        if kind in by_kind:
+            if by_kind[kind] != record:
+                conflicts.add(kind)
+        else:
+            by_kind[kind] = record
+    close = by_kind.get('close')
+    restore = by_kind.get('restore')
+    final = by_kind.get('final')
+    blank = by_kind.get('blank')
+    order = close_order(close) if close else None
+    missing = []
+    if conflicts:
+        missing.append('conflicting duplicate ' + '/'.join(sorted(str(kind) for kind in conflicts)) + ' record')
+    segments = {record.get('observer_segment') for record in by_kind.values()
+                if record.get('observer_segment')}
+    if len(segments) > 1:
+        missing.append('cycle mixes multiple observer rounds')
+    boot = read_text(Path('/proc/sys/kernel/random/boot_id'))
+    camera_times = set()
+    for kind, record in sorted(by_kind.items(), key=lambda item: str(item[0])):
+        if record.get('script_sha') != expect_sha or record.get('expect_sha') != expect_sha:
+            missing.append(kind + ': unaccepted power script')
+        snap = record.get('snap') or {}
+        if record.get('v') != VERSION:
+            missing.append(kind + ': incompatible observation version')
+        # wake() logs the restored level before it tells Dux to clear the
+        # flag. Either boolean is valid during that handoff, not at settle.
+        panel = (snap.get('lock') or {}).get('panel_blanked')
+        if type(panel) is not bool or (kind != 'restore' and panel != (kind in ('blank', 'close'))):
+            missing.append(kind + ': Dux panel state missing or inconsistent')
+        active = snap.get('front_active_ms')
+        if snap.get('front_phy_state') != 'suspended' or type(active) is not int or active < 0:
+            missing.append(kind + ': front camera suspend evidence missing')
+        else:
+            camera_times.add(active)
+        if not boot or snap.get('boot_id') != boot:
+            missing.append(kind + ': snapshot from a different boot')
+        if kind != 'final' and (record.get('journal') or {}).get('_BOOT_ID') != (boot or '').replace('-', ''):
+            missing.append(kind + ': journal boot mismatch')
+    if len(camera_times) > 1:
+        missing.append('front camera active time changed during the lid cycle')
+
+    if close is None:
+        missing.append('no close record')
+    elif order is None:
+        missing.append('close event is not a lid-close or lit-blank event')
+    if restore is None:
+        missing.append('no lid-open restore record')
+    if final is None:
+        missing.append('no settle record')
+
+    if close is not None and order is not None:
+        if order == ORDER_LIT:
+            if blank is not None:
+                missing.append('lit-close cycle also contains a pre-blank record')
+            if not close_ok(close):
+                missing.append('close event lacks closed-lid, secure-lock or dark-panel evidence')
+        else:
+            if blank is None:
+                missing.append('no pre-blank record for dark-first lid close')
+            elif not blank_ok(blank, close):
+                missing.append('pre-blank event lacks open-lid, locked, dark-panel evidence')
+            if not close_common_ok(close):
+                missing.append('close event lacks closed-lid, secure-lock or dark-panel evidence')
+    saved = (close.get('snap') or {}).get('saved') if close is not None else None
+
+    if restore is not None:
+        if not from_blank_unit(restore.get('journal') or {}):
+            missing.append('restore event is not from %s' % BLANK_UNIT)
+        match = BACKLIGHT_RE.match(message_of(restore))
+        if not match or not isinstance(saved, int) or int(match.group(1)) != saved:
+            missing.append('restore level does not equal the level saved at close')
+        snap = restore.get('snap') or {}
+        if snap.get('brightness') != saved:
+            missing.append('requested brightness at restore does not match close')
+        if snap.get('lid_closed') is not False:
+            missing.append('lid was not open at restore')
+        if not locked(snap):
+            missing.append('session was not secure+locked at restore')
+
+    if final is not None:
+        snap = final.get('snap') or {}
+        if snap.get('lid_closed') is not False:
+            missing.append('lid was not open at settle')
+        if not locked(snap):
+            missing.append('session was not secure+locked at settle')
+        if saved is not None:
+            if snap.get('brightness') != saved:
+                missing.append('brightness was not restored at settle')
+            actual = snap.get('actual_brightness')
+            if not isinstance(actual, int) or abs(actual - saved) > 1:
+                missing.append('actual brightness was not restored at settle')
+        if snap.get('saved') is not None:
+            missing.append('saved level marker still present at settle')
+        if snap.get('unit_state') != 'inactive':
+            missing.append('blank unit state is %r at settle' % snap.get('unit_state'))
+
+    if close is not None and restore is not None:
+        close_inv = invocation_id(close)
+        restore_inv = invocation_id(restore)
+        if not close_inv or close_inv != restore_inv:
+            missing.append('blank and wake are not from the same service invocation')
+        if order == ORDER_DARK and blank is not None:
+            blank_inv = invocation_id(blank)
+            if not blank_inv or blank_inv != close_inv:
+                missing.append('pre-blank and lid-close are not from the same service invocation')
+        try:
+            # Journal and snapshots share CLOCK_MONOTONIC on this boot. The
+            # lock queries can take long enough to straddle the wake event.
+            chain = []
+            if order == ORDER_DARK and blank is not None:
+                chain.append(('pre-blank', blank))
+            chain.extend([('close', close), ('restore', restore)])
+            previous_end = None
+            for name, record in chain:
+                moment = _monotonic(record)
+                start, end = _snapshot_times(record)
+                if not (0 <= moment <= start <= end):
+                    missing.append('%s snapshot overlaps or precedes its journal event' % name)
+                    raise ValueError
+                if previous_end is not None and not (previous_end < moment):
+                    missing.append('%s journal event does not follow the previous snapshot' % name)
+                    raise ValueError
+                previous_end = end
+        except (KeyError, TypeError, ValueError, AttributeError):
+            if not any('snapshot overlaps' in item or 'journal event does not follow' in item
+                       for item in missing):
+                missing.append('monotonic journal or snapshot timestamps missing')
+    if close is not None and restore is not None and final is not None:
+        close_snap = close.get('snap') or {}
+        sid = (close_snap.get('lock') or {}).get('session')
+        checked = [restore, final]
+        if order == ORDER_DARK and blank is not None:
+            checked.append(blank)
+        if not sid or any((((item.get('snap') or {}).get('lock') or {}).get('session') != sid)
+                          for item in checked):
+            missing.append('foreground Wayland session changed or missing')
+        try:
+            restore_snap = restore.get('snap') or {}
+            final_snap = final.get('snap') or {}
+            if not (restore_snap['monotonic_end'] + RESTORE_SETTLE <= final_snap['monotonic']
+                    <= final_snap['monotonic_end']):
+                missing.append('restore did not settle before the final snapshot')
+        except (KeyError, TypeError):
+            missing.append('monotonic snapshot times missing')
+
+    verdict = 'PASS' if not missing else 'INCONCLUSIVE'
+    receipt = {
+        'kind': 'y900-lid-accept-receipt',
+        'version': VERSION,
+        'scope': 'cycle',
+        'cycle': cycle,
+        'order': order,
+        'session': ((close.get('snap') or {}).get('lock') or {}).get('session') if close else None,
+        'observer_segment': next(iter(segments)) if len(segments) == 1 else None,
+        'verdict': verdict,
+        'missing': missing,
+        'source': source,
+        'generated_at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+        'observer': {'unit': ACCEPT_UNIT_FULL, 'user': getpass.getuser(), 'uid': os.getuid()},
+        'installed': {'path': str(INSTALLED), 'sha256': script_sha(), 'expected': expect_sha},
+        'host': {
+            'boot_id': boot,
+            'kernel': read_text(Path('/proc/sys/kernel/osrelease')),
+            'model': read_text(Path('/sys/firmware/devicetree/base/model')),
+        },
+        'events': {kind: by_kind[kind] for kind in ('blank', 'close', 'restore', 'final') if kind in by_kind},
+    }
+    return verdict, missing, receipt
+
+
+def complete_cycle_records(records):
+    grouped = {}
+    for record in records:
+        if isinstance(record, dict) and 'cycle' in record and 'kind' in record:
+            grouped.setdefault(record['cycle'], []).append(record)
+    complete = {}
+    for cycle, recs in grouped.items():
+        kinds = {record.get('kind') for record in recs}
+        if {'close', 'restore', 'final'} <= kinds:
+            complete[cycle] = recs
+    return complete
+
+
+def _cycle_record(recs, kind):
+    for record in recs:
+        if record.get('kind') == kind:
+            return record
+    return None
+
+
+def _cycle_order(recs):
+    return close_order(_cycle_record(recs, 'close') or {})
+
+
+def _cycle_session(recs):
+    close = _cycle_record(recs, 'close') or {}
+    return ((close.get('snap') or {}).get('lock') or {}).get('session')
+
+
+def _cycle_bounds(recs, order):
+    first = _cycle_record(recs, 'blank') if order == ORDER_DARK else _cycle_record(recs, 'close')
+    final = _cycle_record(recs, 'final')
+    if first is None or final is None:
+        return None, None
+    try:
+        start = _monotonic(first)
+    except (KeyError, TypeError, ValueError):
+        start = None
+    try:
+        _, end = _snapshot_times(final)
+    except (KeyError, TypeError, ValueError):
+        end = None
+    return start, end
+
+
+def _cycle_invocations(recs, order):
+    kinds = ('blank', 'close', 'restore') if order == ORDER_DARK else ('close', 'restore')
+    return {invocation_id(record) for record in recs
+            if record.get('kind') in kinds and invocation_id(record)}
+
+
+def _cycle_segment(recs):
+    segments = {record.get('observer_segment') for record in recs if record.get('observer_segment')}
+    return next(iter(segments)) if len(segments) == 1 else None
+
+
+def _pair_key(lit_cycle, dark_cycle):
+    return 'pair-%s-%s' % (lit_cycle or 'none', dark_cycle or 'none')
+
+
+def evaluate_pair(records, expect_sha, source):
+    """Accept one lit-close and one dark-close cycle from the same login."""
+    complete = complete_cycle_records(records)
+    evaluated = {}
+    lit_pass = []
+    dark_pass = []
+    lit_fail = []
+    dark_fail = []
+    for cycle, recs in complete.items():
+        verdict, missing, receipt = evaluate(cycle, recs, expect_sha, source)
+        order = receipt.get('order')
+        item = {'cycle': cycle, 'order': order, 'verdict': verdict,
+                'missing': missing, 'records': recs, 'receipt': receipt}
+        evaluated[cycle] = item
+        if order == ORDER_LIT:
+            (lit_pass if verdict == 'PASS' else lit_fail).append(item)
+        elif order == ORDER_DARK:
+            (dark_pass if verdict == 'PASS' else dark_fail).append(item)
+
+    def item_end(item):
+        _, end = _cycle_bounds(item['records'], item['order'])
+        return end if end is not None else -1
+
+    lit_pass.sort(key=lambda item: (item_end(item), item['cycle']))
+    dark_pass.sort(key=lambda item: (item_end(item), item['cycle']))
+
+    candidates = []
+    blocker_reasons = set()
+    for lit in lit_pass:
+        lit_sid = _cycle_session(lit['records'])
+        lit_seg = _cycle_segment(lit['records'])
+        lit_start, lit_end = _cycle_bounds(lit['records'], ORDER_LIT)
+        lit_inv = _cycle_invocations(lit['records'], ORDER_LIT)
+        for dark in dark_pass:
+            reasons = set()
+            dark_sid = _cycle_session(dark['records'])
+            dark_seg = _cycle_segment(dark['records'])
+            dark_start, dark_end = _cycle_bounds(dark['records'], ORDER_DARK)
+            dark_inv = _cycle_invocations(dark['records'], ORDER_DARK)
+            if lit['cycle'] == dark['cycle']:
+                reasons.add('same cycle')
+            if not lit_sid or not dark_sid or lit_sid != dark_sid:
+                reasons.add('different foreground login sessions')
+            if not lit_seg or not dark_seg or lit_seg != dark_seg:
+                reasons.add('different observer rounds')
+            if lit_inv & dark_inv:
+                reasons.add('shared blank service invocation')
+            if None in (lit_start, lit_end, dark_start, dark_end):
+                reasons.add('cycle timestamps missing')
+            elif not (lit_end < dark_start or dark_end < lit_start):
+                reasons.add('cycles overlap or are out of order')
+            if reasons:
+                blocker_reasons |= reasons
+            else:
+                candidates.append((max(lit_end, dark_end), lit, dark, lit_sid, lit_seg))
+
+    selected = None
+    if candidates:
+        _, lit, dark, sid, seg = max(candidates,
+                                      key=lambda item: (item[0], item[1]['cycle'], item[2]['cycle']))
+        selected = (lit, dark, sid, seg)
+    else:
+        lit_choice = lit_pass[-1] if lit_pass else (lit_fail[-1] if lit_fail else None)
+        dark_choice = dark_pass[-1] if dark_pass else (dark_fail[-1] if dark_fail else None)
+
+    missing = []
+    if selected is None:
+        if not lit_pass:
+            missing.append('no accepted lit-close cycle')
+            if lit_fail:
+                missing.extend('lit-close: ' + reason for reason in lit_fail[-1]['missing'])
+        if not dark_pass:
+            missing.append('no accepted dark-close cycle')
+            if dark_fail:
+                missing.extend('dark-close: ' + reason for reason in dark_fail[-1]['missing'])
+        if lit_pass and dark_pass:
+            for reason in sorted(blocker_reasons or {'no valid pair of lid orders'}):
+                missing.append('lit-close and dark-close ' + reason
+                               if not reason.startswith('lit-close') else reason)
+        lit_cycle = lit_pass[-1]['cycle'] if lit_pass else (lit_fail[-1]['cycle'] if lit_fail else None)
+        dark_cycle = dark_pass[-1]['cycle'] if dark_pass else (dark_fail[-1]['cycle'] if dark_fail else None)
+        chosen = {}
+        for order, cycle in ((ORDER_LIT, lit_cycle), (ORDER_DARK, dark_cycle)):
+            item = evaluated.get(cycle)
+            chosen[order] = item
+        session = _cycle_session(lit_pass[-1]['records']) if (lit_pass and dark_pass) else None
+        segment = None
+    else:
+        lit, dark, sid, segment = selected
+        missing = []
+        lit_cycle, dark_cycle = lit['cycle'], dark['cycle']
+        chosen = {ORDER_LIT: lit, ORDER_DARK: dark}
+        session = sid
+
+    verdict = 'PASS' if selected is not None else 'INCONCLUSIVE'
+    events = {}
+    for order, item in chosen.items():
+        if item is None:
+            continue
+        events[order] = {
+            record.get('kind'): record for record in item['records']
+            if record.get('kind') in ('blank', 'close', 'restore', 'final')
+        }
+    if selected is not None:
+        missing = []
+    receipt = {
+        'kind': 'y900-lid-accept-receipt',
+        'version': VERSION,
+        'scope': 'login',
+        'cycle': _pair_key(lit_cycle, dark_cycle),
+        'required_orders': list(ORDERS),
+        'cycles': {ORDER_LIT: lit_cycle, ORDER_DARK: dark_cycle},
+        'session': session,
+        'observer_segment': segment,
+        'verdict': verdict,
+        'missing': missing,
+        'source': source,
+        'generated_at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+        'observer': {'unit': ACCEPT_UNIT_FULL, 'user': getpass.getuser(), 'uid': os.getuid()},
+        'installed': {'path': str(INSTALLED), 'sha256': script_sha(), 'expected': expect_sha},
+        'host': {
+            'boot_id': read_text(Path('/proc/sys/kernel/random/boot_id')),
+            'kernel': read_text(Path('/proc/sys/kernel/osrelease')),
+            'model': read_text(Path('/sys/firmware/devicetree/base/model')),
+        },
+        'events': events,
+    }
+    return verdict, missing, receipt
+
+
+def write_receipt(receipt):
+    RECEIPTS.mkdir(parents=True, exist_ok=True, mode=0o700)
+    stamp = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
+    path = RECEIPTS / f"receipt-{stamp}-{time.time_ns()}-{receipt['cycle']}.json"
+    payload = json.dumps(receipt, indent=2, sort_keys=True) + '\n'
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'w') as handle:
+        handle.write(payload)
+    return path
+
+
+def existing_receipt(current):
+    if not RECEIPTS.is_dir():
+        return None
+    for path in sorted(RECEIPTS.glob('receipt-*.json'), reverse=True):
+        try:
+            receipt = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        if all(receipt.get(k) == current[k] for k in (
+                'version', 'scope', 'cycle', 'installed', 'events', 'verdict', 'missing')):
+            return path
+    return None
+
+
+def fetch_evidence():
+    result = run(['journalctl', '--user', '-b', '-u', ACCEPT_UNIT_FULL, '-o', 'json',
+                  '--no-pager', '-n', '1000'], timeout=20)
+    records = []
+    if result and result.returncode == 0:
+        for line in result.stdout.splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            message = decode_message(entry)
+            if message.startswith(EVIDENCE_PREFIX):
+                try:
+                    record = json.loads(message[len(EVIDENCE_PREFIX):])
+                except ValueError:
+                    continue
+                if not isinstance(record, dict):
+                    continue
+                segment = entry.get('_SYSTEMD_INVOCATION_ID')
+                if segment:
+                    # The journal entry is authoritative for the observer
+                    # round, even when the process had no INVOCATION_ID env.
+                    record['observer_segment'] = segment
+                records.append(record)
+    return records
+
+
+def blank_unit_summary():
+    result = run(['journalctl', '--user', '-b', '-u', BLANK_UNIT, '-o', 'json',
+                  '--no-pager', '-n', '500'], timeout=20)
+    dark = restore = 0
+    if result and result.returncode == 0:
+        for line in result.stdout.splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            match = BACKLIGHT_RE.match(decode_message(entry).strip())
+            if not match:
+                continue
+            if int(match.group(1)) == 0:
+                dark += 1
+            else:
+                restore += 1
+    return dark, restore
+
+
+def latest_complete_cycle(records):
+    cycles = {}
+    for record in records:
+        if isinstance(record, dict) and 'cycle' in record and 'kind' in record:
+            cycles.setdefault(record['cycle'], {})[record['kind']] = record
+    complete = []
+    for cycle, by_kind in cycles.items():
+        if {'close', 'restore', 'final'} <= set(by_kind):
+            close = by_kind['close']
+            complete.append((close.get('recorded_at', 0), cycle, by_kind))
+    complete.sort(key=lambda item: item[0])
+    return [(cycle, by_kind) for _, cycle, by_kind in complete]
+
+
+def import_journal(expect_sha):
+    records = fetch_evidence()
+    complete = complete_cycle_records(records)
+    if not complete:
+        return None
+    verdict, missing, receipt = evaluate_pair(records, expect_sha, 'journal-import')
+    written = []
+    for cycle in receipt.get('cycles', {}).values():
+        if not cycle or cycle not in complete:
+            continue
+        _, _, cycle_receipt = evaluate(cycle, complete[cycle], expect_sha, 'journal-import')
+        path = existing_receipt(cycle_receipt) or write_receipt(cycle_receipt)
+        written.append(path)
+    path = existing_receipt(receipt) or write_receipt(receipt)
+    return {'verdict': verdict, 'missing': missing, 'path': path, 'cycle': receipt['cycle'],
+            'cycles': receipt.get('cycles'), 'receipts': written}
+
+
+def observe(timeout, expect_sha, journal=None, snap=None, sleep=time.sleep):
+    journal = journal or (lambda seconds: journal_stream(BLANK_UNIT, seconds))
+    snap = snap or snapshot
+    pending = None
+    completed = {}
+    completed_records = []
+    blanks = {}
+    in_use = set()
+    seen = set()
+    session_scope = [None]
+
+    def note_session(current):
+        nonlocal pending
+        sid = ((current.get('lock') or {}).get('session'))
+        if sid is None:
+            return
+        if session_scope[0] is None:
+            session_scope[0] = sid
+        elif sid != session_scope[0]:
+            print('foreground session changed (%s -> %s); discarding earlier lid evidence'
+                  % (session_scope[0], sid), flush=True)
+            session_scope[0] = sid
+            pending = None
+            completed.clear()
+            completed_records.clear()
+            blanks.clear()
+
+    def emit(record):
+        print(EVIDENCE_PREFIX + json.dumps(record, sort_keys=True), flush=True)
+
+    def store_blank(invocation, record):
+        if not invocation:
+            return
+        blanks[invocation] = record
+        while len(blanks) > 8:
+            blanks.pop(next(iter(blanks)))
+
+    try:
+        events = journal(timeout)
+        for entry in events:
+            message = decode_message(entry).strip()
+            match = BACKLIGHT_RE.match(message)
+            if not match and message != DARK_LID:
+                continue
+            jfields = journal_fields(entry)
+            invocation = jfields.get('_SYSTEMD_INVOCATION_ID')
+            key = (invocation, message) if invocation else (
+                jfields.get('__CURSOR'), jfields.get('__MONOTONIC_TIMESTAMP'), message)
+            if key in seen:
+                continue
+            seen.add(key)
+
+            if message == DARK_LID:
+                current = snap()
+                note_session(current)
+                if (invocation and invocation in in_use) or (
+                        pending is not None and pending.get('inv') == invocation):
+                    print('duplicate dark lid-close in the same blank service invocation; ignoring', flush=True)
+                    continue
+                blank_record = blanks.pop(invocation, None) if invocation else None
+                if invocation:
+                    in_use.add(invocation)
+                cycle = blank_record['cycle'] if blank_record is not None else uuid.uuid4().hex[:16]
+                record = make_record(cycle, 'close', ORDER_DARK, jfields, current, expect_sha)
+                emit(record)
+                if blank_record is not None and close_ok(record, blank_record):
+                    if ORDER_DARK in completed:
+                        print('dark-close cycle already recorded; ignoring duplicate', flush=True)
+                        pending = None
+                        continue
+                    if pending is not None:
+                        print('discarding an incomplete previous lid cycle', flush=True)
+                    pending = {'cycle': cycle, 'order': ORDER_DARK, 'close': record,
+                               'blank': blank_record, 'inv': invocation}
+                    print('close observed: lid closed while panel was already dark', flush=True)
+                else:
+                    print('observed a lid close while blank without captured open-lid blank; still waiting', flush=True)
+                continue
+
+            level = int(match.group(1))
+            if level == 0:
+                current = snap()
+                note_session(current)
+                if (invocation and invocation in in_use) or (
+                        pending is not None and pending.get('inv') == invocation):
+                    print('duplicate blank in the same blank service invocation; ignoring', flush=True)
+                    continue
+                if current.get('lid_closed') is True:
+                    if invocation:
+                        in_use.add(invocation)
+                    record = make_record(uuid.uuid4().hex[:16], 'close', ORDER_LIT,
+                                         jfields, current, expect_sha)
+                    emit(record)
+                    if not close_ok(record):
+                        pending = None
+                        print('observed a blank without lid-close evidence; still waiting', flush=True)
+                    elif ORDER_LIT in completed:
+                        pending = None
+                        print('lit-close cycle already recorded; ignoring duplicate', flush=True)
+                    else:
+                        if pending is not None:
+                            print('discarding an incomplete previous lid cycle', flush=True)
+                        pending = {'cycle': record['cycle'], 'order': ORDER_LIT, 'close': record,
+                                   'blank': None, 'inv': invocation}
+                        print('close observed: lid closed, secure lock, panel dark', flush=True)
+                else:
+                    record = make_record(uuid.uuid4().hex[:16], 'blank', None,
+                                         jfields, current, expect_sha)
+                    emit(record)
+                    store_blank(invocation, record)
+                    print('observed a blank with the lid not closed; it can only support a later dark-first close',
+                          flush=True)
+                continue
+
+            # A restore/brightness event.
+            if pending is None:
+                if invocation:
+                    blanks.pop(invocation, None)
+                continue
+            if invocation != pending.get('inv'):
+                if invocation:
+                    blanks.pop(invocation, None)
+                print('observed a restore from another blank service invocation; still waiting', flush=True)
+                continue
+            current = snap()
+            note_session(current)
+            if pending is None:
+                continue
+            if current.get('lid_closed') is False and locked(current):
+                record = make_record(pending['cycle'], 'restore', pending['order'],
+                                     jfields, current, expect_sha)
+                emit(record)
+                sleep(RESTORE_SETTLE)
+                final = make_record(pending['cycle'], 'final', pending['order'], None, snap(), expect_sha)
+                emit(final)
+                recs = ([pending['blank']] if pending.get('blank') is not None else []) + [
+                    pending['close'], record, final]
+                verdict, missing, receipt = evaluate(pending['cycle'], recs, expect_sha, 'live')
+                path = write_receipt(receipt)
+                suffix = (' (' + '; '.join(missing) + ')') if missing else ''
+                order = pending['order']
+                pending = None
+                if verdict != 'PASS':
+                    print('%s %s%s' % (verdict, path, suffix), flush=True)
+                    return 4
+                if order in completed:
+                    print('duplicate %s cycle; ignoring duplicate receipt evidence' % order, flush=True)
+                    continue
+                completed[order] = path
+                completed_records.extend(recs)
+                remaining = [item for item in ORDERS if item not in completed]
+                if remaining:
+                    print('%s %s (%s accepted; still waiting for %s in the same login)'
+                          % (verdict, path, order, ', '.join(remaining)), flush=True)
+                    continue
+                pair_verdict, pair_missing, pair_receipt = evaluate_pair(
+                    completed_records, expect_sha, 'live')
+                pair_path = write_receipt(pair_receipt)
+                pair_suffix = (' (' + '; '.join(pair_missing) + ')') if pair_missing else ''
+                print('%s %s%s' % (pair_verdict, pair_path, pair_suffix), flush=True)
+                return 0 if pair_verdict == 'PASS' else 4
+            pending = None
+            print('observed a restore that is not lid-open on a locked session; still waiting', flush=True)
+    except OSError as error:
+        print('FAIL: cannot follow the user journal: %s' % error, flush=True)
+        return 3
+    if completed:
+        remaining = [item for item in ORDERS if item not in completed]
+        print('TIMEOUT: observed %s; missing %s in this login'
+              % (', '.join(sorted(completed)), ', '.join(remaining)), flush=True)
+    else:
+        print('TIMEOUT: no complete natural lid close/open cycle observed', flush=True)
+    return 2
+
+
+def take_lock():
+    try:
+        handle = os.open(LOCK_PATH, os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError as error:
+        print('FAIL: cannot open %s: %s' % (LOCK_PATH, error), flush=True)
+        return None
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(handle)
+        return None
+    return handle
+
+
+def arm_command(timeout, expect_sha):
+    return [
+        'systemd-run', '--user', '--collect', '--unit=' + ACCEPT_UNIT,
+        '--description=Y900 natural lid-cycle acceptance (read-only observer)',
+        '--property=RuntimeMaxSec=%d' % (timeout + 120),
+        '--property=StandardOutput=journal',
+        '--', sys.executable or '/usr/bin/python3', '-u', str(Path(__file__).resolve()),
+        '--wait', '--timeout', str(timeout), '--expect-sha', expect_sha,
+    ]
+
+
+def arm(timeout, expect_sha):
+    active = run(['systemctl', '--user', 'is-active', '--quiet', ACCEPT_UNIT_FULL])
+    if active and active.returncode == 0:
+        print('already armed (%s)' % ACCEPT_UNIT_FULL)
+        return 0
+    run(['systemctl', '--user', 'reset-failed', ACCEPT_UNIT_FULL])
+    result = run(arm_command(timeout, expect_sha), timeout=15)
+    if result is None:
+        print('FAIL: systemd-run unavailable', flush=True)
+        return 1
+    if result.stdout:
+        sys.stdout.write(result.stdout)
+    if result.returncode != 0:
+        sys.stderr.write(result.stderr)
+        return 1
+    return 0
+
+
+def disarm():
+    result = run(['systemctl', '--user', 'stop', ACCEPT_UNIT_FULL], timeout=10)
+    if result is None:
+        print('FAIL: systemctl unavailable', flush=True)
+        return 1
+    if result.returncode != 0:
+        if 'not loaded' in (result.stderr or '').lower():
+            print('not armed')
+            return 0
+        sys.stderr.write(result.stderr)
+        return 1
+    print('disarmed')
+    return 0
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog='lid-accept.py')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--arm', action='store_true', help='start waiting as one transient user service')
+    mode.add_argument('--disarm', action='store_true', help='stop the transient user service')
+    mode.add_argument('--import', dest='import_only', action='store_true', help='parse the journal offline only')
+    parser.add_argument('--wait', action='store_true', help='wait for both natural orders (default)')
+    parser.add_argument('--timeout', type=int, default=DEFAULT_TIMEOUT,
+                        help='seconds to wait for natural cycles (default %(default)s)')
+    parser.add_argument('--expect-sha', default=DEFAULT_EXPECT_SHA,
+                        help='accepted sha256 of the installed tb522fu-power')
+    args = parser.parse_args(argv)
+
+    if args.arm:
+        return arm(args.timeout, args.expect_sha)
+    if args.disarm:
+        return disarm()
+
+    if args.import_only:
+        found = import_journal(args.expect_sha)
+        if found is None:
+            dark, restore = blank_unit_summary()
+            print(f'INSUFFICIENT: this boot has {dark} blank and {restore} restore event(s) '
+                  f'from {BLANK_UNIT}, but no complete lid close/open/settle records.', flush=True)
+            return 3
+        suffix = (' (' + '; '.join(found['missing']) + ')') if found['missing'] else ''
+        print('%s %s%s' % (found['verdict'], found['path'], suffix), flush=True)
+        return 0 if found['verdict'] == 'PASS' else 4
+
+    lock = take_lock()
+    if lock is None:
+        print('already running (%s held)' % LOCK_PATH, flush=True)
+        return 0
+    print('waiting for both natural lid orders (lit-close and dark-close) in this login (up to %ds)'
+          % args.timeout, flush=True)
+    try:
+        return observe(args.timeout, args.expect_sha)
+    finally:
+        os.close(lock)
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

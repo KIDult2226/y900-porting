@@ -1,0 +1,68 @@
+# Maintainer: KIDult2226
+# Y900 / TB522FU IFE980 FD userspace 3A helper, route scripts, docs and
+# default broker FD provider (0.1.6).
+# Sources are vendored next to this PKGBUILD; no build-inputs or vendor blobs needed.
+pkgname=y900-fd-3a
+pkgver=0.1.6
+pkgrel=1
+pkgdesc='Y900 SM8750 IFE980 FD 3A/calibration helper, multicam smoke and broker FD provider'
+arch=('aarch64')
+url='https://github.com/KIDult2226/y900-porting/tree/main/packages/y900-fd-3a'
+license=('GPL-2.0-only')
+depends=('glibc' 'libjpeg-turbo' 'v4l-utils')
+backup=('etc/modprobe.d/90-y900-camera-fd.conf' 'etc/systemd/system/y900-camera-broker.service.d/10-fd.conf')
+makedepends=('gcc')
+optdepends=('python-numpy: compare_frames.py' 'python-pillow: compare_frames.py')
+source=(
+  'ife980_fd_3a.c'
+  'ife980_fd_hw.c'
+  'fd_gpu.c'
+  'fd_gpu.h'
+  'y900_fd_calib.h'
+  'run_fd_calib.sh'
+  'run_fd_multicam_smoke.sh'
+  'fd_route.sh'
+  'compare_frames.py'
+  'test_host.sh'
+  'README.md'
+  '90-y900-camera-fd.conf'
+  '10-fd.conf'
+)
+sha256sums=(
+  'd213786b73562b37806b2847d25ae2fc6221ee3c86aa9ba55d2b230804649dfd'
+  'bbae3f413e148f02575d60b2b8bd8a115b302b1a63eeae8eb5f3f5dcb945bd9a'
+  '2acc51f723a8821bd80085180e056cf0136dad6294a5f7b88047bb398cfaef6f'
+  '3c9e70d73db7dd5feba04fd92ff175f147cd068ce2d94e59803365dffde9b8de'
+  '94a94461b22885d4fc4a85b509eeae9a366f0f635ef7c87d2a5e39fca05d9a53'
+  '39a4eaecc0706f2af44ea88967c20c6d27b6d2d37ae22b9de03ed26442ea4c34'
+  '9ec1e8e0d90d407ff6de89c58f94269d8c7bc562a60cbf4b5ea7231ff7c892e1'
+  'b207223050300ed4583070368d31bf7187b713054cf1ea7efd58e537e0e74bc6'
+  '5f3e13e4b077bfbe31d77b266b66efc25c50a9d46898510ce832fd0fa903ba43'
+  'abe74142f1a574b2ef722f59968c464c00a69c1f5ee00ef8897cff4cd54edec5'
+  '69df4329894331ddf59750ac05cf0344d2456f62e0bace554effa75544e66e61'
+  'adc1312ab17491ae817c925ec4cd5331f10696b89295371ce2b92554b2b80def'
+  '121a5b0f5bf1683ba25baa3d8a4112864f39e5bb9ef886fd7655ddf1bd1e9f04'
+)
+
+build() {
+  cd "$srcdir"
+  cc -O2 -Wall -Wextra ife980_fd_3a.c -o ife980-fd-3a -lm
+  cc -O2 -Wall -Wextra ife980_fd_hw.c fd_gpu.c -o ife980-fd-hw -lm -lturbojpeg -ldl
+}
+
+package() {
+  cd "$srcdir"
+  install -Dm755 ife980-fd-3a "$pkgdir/usr/bin/ife980-fd-3a"
+  install -Dm755 ife980-fd-hw "$pkgdir/usr/lib/y900-fd-3a/ife980-fd-hw"
+  install -Dm755 run_fd_calib.sh "$pkgdir/usr/lib/y900-fd-3a/run_fd_calib.sh"
+  install -Dm755 run_fd_multicam_smoke.sh "$pkgdir/usr/lib/y900-fd-3a/run_fd_multicam_smoke.sh"
+  install -Dm755 fd_route.sh "$pkgdir/usr/lib/y900-fd-3a/fd_route.sh"
+  install -Dm755 compare_frames.py "$pkgdir/usr/lib/y900-fd-3a/compare_frames.py"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/y900-fd-3a/README.md"
+  install -Dm644 90-y900-camera-fd.conf \
+    "$pkgdir/etc/modprobe.d/90-y900-camera-fd.conf"
+  install -Dm644 10-fd.conf \
+    "$pkgdir/etc/systemd/system/y900-camera-broker.service.d/10-fd.conf"
+  install -Dm644 ife980_fd_3a.c ife980_fd_hw.c fd_gpu.c fd_gpu.h y900_fd_calib.h test_host.sh \
+    -t "$pkgdir/usr/share/y900-fd-3a/"
+}

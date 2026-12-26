@@ -1,0 +1,26 @@
+# Manual only. The attachment and supply cycle are validated at start; PPS
+# renegotiation can recreate the device nodes for 1-2 s, so the unit must not
+# be stopped by device BindsTo. hold-run enforces the continuous-outage grace
+# and rebinds the new attachment when the supply returns.
+[Unit]
+Description=Y900 charge hold (lifetime-partner-supply-cutoff: %i)
+JobTimeoutSec=2500ms
+After=sys-class-typec-port0\x2dpartner.device sys-class-power_supply-qcom\x2dbattmgr\x2dusb.device
+ConditionPathExists=/sys/class/typec/port0-partner
+ConditionPathExists=/sys/bus/auxiliary/devices/pmic_glink.power-supply.0/lenovo_charge_behaviour
+After=local-fs.target
+
+[Service]
+Type=notify
+NotifyAccess=all
+ExecStart=/usr/local/libexec/y900-charge/hold-run %i %n
+ExecStopPost=/usr/local/libexec/y900-charge/hold-release --unit %n
+TimeoutStartSec=2300ms
+TimeoutStopSec=30
+# Supervise monitor health, not the length of the charging session.
+WatchdogSec=90s
+WatchdogSignal=SIGTERM
+KillMode=control-group
+# An interrupted holder exits 143 only after its own cleanup succeeds.
+SuccessExitStatus=143
+Restart=no

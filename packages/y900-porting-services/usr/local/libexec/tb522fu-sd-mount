@@ -1,0 +1,135 @@
+#!/usr/bin/python3
+"""Mount only the TB522FU's built-in microSD slot for the local graphical user."""
+import os
+import re
+import signal
+from pathlib import Path
+
+import dbus
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib, GLibUnix
+
+UD = 'org.freedesktop.UDisks2'
+ROOT = '/org/freedesktop/UDisks2'
+LOGIN = 'org.freedesktop.login1'
+SEAT = '/org/freedesktop/login1/seat/seat0'
+BLOCK = UD + '.Block'
+FS = UD + '.Filesystem'
+PROPS = 'org.freedesktop.DBus.Properties'
+OM = 'org.freedesktop.DBus.ObjectManager'
+NO_PROMPT = {'auth.no_user_interaction': dbus.Boolean(True)}
+SLOT = Path('/sys/devices/platform/soc@0/8804000.mmc/mmc_host')
+DBusGMainLoop(set_as_default=True)
+bus = dbus.SystemBus()
+loop = GLib.MainLoop()
+owned = set()
+waiting = set()
+
+
+def interface(service, path, name):
+    return dbus.Interface(bus.get_object(service, path, introspect=False), name)
+
+
+def foreground():
+    _, path = interface(LOGIN, SEAT, PROPS).Get(LOGIN + '.Seat', 'ActiveSession', signature='ss')
+    if path == '/':
+        return False
+    s = interface(LOGIN, path, PROPS).GetAll(LOGIN + '.Session', signature='s')
+    return (s['User'][0] == os.getuid() and s['Class'] == 'user' and s['Active']
+            and not s['Remote'] and s['Type'] in ('wayland', 'x11'))
+
+
+def slot(path):
+    name = path.rsplit('/', 1)[-1]
+    m = re.fullmatch(r'(mmcblk\d+)(?:p\d+)?', name)
+    if not m:
+        return False
+    disk = Path('/sys/class/block') / m[1]
+    try:
+        return (disk.resolve(strict=True).is_relative_to(SLOT)
+                and (disk / 'device/type').read_text().strip() == 'SD')
+    except FileNotFoundError:
+        return False
+
+
+def mount(path):
+    if not slot(path):
+        return
+    try:
+        props = interface(UD, path, PROPS)
+        b = props.GetAll(BLOCK, signature='s')
+        if (b['IdUsage'] != 'filesystem' or b['HintSystem'] or b['HintIgnore']
+                or not b['HintAuto'] or not foreground()):
+            return
+        points = props.Get(FS, 'MountPoints', signature='ss')
+        if points:
+            # On seat handoff the old session may not have finished unmounting.
+            # Never remount media the foreground user has manually ejected.
+            home = b'/run/media/' + os.environ['USER'].encode() + b'/'
+            if any(bytes(p).startswith(b'/run/media/') and not bytes(p).startswith(home) for p in points):
+                waiting.add(path)
+            return
+        options = dict(NO_PROMPT)
+        if b['IdType'] in ('exfat', 'vfat', 'ntfs'):
+            options['options'] = 'dmask=0077,fmask=0177,noexec'
+        target = interface(UD, path, FS).Mount(options, signature='a{sv}', timeout=25)
+        owned.add(path)
+        print('Mounted', path.rsplit('/', 1)[1], 'on', target, flush=True)
+    except dbus.DBusException as exc:
+        print('Mount:', exc, flush=True)
+
+
+def release():
+    for path in list(owned):
+        if not slot(path):
+            owned.discard(path)
+            continue
+        try:
+            interface(UD, path, FS).Unmount(NO_PROMPT, signature='a{sv}', timeout=25)
+            owned.discard(path)
+        except dbus.DBusException as exc:
+            print('Unmount:', exc, flush=True)  # Never force a busy filesystem.
+
+
+def seat_changed():
+    waiting.clear()
+    if not foreground():
+        release()
+        return
+    # Activate UDisks even when the slot is empty. A signal subscription alone
+    # won't start the service, so the first later insertion would be missed.
+    for path, interfaces in interface(UD, ROOT, OM).GetManagedObjects().items():
+        added(path, interfaces)
+
+
+def added(path, interfaces):
+    if FS in interfaces:
+        mount(path)
+
+
+def removed(path, interfaces):
+    if FS in interfaces:
+        owned.discard(path)
+        waiting.discard(path)
+
+
+def changed(iface, fields, invalid, path=None):
+    if path == SEAT and 'ActiveSession' in fields:
+        seat_changed()
+    elif iface == FS and 'MountPoints' in fields and not fields['MountPoints']:
+        owned.discard(path)
+        if path in waiting:
+            waiting.remove(path)
+            mount(path)
+
+
+bus.add_signal_receiver(added, 'InterfacesAdded', OM, UD, ROOT)
+bus.add_signal_receiver(removed, 'InterfacesRemoved', OM, UD, ROOT)
+bus.add_signal_receiver(changed, 'PropertiesChanged', PROPS, LOGIN, SEAT, path_keyword='path')
+bus.add_signal_receiver(changed, 'PropertiesChanged', PROPS, UD, arg0=FS, path_keyword='path')
+GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
+seat_changed()
+try:
+    loop.run()
+finally:
+    release()

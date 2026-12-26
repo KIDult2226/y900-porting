@@ -30,13 +30,15 @@
 - **[configs/y900/](configs/y900/)** — 实机脱敏配置模板：niri、Dux/DMS、EasyEffects、自动亮度 daemon、systemd/udev/modprobe。
 - **[audio/firmware/](audio/firmware/README.md)** · **[firmware/npu/](firmware/npu/README.md)** · **[npu/](./npu/README.md)** · **[docs/DEVICE-SPECIFIC-ASSETS.md](docs/DEVICE-SPECIFIC-ASSETS.md)** — Y900/TB522FU 专用音频/ NPU 固件与运行时（已公开，不再只靠私有包）；设备系列标注见该文档。
 - **[docs/DUX-LENOVO-EXTRAS.md](docs/DUX-LENOVO-EXTRAS.md)** · **[docs/DROIDLOOM-Y900.md](docs/DROIDLOOM-Y900.md)** · **[docs/ANDROID-HARDWARE-EVIDENCE.md](docs/ANDROID-HARDWARE-EVIDENCE.md)** · **[docs/REPRODUCE.md 2.10](docs/REPRODUCE.md#210-板端自更新release-直装与回退)** · **[docs/BUILD.md](docs/BUILD.md)** · **[docs/PACMAN-REPO-Y900.md](docs/PACMAN-REPO-Y900.md)** · **[docs/PACKAGING-STANDARD.md](docs/PACKAGING-STANDARD.md)** · **[docs/PACKAGING-MATRIX.md](docs/PACKAGING-MATRIX.md)** · **[docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md)** · **[docs/RELEASES.md](docs/RELEASES.md)**
-- 仓库：[linux](https://github.com/KIDult2226/linux)（`y900/loom10`）、[dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras)、[droidloom](https://github.com/KIDult2226/droidloom)（Y900 部分）、[y900-porting](https://github.com/KIDult2226/y900-porting)（本仓库，含 `flash/arch/`、`audio/dolby-dap/` 与 `audio/loom10-stock/`）、私有 `y900-local-pkgs`（所有新落地包与本地方案唯一来源）。
+- 仓库：[linux](https://github.com/KIDult2226/linux)（`y900/loom10`）、[dux-lenovo-extras](https://github.com/KIDult2226/dux-lenovo-extras)、[droidloom](https://github.com/KIDult2226/droidloom)（Y900 部分）、[y900-porting](https://github.com/KIDult2226/y900-porting)（本仓库，含 `flash/arch/`、`packages/`、`audio/dolby-dap/` 与 `audio/loom10-stock/`）；私有 `y900-local-pkgs` 仅作开发 staging，公开设备安装不再依赖它。
 
 ### 线 B · Universal 通用软件
 
 不绑定具体设备、任何满足依赖的 Linux / Wayland 桌面都可安装的软件修改（niri、Smithay、Dux Shell/Files、插件、应用补丁与打包）。
 
 - **[docs/UNIVERSAL.md](docs/UNIVERSAL.md)** — 通用线索引与安装指南：每个仓库改了什么、`main` 分支、如何装到任意机器（x86_64 / aarch64）。
+- **[packages/](packages/README.md)** — 公开的 Y900/TB522FU 硬件/服务包源码与配方（相机、音频、NPU、电源/PPD、手写笔、充电旁路等）；**可直接安装的预编译 pacman 包/固件/runtime 在任何 `y900-device-support-*` 公开 release 中**。
+- **[docs/PUBLIC-RELEASE-POLICY.md](docs/PUBLIC-RELEASE-POLICY.md)** — 公开发布规则：release 必须带可直接安装的二进制资产、中英双语 notes、硬件资源不留在私有仓库、不在 Y900 编译。
 - **[docs/REPOS.md](docs/REPOS.md)** — 两条线的完整仓库清单与改动摘要。
 - **[desktop-env-forks](https://github.com/KIDult2226/desktop-env-forks)** — 桌面栈 `stacks/desktop.json`、双架构 PKGBUILD、AUR 配方与 release 包。
 - 新发布 forks：[gnome-clocks](https://github.com/KIDult2226/gnome-clocks)（`y900` 分支，法定节假日跳过 + s2idle RTC 唤醒）、[xwayland-satellite](https://github.com/KIDult2226/xwayland-satellite)（`dnd-bridge` 分支，X11↔Wayland XDND 拖放桥）。
@@ -66,7 +68,7 @@
 | NPU / 视频 | CDSP HTP 按需启用与撤权；IRIS H.264/HEVC/VP9/AV1 硬解；Gaze HWKM 驱动、AON 相机模块随内核构建；CDSP 固件在 `firmware/npu/`、NPU helper/runtime 在 `npu/` 与公开 release `y900-device-support-20261226` |
 | 内存 / 存储 SKU | ZRAM 大小/`vm.min_free_kbytes` 由 `y900-zram-setup` 按 RAM 缩放；DroidLoom memory-pressure 阈值按 `MemTotal` 缩放；`userdata`/`boot_b` LBA 从本机 GPT 解析；portable root-id 兼容 8+128、12+256 与 16+512 |
 | 桌面（线 B） | 栈清单与最新 release 以 [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) 的 `stacks/desktop.json` 与 GitHub Releases 为准（latest 以 Releases 为准，不写死 tag；aarch64 + x86_64 双架构）；`[y900]` 消费 `releases/latest/download`，`build-all.yml` 手动触发 |
-| Y900 定制 | 联想附加功能（键盘 RGB、灯环、手电筒、原厂 AON 注视不息屏）、自动亮度、电源策略、配置模板；本地包与 PWA 类应用统一走私有 `[y900-local]` 源（见 [PACKAGING-MATRIX.md](docs/PACKAGING-MATRIX.md)） |
+| Y900 定制 | 联想附加功能（键盘 RGB、灯环、手电筒、原厂 AON 注视不息屏）、自动亮度、电源策略、配置模板；硬件/服务预编译包直接从公开 `y900-device-support-*` release 安装（源码在 `packages/`），私有 `[y900-local]` 仅作开发 staging（见 [PACKAGING-MATRIX.md](docs/PACKAGING-MATRIX.md)） |
 | 音频 | 六路 AW88461 上限 1023 + Awinic 监测回退；内核 `y900/audio`；公开音频固件/驱动输入在 `audio/firmware/` 与公开 release `y900-device-support-20261226`，`linux` 已直接纳入 `sp-bank.bin`/`sp-re.bin`；用户态原厂 Dolby DAP2 精确复刻 `y900-dolby-dap 1.0.0-4` 已落板（`y900-dolby.service` enabled，保留 `y900.internal.stockdax` 节点，源码 `audio/dolby-dap/`），StockDAX 源码在 `audio/loom10-stock/` 且 `y900-stockdax`/`y900-studio2` 保留回退；最终桌面登录听感待验收；EasyEffects STAX AutoEq 预设模板 |
 | Android 应用 | [DroidLoom](https://github.com/KIDult2226/droidloom) `main` `c7e183f`（上游 release 67 基线）：平板身份、Activity Embedding、微信分栏、Monet、App Freezer、自适应内存压力策略（8+128/12+256/16+512）；UnifiedPush 由 phonewave-pushd 提供 |
 | 锁屏 | Gaze 前摄刷脸（仅 Dux 锁屏，HWKM 封存），首次登录仍用密码；AON 眼动注视不息屏按需供电 |

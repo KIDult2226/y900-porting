@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Y900 device binding for Gaze encrypted templates
+ConditionPathExists=!/sys/module/tb522fu_gaze
+ConditionPathExists=/usr/lib/modules/%v/extra/tb522fu_gaze.ko
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/modprobe -q tb522fu_gaze
+CapabilityBoundingSet=CAP_SYS_MODULE
+NoNewPrivileges=yes
+TimeoutStartSec=3s

@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# Token-gated release for a y900-charge hold.
+#
+# The kernel driver reports hold_owned only as a boolean and its "auto"
+# write releases whichever process currently owns the hold.  This wrapper
+# never writes sysfs itself: it validates the exact hold id/unit recorded in
+# /run/y900-charge, verifies the matching root-only token and the driver's
+# read-only probe, then delegates the actual write and readback to the
+# existing release-owned.sh.  A stale timer or old unit namespace therefore
+# cannot release a newer hold.
+set -euo pipefail
+
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=common.sh
+. "$DIR/common.sh"
+
+want_id=
+want_unit=
+while (($#)); do
+    case $1 in
+        --id) [[ $# -ge 2 ]] || die '--id needs a value'; want_id=$2; shift 2 ;;
+        --unit) [[ $# -ge 2 ]] || die '--unit needs a value'; want_unit=$2; shift 2 ;;
+        *) die "unknown argument: $1" ;;
+    esac
+done
+[[ -n $want_id || -n $want_unit ]] || die 'usage: hold-release {--id ID | --unit UNIT}'
+
+require_root
+
+# Nothing installed/started yet: ExecStopPost after a failed early start
+# must be a quiet no-op and must not create state or touch sysfs.  Once the
+# state directory exists, always take the lock before inspecting active so
+# a concurrent hold transition cannot be mistaken for "nothing to release".
+if [[ ! -d $STATE_DIR ]]; then
+    log 'no active owned hold; nothing to release'
+    exit 0
+fi
+
+exec 8>"$STATE_DIR/lock"
+flock -w 15 8 || die 'state lock is busy; leaving any hold untouched for retry'
+state_init
+
+if [[ ! -f $STATE_DIR/active ]]; then
+    log 'no active owned hold; nothing to release'
+    exit 0
+fi
+
+if ! load_active; then
+    log 'state file malformed; refusing any write'
+    exit 1
+fi
+
+if [[ -n $want_id && $ACTIVE_ID != "$want_id" ]]; then
+    log "active hold id ${ACTIVE_ID} != ${want_id}; refusing (stale timer)"
+    exit 0
+fi
+if [[ -n $want_unit && $ACTIVE_UNIT != "$want_unit" ]]; then
+    log "active hold unit ${ACTIVE_UNIT} != ${want_unit}; refusing"
+    exit 0
+fi
+
+case $ACTIVE_PHASE in
+    acquiring|held|releasing) ;;
+    *) log "unexpected state phase '${ACTIVE_PHASE}'; refusing"; exit 1 ;;
+esac
+
+id=$ACTIVE_ID
+clear_owned() {
+    cleanup_owned_state "$id"
+    disarm_expiry_timer "$id"
+    disarm_expiry_timer "$id" pre
+}
+token=$(token_path "$id")
+if [[ ! -f $token || $(stat -c '%a' "$token" 2>/dev/null) != 600 ]]; then
+    log "missing or unsafe ownership token for ${id}; refusing any write"
+    exit 1
+fi
+if ! secret=$(bounded cat -- "$token" 2>/dev/null) ||
+   [[ ! $secret =~ ^[0-9a-f]{64}$ ]]; then
+    unset secret
+    log "invalid ownership token for ${id}; refusing any write"
+    exit 1
+fi
+unset secret
+
+confirmed_auto() {
+    [[ $(read_attr "$PROBE") == 'ack auto input_suspend=0' ]] ||
+        die 'auto readback incomplete; retaining ownership for recovery'
+}
+
+mode=$(bounded cat "$BEHAVIOUR" 2>/dev/null) || mode=
+case $mode in
+    *"[auto]"*)
+        confirmed_auto
+        log "mode already ${mode}; clearing owned state"
+        clear_owned
+        exit 0
+        ;;
+    *"[inhibit-charge]"*) ;;
+    *)
+        log "cannot read back owned hold (mode='${mode:-?}'); refusing"
+        exit 1
+        ;;
+esac
+
+probe=$(bounded cat "$PROBE" 2>/dev/null) || probe=
+if [[ $probe != 'ack inhibit-charge input_suspend=0' ]]; then
+    log "probe '${probe:-?}' does not match held state; refusing release"
+    exit 1
+fi
+
+# Keep ownership state until release-owned.sh has written auto and read it
+# back; a failure leaves both state and token for the expiry timer/ExecStopPost.
+write_active "$id" "$ACTIVE_UNIT" releasing "$ACTIVE_DURATION" "$ACTIVE_STARTED" "$ACTIVE_DEADLINE" || true
+
+if [[ ! -x $RELEASE_HELPER ]]; then
+    log "release helper missing: $RELEASE_HELPER"
+    exit 1
+fi
+
+if BYPASS_BEHAVIOUR="$BEHAVIOUR" \
+   BYPASS_PROBE="$PROBE" \
+   BYPASS_TIMEOUT="$TIMEOUT" \
+   BYPASS_RELEASE_TOKEN="$token" \
+   BYPASS_RELEASE_LOG="$RELEASE_LOG" \
+   "$RELEASE_HELPER"; then
+    now=$(bounded cat "$BEHAVIOUR" 2>/dev/null) || now=
+    case $now in
+        *"[auto]"*|auto)
+            confirmed_auto
+            clear_owned
+            log "released owned hold ${id}: mode=${now}"
+            exit 0
+            ;;
+        *)
+            log "release helper returned success but readback is '${now:-?}'"
+            exit 1
+            ;;
+    esac
+fi
+
+now=$(bounded cat "$BEHAVIOUR" 2>/dev/null) || now=
+case $now in
+    *"[auto]"*|auto)
+        confirmed_auto
+        clear_owned
+        log "release observable in [auto] after helper failure; cleared state"
+        exit 0
+        ;;
+esac
+log "release failed; state/token retained for timer or ExecStopPost retry (mode='${now:-?}')"
+exit 1

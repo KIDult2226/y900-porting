@@ -1,0 +1,453 @@
+#!/usr/bin/python3
+"""Select a Y900 internal-speaker profile now and on subsequent route changes."""
+import argparse
+from contextlib import ExitStack
+import fcntl
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import select as io
+import signal
+import socket
+import subprocess
+import tempfile
+import time
+
+SPEAKER = 'alsa_output.platform-sound.HiFi__Speaker__sink'
+EE = Path.home() / '.local/share/easyeffects'
+SMART = ('cinema', 'studio')
+MODES = (*SMART, 'focus', 'daily', 'media', 'loud', 'bass', 'game', 'clear')
+PREFIX = 'y900-speaker-'
+DYNAMIC = 'y900.internal.dynamic'
+UNIT = 'y900-internal-dynamic.service'
+FOLLOW = 'y900-cinema.service'
+LIB = Path.home() / '.local/lib/y900-dynamic'
+MIXER = 'easyeffects_sink'
+NATIVE = 'y900.internal.studio2'
+NATIVE_UNIT = 'y900-studio2.service'
+NATIVE_LOGIN = Path.home() / '.config/systemd/user/graphical-session.target.wants' / NATIVE_UNIT
+EE_UNIT = 'app-com.github.wwmm.easyeffects@autostart.service'
+# Order both smart filters against the same physical target. Mark ownership
+# first and enable last; undo in reverse without changing default devices.
+ORDER = {'filter.smart.after': [DYNAMIC], 'filter.smart.target': {'node.name': SPEAKER},
+         'filter.smart': True}
+
+
+def request(message):
+    with socket.socket(socket.AF_UNIX) as conn:
+        conn.settimeout(2)
+        conn.connect(os.environ['XDG_RUNTIME_DIR'] + '/EasyEffectsServer')
+        conn.sendall((message + '\n').encode())
+        if not message.startswith('load_preset:'):
+            return conn.recv(512).decode().strip()
+
+
+def current():
+    return request('get_last_loaded_preset:output')
+
+
+def default():
+    return subprocess.check_output(['pactl', 'get-default-sink'], text=True, timeout=3).strip()
+
+
+def on_speakers():
+    return default() == SPEAKER
+
+
+def wait_for(check, error):
+    until = time.monotonic() + 5
+    while not check():
+        if time.monotonic() >= until:
+            raise SystemExit(error)
+        time.sleep(.05)
+
+
+def topology(mode=None):
+    graph = json.loads(subprocess.check_output(['pw-dump'], timeout=4))
+    names = {o['id']: o['info']['props'].get('node.name') for o in graph
+             if o['type'] == 'PipeWire:Interface:Node'}
+    peers = [(o['id'], o['info']['props']['object.serial']) for o in graph
+             if o['type'] == 'PipeWire:Interface:Node' and names[o['id']] == MIXER
+             and o['info']['props'].get('node.link-group') == 'ee_sink_group']
+    if len(peers) != 1:
+        return None, {}, False
+    peer = peers[0]
+    props = {m['key']: m['value'] for o in graph if o['type'] == 'PipeWire:Interface:Metadata'
+             and o['props']['metadata.name'] == 'filters' for m in o.get('metadata', [])
+             if m['subject'] == peer[0] and m['key'].startswith('filter.smart')}
+    outputs = [names.get(o['info']['input-node-id']) for o in graph
+               if o['type'] == 'PipeWire:Interface:Link' and
+               names.get(o['info']['output-node-id']) == DYNAMIC + '.out' and
+               o['info']['state'] in ('paused', 'active')]
+    if mode is not None:
+        controls = {}
+        for o in graph:
+            if names.get(o['id']) == DYNAMIC:
+                for group in o['info']['params'].get('Props', []):
+                    values = group.get('params', [])
+                    controls.update(zip(values[::2], values[1::2]))
+        expected = {'dyn:'+key: True for key in ('Regulator','Bass','H2','H3','H4')}
+        if mode == 'studio':
+            expected.update({'dyn:'+key: True for key in ('ComplexEQ','DeEss','Level','Dialog')})
+            expected['dyn:Space'] = False
+        elif 'dyn:Level' in controls:
+            return peer, props, False
+        if any(controls.get(k) != v for k,v in expected.items()):
+            return peer, props, False
+    return peer, props, DYNAMIC in names.values() and outputs == [MIXER, MIXER]
+
+
+def routed(mode=None):
+    _, props, linked = topology(mode)
+    return linked and props == ORDER
+
+
+def idle():
+    streams = json.loads(subprocess.check_output(['pactl', '-f', 'json', 'list', 'sink-inputs'], timeout=3))
+    dsp = {DYNAMIC + '.out', NATIVE + '.out'}
+    if any(not s['corked'] and s['properties'].get('node.name') not in dsp for s in streams):
+        raise SystemExit('请先暂停播放再切换内放动态。')
+    graph = json.loads(subprocess.check_output(['pw-dump'], timeout=4))
+    for node in graph:
+        if node['type'] != 'PipeWire:Interface:Node' or node['info']['state'] != 'running':
+            continue
+        props = node['info']['props']
+        if props.get('media.class') == 'Stream/Output/Audio' and props.get('node.name') not in dsp:
+            raise SystemExit('请先暂停播放再切换内放动态。')
+
+
+def policy(peer, key, value=None):
+    args = ['pw-metadata', '-n', 'filters']
+    if value is None:
+        args += ['-d', str(peer[0]), key]
+    else:
+        args += [str(peer[0]), key, json.dumps(value), 'Spa:String:JSON']
+    subprocess.run(args, check=True, timeout=3, stdout=subprocess.DEVNULL)
+
+
+def release(peer):
+    # PipeWire recycles numeric IDs. Leave replacement nodes and user edits alone.
+    active, props, _ = topology()
+    if active == peer and props.get('filter.smart.after') == [DYNAMIC]:
+        for key, value in reversed(ORDER.items()):
+            if props.get(key) == value:
+                policy(peer, key)
+
+
+def session(peer, mode='cinema'):
+    def stop(*_):
+        raise SystemExit(0)
+
+    def terminate(child):
+        child.terminate()
+        child.wait(timeout=3)
+
+    with ExitStack() as stack:
+        conf = LIB / ('studio.conf' if mode == 'studio' else 'dynamic.conf')
+        lock = stack.enter_context((LIB / 'dynamic.conf').open())
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        signal.signal(signal.SIGTERM, stop)
+        watch = subprocess.Popen(['stdbuf', '-oL', 'pactl', 'subscribe'], stdout=subprocess.PIPE,
+                                 env=os.environ | {'LC_ALL': 'C'})
+        stack.callback(terminate, watch)
+        if not on_speakers() or topology() != (peer, {}, False):
+            raise SystemExit('内放或滤波策略已改变。')
+        stack.callback(release, peer)
+        for key, value in ORDER.items():
+            policy(peer, key, value)
+        dsp = subprocess.Popen(['pipewire', '-c', conf], env=os.environ | {'LADSPA_PATH': str(LIB)})
+        stack.callback(terminate, dsp)
+        fd = os.pidfd_open(dsp.pid)
+        stack.callback(os.close, fd)
+        poll = io.poll()
+        poll.register(fd, io.POLLIN)
+        poll.register(watch.stdout, io.POLLIN)
+        wait_for(lambda: routed(mode), '未接入指定的内放动态，停止处理。')
+        # No periodic polling. Stop on output change, EE removal or server loss.
+        pending = b''
+        while on_speakers() and routed():
+            while True:
+                if fd in dict(poll.poll()):
+                    raise SystemExit('动态处理进程退出。')
+                data = os.read(watch.stdout.fileno(), 4096)
+                if not data:
+                    return
+                *lines, pending = (pending + data).split(b'\n')
+                if any(b' on server ' in line or b"'remove' on sink " in line for line in lines):
+                    break
+
+
+def validate_chain():
+    if (request('get_property:output:limiter:0:bypass') != 'false' or
+            request('get_property:output:limiter:0:threshold') != '-1.5' or
+            request('get_property:output:convolver:0:kernelName') != 'y900-speaker-media-fbdb3834e6'):
+        raise SystemExit('原内放卷积或末端限幅不匹配。')
+    ir = EE / 'irs/y900-speaker-media-fbdb3834e6.irs'
+    if sha256(ir.read_bytes()).hexdigest() != '3a3b61f68c295fcacf5ebc5504ccfb4285aeda7a9de3e8fd46b7ad6f7e8888a4':
+        raise SystemExit('媒体卷积核不匹配。')
+
+
+def saved_mode():
+    presets = {json.loads((EE / 'autoload/output' / f'{SPEAKER}:{route}.json').read_bytes())['preset-name']
+               for route in ('', 'Internal speakers')}
+    for mode in SMART:
+        if presets == {PREFIX+mode}:
+            return mode
+
+
+def follow():
+    # A login on headphones must not create a speaker filter until the
+    # speaker becomes the default. Subscribe before inspecting each route.
+    while mode := saved_mode():
+        watch = subprocess.Popen(['stdbuf', '-oL', 'pactl', 'subscribe'], stdout=subprocess.PIPE,
+                                 env=os.environ | {'LC_ALL': 'C'})
+        try:
+            while not on_speakers():
+                event = watch.stdout.readline()
+                if not event:
+                    return
+                while b' on server ' not in event:
+                    event = watch.stdout.readline()
+                    if not event:
+                        return
+        finally:
+            watch.terminate()
+            watch.wait(timeout=3)
+        def ready():
+            if not on_speakers():
+                return True
+            try:
+                return (topology()[0] and current() == PREFIX + mode
+                        and request('get_global_bypass') == '2'
+                        and request('get_property:output:limiter:0:threshold') == '-1.5')
+            except (FileNotFoundError, ConnectionRefusedError, ConnectionResetError, TimeoutError):
+                return False
+        wait_for(ready, '内放动态等待 EasyEffects 超时。')
+        if not on_speakers():
+            continue
+        validate_chain()
+        peer, props, linked = topology()
+        if not peer or props or linked:
+            raise SystemExit('保留已有的智能滤波策略。')
+        session(peer, mode)
+
+
+def dynamic(foreground):
+    if current() not in (PREFIX + 'daily', PREFIX + 'media', PREFIX + 'loud'):
+        raise SystemExit('请先切回 daily、media 或 loud，再开启动态处理。')
+    validate_chain()
+    peer, props, linked = topology()
+    if not foreground and linked and props == ORDER:
+        print(DYNAMIC)
+        return
+    if not peer or props or linked:
+        raise SystemExit('EasyEffects 不可用或已有智能滤波策略，保留原配置。')
+    idle()
+    if foreground:
+        return session(peer)
+    subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + UNIT,
+                    '-p', 'KillMode=mixed', '/usr/bin/python3', '-B', str(Path(__file__).resolve()),
+                    'dynamic', '--foreground'], check=True, timeout=5)
+    try:
+        wait_for(lambda: routed() and on_speakers(), '动态滤波器未就绪。')
+    except (SystemExit, OSError, subprocess.SubprocessError, KeyboardInterrupt):
+        subprocess.run(['systemctl', '--user', 'stop', UNIT], timeout=5)
+        raise
+    print(DYNAMIC)
+
+
+def replace(path, content):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        f.write(content)
+    os.replace(f.name, path)
+
+
+def native_ready():
+    graph = json.loads(subprocess.check_output(['pw-dump'], timeout=4))
+    nodes = {o['id']:o['info'] for o in graph if o['type']=='PipeWire:Interface:Node'}
+    names = {i:n['props'].get('node.name') for i,n in nodes.items()}
+    if MIXER in names.values() or DYNAMIC in names.values():
+        return False
+    ids = [i for i,n in names.items() if n == NATIVE]
+    if len(ids) != 1 or list(names.values()).count(NATIVE+'.out') != 1:
+        return False
+    controls = {}
+    for param in nodes[ids[0]]['params'].get('Props', []):
+        v = param.get('params', [])
+        controls.update(zip(v[::2], v[1::2]))
+    expected = {'dyn:'+k:1 for k in ('Regulator','Bass','ComplexEQ','DeEss','Level','Dialog','Reserve','Anchor')}
+    expected.update({'first:H2':1,'first:H3':1,'first:H4':1,'dyn:VolMax':1.5,'dyn:PreReg':0,
+                     'dyn:Space':0,'eq:f_0':128,'peak:ovs':21,'peak:boost':0})
+    if any(controls.get(k) != v for k,v in expected.items()) or abs(controls.get('peak:th',0)-.84139514)>.00001:
+        return False
+    links = [(names.get(i['output-node-id']),names.get(i['input-node-id'])) for o in graph
+             if o['type']=='PipeWire:Interface:Link' for i in [o['info']]
+             if i['state'] in ('active','paused') and (names.get(i['output-node-id'])==NATIVE+'.out'
+                 or names.get(i['input-node-id'])==SPEAKER)]
+    return links == [(NATIVE+'.out',SPEAKER)]*2
+
+
+def manage(*args):
+    subprocess.run(['systemctl','--user',*args],check=True,timeout=15)
+
+
+def enable_native():
+    manage('stop', FOLLOW, EE_UNIT)
+    manage('enable', '--now', NATIVE_UNIT)
+    wait_for(lambda: on_speakers() and native_ready(), 'Studio 2 未独占内放。')
+
+
+def enable_legacy():
+    manage('disable', '--now', NATIVE_UNIT)
+    manage('start', EE_UNIT)
+    mode = saved_mode()
+    def ready():
+        try:
+            return topology()[0] and (not mode or (current()==PREFIX+mode and routed(mode)))
+        except (FileNotFoundError, ConnectionRefusedError, ConnectionResetError, TimeoutError):
+            return False
+    wait_for(ready, '原版音效服务未就绪。')
+
+
+def switch_profile(mode, foreground):
+    if foreground or (mode != 'studio2' and not NATIVE_LOGIN.is_symlink()):
+        return select(mode, foreground)
+    if 'board=lenovo-tb522fu' not in Path('/etc/y900-arch-root').read_text().splitlines() or not on_speakers():
+        raise SystemExit('请先选择 Y900 内置扬声器。')
+    if mode == 'dynamic':
+        raise SystemExit('请先选择 daily、media 或 loud。')
+    if mode == 'studio2' and NATIVE_LOGIN.is_symlink() and native_ready():
+        print(NATIVE)
+        return
+    idle()
+    if subprocess.check_output(['pactl','list','short','source-outputs'],timeout=3).strip():
+        raise SystemExit('请先停止录音再切换音效引擎。')
+    if mode == 'studio2':
+        if not NATIVE_LOGIN.is_symlink() and routed() and not saved_mode():
+            manage('stop', UNIT)
+        try:
+            enable_native()
+        except BaseException:
+            enable_legacy()
+            raise
+        print(NATIVE)
+    else:
+        try:
+            enable_legacy()
+            select(mode)
+        except BaseException:
+            enable_native()
+            raise
+
+
+def select(mode, foreground=False):
+    if 'board=lenovo-tb522fu' not in Path('/etc/y900-arch-root').read_text().splitlines():
+        raise SystemExit('请先选择 Y900 内置扬声器。')
+    if request('get_global_bypass') != '2':
+        raise SystemExit('EasyEffects 处于旁路，请先关闭全局旁路。')
+    if foreground and mode != 'dynamic':
+        raise SystemExit('--foreground 仅供动态服务使用。')
+    if not on_speakers():
+        raise SystemExit('请先选择 Y900 内置扬声器。')
+    if mode == 'dynamic':
+        return dynamic(foreground)
+    old = current()
+    was_dynamic = routed()
+    prior = old.removeprefix(PREFIX)
+    if was_dynamic or mode in SMART or prior in SMART:
+        idle()
+    wanted = PREFIX + mode
+    spec = json.loads((EE / 'output' / (wanted + '.json')).read_bytes())['output']
+    kernel = spec.get('convolver#0', {}).get('kernel-name')
+    if mode == 'studio' and not all((LIB / f).is_file() for f in ('studio.conf', 'y900_studio.so')):
+        raise SystemExit('Studio 动态处理组件不完整，保留原预设。')
+    if kernel and not (EE / 'irs' / (kernel + '.irs')).is_file():
+        raise SystemExit(f'缺少卷积文件：{kernel}')
+    if 'bass_enhancer#0' in spec and not Path('/usr/lib/lv2/calf.lv2/BassEnhancer.ttl').is_file():
+        raise SystemExit('虚拟低音需要安装 calf。')
+    before = {}
+    for route in ('', 'Internal speakers'):
+        path = EE / 'autoload/output' / f'{SPEAKER}:{route}.json'
+        raw = path.read_bytes()
+        obj = json.loads(raw)
+        binding = obj['preset-name']
+        if (obj['device'] != SPEAKER or obj['device-profile'] != route or
+                binding not in {PREFIX + m for m in MODES} or raw.count(json.dumps(binding).encode()) != 1):
+            raise SystemExit(f'保留自定义绑定：{path}')
+        before[path] = raw, raw.replace(json.dumps(binding).encode(), json.dumps(wanted).encode())
+    done = []
+    try:
+        if was_dynamic or prior in SMART:
+            unit = FOLLOW if prior in SMART else UNIT
+            subprocess.run(['systemctl', '--user', 'stop', unit], check=True, timeout=5)
+            wait_for(lambda: not routed(), '动态滤波器仍在运行。')
+        for path, (raw, new) in before.items():
+            if new != raw:
+                replace(path, new)
+                done.append(path)
+        if not on_speakers():
+            raise SystemExit('输出设备已切换。')
+        if not was_dynamic or old != wanted:
+            request('load_preset:output:' + wanted)
+        until = time.monotonic() + 4
+        while current() != wanted:
+            if time.monotonic() >= until:
+                raise SystemExit('EasyEffects 未载入目标预设。')
+            time.sleep(.05)
+        if not on_speakers():
+            raise SystemExit('输出设备已切换。')
+        if kernel and request('get_property:output:convolver:0:kernelName') != kernel:
+            raise SystemExit('卷积核不匹配。')
+        checks = {'limiter:0:bypass': 'false', 'limiter:0:threshold': '-1.5'}
+        if 'compressor#0' in spec:
+            checks['compressor:0:makeup'] = format(spec['compressor#0']['makeup'], 'g')
+        if mode in ('focus', *SMART):
+            eq = spec['equalizer#0']
+            checks.update({'equalizer:0:bypass': 'false', 'equalizer:0:numBands': str(eq['num-bands'])})
+            for band, settings in eq['left'].items():
+                for key in ('frequency', 'gain', 'q'):
+                    checks[f'equalizer:0:left:{band}{key.capitalize()}'] = format(settings[key], 'g')
+        if mode in ('daily', 'focus', 'cinema'):
+            comp = spec['compressor#0']
+            checks['compressor:0:bypass'] = 'false'
+            for key in ('threshold', 'ratio', 'attack', 'release', 'knee'):
+                checks['compressor:0:' + key] = format(comp[key], 'g')
+            for key in ('reactivity', 'lookahead'):
+                checks['compressor:0:sidechain' + key.capitalize()] = format(comp['sidechain'][key], 'g')
+        if 'bass_enhancer#0' in spec:
+            checks.update({'bass_enhancer:0:bypass': 'false', 'bass_enhancer:0:listen': 'false',
+                           'equalizer:1:left:band0Frequency': '35'})
+        for key, expected in checks.items():
+            if request('get_property:output:' + key) != expected:
+                raise SystemExit('效果参数未生效：' + key)
+        if mode in SMART:
+            validate_chain()
+            subprocess.run(['systemctl', '--user', 'start', FOLLOW], check=True, timeout=6)
+            wait_for(lambda: routed(mode) and on_speakers(), '内放动态未接通。')
+    except BaseException:
+        if mode in SMART:
+            subprocess.run(['systemctl', '--user', 'stop', FOLLOW], timeout=5)
+        for path in done:
+            replace(path, before[path][0])
+        if current() == wanted:
+            request('load_preset:output:' + (old if on_speakers() else 'y900-flat'))
+        if prior in SMART and saved_mode() == prior:
+            subprocess.run(['systemctl', '--user', 'start', FOLLOW], check=True, timeout=6)
+            wait_for(lambda: not on_speakers() or routed(prior), '原预设的动态处理未恢复。')
+        raise
+    print(wanted)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('mode', choices=('studio2', *MODES, 'dynamic'), help='studio2 原生内放 / studio 自然动态 / cinema 媒体动态 / focus 清晰响度 / daily 日用响度 / media 原媒体 / loud 旧响度 / bass 合成低音 / dynamic 本次会话内放动态 / game 游戏 / clear 原清晰')
+    parser.add_argument('--foreground', action='store_true', help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    # The existing user unit follows whichever smart preset both routes select.
+    if args.mode in SMART and args.foreground:
+        if 'board=lenovo-tb522fu' not in Path('/etc/y900-arch-root').read_text().splitlines():
+            raise SystemExit('仅限 Y900 内放。')
+        follow()
+    else:
+        switch_profile(args.mode, args.foreground)

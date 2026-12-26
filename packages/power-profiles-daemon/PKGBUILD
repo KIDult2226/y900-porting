@@ -1,0 +1,68 @@
+# Local build for the Lenovo TB522FU (Y900, SCMI cpufreq): the same
+# power-profiles-daemon 0.30 the Arch Linux ARM package ships, plus the
+# upstream cpufreq caps driver (MR !239), the SCMI governor support,
+# TB522FU Adreno control, shared 70 C thermal control for balanced and
+# power-saver, and short interactive boost for balanced only.
+
+pkgname=power-profiles-daemon
+pkgver=0.30
+pkgrel=10
+pkgdesc='Power profiles with SCMI cpufreq, TB522FU Adreno, thermal control and interactive boost'
+url='https://gitlab.freedesktop.org/upower/power-profiles-daemon'
+license=(GPL-3.0-only)
+arch=(aarch64)
+depends=(gcc-libs glib2 glibc libgudev polkit upower)
+optdepends=('python-gobject: for powerprofilesctl')
+makedepends=(bash-completion glib2-devel libgudev libxslt docbook-xsl docbook-xml meson polkit upower python-gobject python-argparse-manpage python-shtab)
+checkdepends=(python-dbusmock umockdev)
+_srcname=ppd-0.30-cpufreq-caps
+source=("power-profiles-daemon-$pkgver-cpufreq-caps.tar.gz"
+        "0001-data-keep-the-0.30-systemd-unit.patch"
+        "0002-cpufreq-set-the-scaling-governor-on-SCMI-policies.patch"
+        "0003-y900-adreno.patch"
+        "0004-y900-balanced-thermal.patch"
+        "0005-y900-interactive-boost.patch"
+        "0006-y900-power-saver-thermal.patch"
+        "0007-y900-performance-thermal.patch"
+        "0008-y900-profile-schedutil-rate-limit.patch")
+sha256sums=('1374f2fb261c02a4b2bc084876ba5556d761eec36b7e334bec3338d9e7a25ddf'
+            '16f17042d434b09301dae3abe91fbb7a260b1df70eca5b6fa979e0f3c0725efd'
+            '3ff390f4e27e2b4ef6e781b9fd0324fe434353b9bde183475236c79c77981017'
+            '088ddd4e5cdc68e6ad36a48c6c2d05c7a79dfa5650d22bc7c74bf8b2d2d12310'
+            'acea8a1ad498ab81cc897de08a7f58c7320749e026a70c45dfa2a06383bfda56'
+            '7af73e8dbd4317eaba17a8fbdb34d8113f71b19b6ada4aadd672d04c048df6c5'
+            '6934986c12e8b57b539d6cae4e329b4dbfe5ff659dfd7d5b3b7e2f7b67cd2b35'
+            '0a4cd8546da772905ae7c3068b201a39f60fd264b43302ac7648dbc6432ecb9a'
+            '50cba8504ee0629affa8efc11cb7cfc665cc713c4bd838376c373be2b0adc46a')
+
+prepare() {
+  cd "$_srcname"
+  patch -Np1 -i "$srcdir/0001-data-keep-the-0.30-systemd-unit.patch"
+  patch -Np1 -i "$srcdir/0002-cpufreq-set-the-scaling-governor-on-SCMI-policies.patch"
+  patch -Np1 -i "$srcdir/0003-y900-adreno.patch"
+  patch -Np1 --fuzz=0 -i "$srcdir/0004-y900-balanced-thermal.patch"
+  patch -Np1 --fuzz=0 -i "$srcdir/0005-y900-interactive-boost.patch"
+  patch -Np1 --fuzz=0 -i "$srcdir/0006-y900-power-saver-thermal.patch"
+  patch -Np1 --fuzz=0 -i "$srcdir/0007-y900-performance-thermal.patch"
+  patch -Np1 --fuzz=0 -i "$srcdir/0008-y900-profile-schedutil-rate-limit.patch"
+}
+
+build() {
+  arch-meson "$_srcname" build \
+    --prefix /usr \
+    --libexecdir lib \
+    --sysconfdir /usr/share \
+    -Dzshcomp=/usr/share/zsh/site-functions \
+    -Dbashcomp=enabled \
+    -Dmanpage=enabled \
+    -Dpylint=disabled
+  meson compile -C build
+}
+
+check() {
+  meson test -C build --print-errorlogs
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+}

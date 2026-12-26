@@ -1,0 +1,142 @@
+--- a/src/ppd-driver-cpufreq.c
++++ b/src/ppd-driver-cpufreq.c
+@@ -626,15 +626,23 @@
+   return t && t->interactive && y900_boost_safe (t);
+ }
+ 
++/* Both schedutil profiles share one thermal ladder and its hysteresis.
++ * Only balanced can arm an interactive window. */
+ static gboolean
+-y900_gpu_limit (Y900Thermal *t, gboolean balanced, GError **error)
++y900_uses_limits (PpdProfile profile)
+ {
++  return profile == PPD_PROFILE_BALANCED || profile == PPD_PROFILE_POWER_SAVER;
++}
++
++static gboolean
++y900_gpu_limit (Y900Thermal *t, gboolean capped, GError **error)
++{
+   char limit[16];
+   guint hz;
+ 
+-  if (!t || !t->gpu_path || (!balanced && !t->gpu_capped))
++  if (!t || !t->gpu_path || (!capped && !t->gpu_capped))
+     return TRUE;
+-  if (!balanced)
++  if (!capped)
+     hz = t->gpu_max;
+   else if (y900_boost_active (t))
+     hz = MIN (t->gpu_max, Y900_BOOST_GPU_HZ);
+@@ -643,7 +651,7 @@
+   g_snprintf (limit, sizeof limit, "%u", hz);
+   if (!ppd_utils_write (t->gpu_path, limit, error))
+     return FALSE;
+-  t->gpu_capped = balanced;
++  t->gpu_capped = capped;
+   return TRUE;
+ }
+ 
+@@ -731,11 +739,15 @@
+ {
+   switch (profile) {
+   case PPD_PROFILE_POWER_SAVER:
+-    return cpufreq->power_saver_percent;
++    if (!cpufreq->thermal)
++      return cpufreq->power_saver_percent;
++    G_GNUC_FALLTHROUGH;
+   case PPD_PROFILE_BALANCED:
+     if (cpufreq->thermal) {
+       guint base = MIN (cpufreq->balanced_percent,
+                         y900_limits[cpufreq->thermal->level].cpu_percent);
++      if (profile == PPD_PROFILE_POWER_SAVER)
++        return MIN (base, cpufreq->power_saver_percent);
+       if (y900_boost_active (cpufreq->thermal))
+         return MAX (base, MIN (cpufreq->balanced_percent, Y900_BOOST_CPU_PERCENT));
+       return base;
+@@ -825,7 +837,7 @@
+     return FALSE;
+   }
+ 
+-  return y900_gpu_limit (cpufreq->thermal, profile == PPD_PROFILE_BALANCED, error);
++  return y900_gpu_limit (cpufreq->thermal, y900_uses_limits (profile), error);
+ }
+ 
+ static void
+@@ -1314,7 +1326,7 @@
+     return G_SOURCE_CONTINUE;
+   t->level = next;
+   t->interactive = keep;
+-  if (!caps_apply_profile (self, PPD_PROFILE_BALANCED, &error)) {
++  if (!caps_apply_profile (self, self->activated_profile, &error)) {
+     t->level = previous;
+     t->interactive = previous_interactive;
+     g_warning ("Cannot apply Y900 thermal ceiling: %s", error->message);
+@@ -1387,7 +1399,7 @@
+   case CPUFREQ_METHOD_BOOST:
+     return ppd_utils_write (cpufreq->boost_path, profile_to_boost (profile), error);
+   case CPUFREQ_METHOD_CAPS:
+-    if (cpufreq->thermal && profile == PPD_PROFILE_BALANCED)
++    if (cpufreq->thermal && y900_uses_limits (profile))
+       cpufreq->thermal->level = y900_level (cpufreq->thermal);
+     return caps_apply_profile (cpufreq, profile, error);
+   case CPUFREQ_METHOD_UNSET:
+@@ -1429,7 +1441,7 @@
+   }
+ 
+   cpufreq->activated_profile = profile;
+-  y900_monitor (cpufreq, profile == PPD_PROFILE_BALANCED);
++  y900_monitor (cpufreq, y900_uses_limits (profile));
+   return TRUE;
+ }
+ 
+@@ -1502,7 +1514,7 @@
+     return TRUE;
+ 
+   g_debug ("Re-applying the cpufreq profile after resume");
+-  y900_monitor (cpufreq, cpufreq->activated_profile == PPD_PROFILE_BALANCED);
++  y900_monitor (cpufreq, y900_uses_limits (cpufreq->activated_profile));
+   return apply_profile (cpufreq, cpufreq->activated_profile, error);
+ }
+ 
+--- a/tests/integration_test.py
++++ b/tests/integration_test.py
+@@ -2212,7 +2212,7 @@
+         return floor
+ 
+     def test_y900_balanced_hotspot(self):
+-        """A single hot zone throttles both clusters; other profiles own their caps."""
++        """Hotspot and fault protection survive switches between schedutil profiles."""
+         cpu0 = self.create_cpufreq_policy("policy0", "scmi", self.POLICY0_FREQS)
+         cpu6 = self.create_cpufreq_policy("policy6", "scmi", self.POLICY6_FREQS)
+         floor = self.create_y900_gpu("160000000 607000000 1100000000")
+@@ -2240,8 +2240,13 @@
+         self.write_file_contents(temp, "not a reading\n")
+         self.assert_file_eventually_contains(cpu0, "384000")
+         self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("power-saver"))
+-        self.assert_file_eventually_contains(cpu0, "1996800", keep_checking=300)
+-        self.assert_file_eventually_contains(gpu, "1100000000")
++        self.assert_file_eventually_contains(cpu0, "384000", keep_checking=300)
++        self.assert_file_eventually_contains(gpu, "160000000")
++        self.write_file_contents(temp, "42000\n")
++        self.assert_file_eventually_contains(gpu, "734000000", timeout=3000)
++        self.write_file_contents(temp, "69000\n")
++        self.assert_file_eventually_contains(gpu, "160000000")
++        self.assert_file_eventually_contains(cpu0, "384000")
+         self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("balanced"))
+         self.assert_file_eventually_contains(cpu6, "1017600")
+         self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
+@@ -2362,6 +2367,14 @@
+ 
+         os.write(touch, self.y900_input_event(3, 0x35))
+         self.assert_file_eventually_contains(cpu0, "2745600", timeout=600)
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("power-saver"))
++        self.assert_file_eventually_contains(cpu0, "1996800")
++        self.assert_file_eventually_contains(gpu, "734000000")
++        os.write(touch, self.y900_input_event(3, 0x35))
++        self.assert_file_eventually_contains(gpu, "734000000", keep_checking=300)
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("balanced"))
++        os.write(touch, self.y900_input_event(3, 0x35))
++        self.assert_file_eventually_contains(cpu0, "2745600", timeout=600)
+         self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
+         self.assert_file_eventually_contains(cpu0, self.NO_CAP, timeout=800)
+         self.assert_file_eventually_contains(gpu, "1100000000")

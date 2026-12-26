@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: prep <prep@local>
+Date: Sun, 13 Dec 2026 21:10:30 +0800
+Subject: [PATCH] data: keep the 0.30 systemd unit
+
+The packages ships the hardened unit this machine already runs: no
+PrivateNetwork=yes removal, and the same ordering. The cpufreq driver needs
+nothing the unit blocks, and weakening it is not part of the power profile
+change.
+---
+ data/power-profiles-daemon.service.in | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/data/power-profiles-daemon.service.in b/data/power-profiles-daemon.service.in
+index aa6d852..b753b08 100644
+--- a/data/power-profiles-daemon.service.in
++++ b/data/power-profiles-daemon.service.in
+@@ -1,7 +1,7 @@
+ [Unit]
+ Description=Power Profiles daemon
+ Conflicts=tuned.service tlp.service auto-cpufreq.service system76-power.service
+-Before=multi-user.target
++After=multi-user.target display-manager.target
+ 
+ [Service]
+ Type=dbus
+@@ -22,6 +22,7 @@ MemoryDenyWriteExecute=yes
+ NoNewPrivileges=yes
+ PrivateDevices=yes
+ PrivateTmp=yes
++PrivateNetwork=yes
+ PrivateUsers=yes
+ ProtectClock=yes
+ ProtectControlGroups=yes

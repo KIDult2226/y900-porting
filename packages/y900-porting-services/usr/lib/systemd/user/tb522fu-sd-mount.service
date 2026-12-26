@@ -1,0 +1,16 @@
+[Unit]
+Description=Mount the TB522FU microSD for the active desktop user
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+ConditionUser=!root
+ConditionPathExists=/sys/firmware/devicetree/base/soc@0/mmc@8804000
+
+[Service]
+Type=exec
+ExecStart=/usr/local/libexec/tb522fu-sd-mount
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,482 @@
+#!/usr/bin/env bash
+# TB522FU / Y900 Lenovo charge-behaviour control.
+#
+# Managed acquisition is synchronous through firmware ACK. The read-only
+# observer runs inside the hold lifetime; it can never release another hold.
+#
+# Talks only to the driver's private attribute:
+#   /sys/bus/auxiliary/devices/pmic_glink.power-supply.0/lenovo_charge_behaviour
+#   /sys/bus/auxiliary/devices/pmic_glink.power-supply.0/lenovo_probe
+#
+# It never loads, unloads, or replaces a kernel module.  Normal
+# power_supply telemetry (capacity/status/current/...) is read only.
+set -euo pipefail
+
+# shellcheck source=common.sh
+. "$(dirname -- "$0")/common.sh"
+ALLOW_NONROOT=${BYPASS_ALLOW_NONROOT:-0}
+HOLD_LIMIT=${BYPASS_HOLD_LIMIT:-150000}
+# Driver/firmware notification period is ~7.5 s.  Defaults:
+#   settle  = 6 samples x 2.5 s = 15.0 s (two notification periods)
+#   observe = 5 samples x 2.5 s = 12.5 s (> one notification period, 5 samples)
+#   total samples = 27.5 s, charged to the original hold deadline.
+SETTLE_SAMPLES=${BYPASS_SETTLE_SAMPLES:-6}
+OBSERVE_SAMPLES=${BYPASS_OBSERVE_SAMPLES:-5}
+SAMPLE_SEC=${BYPASS_SAMPLE_SEC:-2.5}
+STARTUP_LIMIT=${BYPASS_STARTUP_LIMIT_SEC:-33}
+MIN_STABLE_SAMPLES=4
+
+die() { printf 'ERROR: %s\n' "$1" >&2; exit "${2:-1}"; }
+
+power_w() { # voltage_uV current_uA
+    awk -v v="$1" -v i="$2" 'BEGIN { printf "%.2f", v * i / 1e12 }'
+}
+
+need_interface() {
+    [[ -r $BEHAVIOUR ]] || die "missing read-only interface $BEHAVIOUR"
+    [[ -w $BEHAVIOUR ]] || die "missing writable interface $BEHAVIOUR"
+    [[ -r $PROBE ]] || die "missing probe interface $PROBE"
+}
+
+read_mode() {
+    bounded cat "$BEHAVIOUR" 2>/dev/null
+}
+
+wait_mode() { # pattern [tries]
+    local want=$1 tries=${2:-20} i m
+    for ((i = 0; i < tries; i++)); do
+        m=$(read_mode 2>/dev/null || true)
+        [[ $m == *"$want"* ]] && { printf '%s\n' "$m"; return 0; }
+        sleep 0.1
+    done
+    return 1
+}
+
+probe() {
+    need_interface
+    local mode state rc=0
+    if mode=$(bounded cat "$BEHAVIOUR" 2>&1); then rc=0; else rc=$?; fi
+    state=$(bounded cat "$PROBE" 2>/dev/null || echo 'no-probe-attribute')
+    printf 'lenovo_charge_behaviour: %s (rc=%d)\n' "$mode" "$rc"
+    printf 'lenovo_probe:           %s\n' "$state"
+
+    case $state in
+        "ack auto input_suspend=0")
+            [[ $mode == *"[auto]"* ]] || {
+                echo 'probe says auto but attribute is not [auto]; refusing' >&2
+                return 11
+            }
+            return 0
+            ;;
+        "ack inhibit-charge input_suspend=0")
+            [[ $mode == *"[inhibit-charge]"* ]] || {
+                echo 'probe says inhibit-charge but attribute disagrees; refusing' >&2
+                return 11
+            }
+            echo 'already inhibited by this interface; refusing to take it over' >&2
+            return 9
+            ;;
+        ack\ *input_suspend=1*)
+            echo 'adapter input is suspended; refusing any write' >&2
+            return 10
+            ;;
+        input-suspend*)     echo 'input-suspend GET did not answer; no write' >&2; return 5 ;;
+        charging-enable*)   echo 'charge-enable GET did not answer; no write' >&2; return 4 ;;
+        timeout*)           echo 'GET timed out; no write' >&2; return 3 ;;
+        firmware-error*)    echo 'firmware returned an error; no write' >&2; return 4 ;;
+        malformed-response*) echo 'firmware ACK shape unknown; no write' >&2; return 5 ;;
+        service-down*)      echo 'charger service is down; no write' >&2; return 6 ;;
+        glink-down*)        echo 'pmic_glink is down; no write' >&2; return 7 ;;
+        *)                  echo 'no successful read-only GET; no write' >&2; return 8 ;;
+    esac
+}
+
+# The pack voltage current is negative while charging on this firmware.
+# Take three bounded samples instead of trusting one transient.
+charge_direction() {
+    local i st cur charging=0 discharging=0 idle=0
+    for i in 1 2 3; do
+        st=$(read_attr "$BAT/status")
+        cur=$(read_attr "$BAT/current_now")
+        is_int "$cur" || { echo invalid; return 2; }
+        if [[ $st == Charging ]] && (( cur < 0 )); then
+            charging=$((charging + 1))
+        elif [[ $st == Discharging ]] || (( cur > 300000 )); then
+            discharging=$((discharging + 1))
+        else
+            idle=$((idle + 1))
+        fi
+        if (( i < 3 )); then sleep 0.2; fi
+    done
+    if (( discharging >= 2 )); then echo discharging
+    elif (( charging >= 2 )); then echo charging
+    else echo idle
+    fi
+}
+
+status() {
+    local beh mode usb_on av ai cap st ct bv bi bt thr_s thr_e dir
+    mode=$(read_attr "$BEHAVIOUR")
+    beh=$(read_attr "$PROBE")
+    usb_on=$(read_attr "$USB/online")
+    av=$(read_attr "$USB/voltage_now")
+    ai=$(read_attr "$USB/current_now")
+    cap=$(read_attr "$BAT/capacity")
+    st=$(read_attr "$BAT/status")
+    ct=$(read_attr "$BAT/charge_type")
+    bv=$(read_attr "$BAT/voltage_now")
+    bi=$(read_attr "$BAT/current_now")
+    bt=$(read_attr "$BAT/temp")
+    thr_s=$(read_attr "$BAT/charge_control_start_threshold")
+    thr_e=$(read_attr "$BAT/charge_control_end_threshold")
+    dir=$(charge_direction 2>/dev/null || echo unknown)
+
+    printf 'behaviour:  %s\n' "$mode"
+    printf 'probe:      %s\n' "$beh"
+    printf 'battery:    %s%% %s %s  %s uV  %s uA  %s W  %s C  direction=%s\n' \
+        "$cap" "$st" "$ct" "$bv" "$bi" "$(power_w "$bv" "$bi")" \
+        "$(awk -v t="$bt" 'BEGIN { printf "%.1f", t/10 }')" "$dir"
+    printf 'adapter:    online=%s  %s uV  %s uA  %s W\n' \
+        "$usb_on" "$av" "$ai" "$(power_w "$av" "$ai")"
+    printf 'thresholds: start=%s end=%s (read only)\n' "$thr_s" "$thr_e"
+    printf 'charge_counter: %s\n' "$(read_attr "$BAT/charge_counter")"
+}
+
+release_owned() {
+    local mode
+    mode=$(read_mode 2>/dev/null || true)
+    [[ $mode == *"[inhibit-charge]"* ]] || return 0
+    bounded sh -c 'printf "auto\n" > "$1"' sh "$BEHAVIOUR" ||
+        { echo "release write failed; mode=$mode" >&2; return 1; }
+    wait_mode "[auto]" 20 >/dev/null ||
+        { echo 'release readback did not become [auto]' >&2; return 1; }
+    echo 'released inhibit-charge'
+}
+
+abort_hold() {
+    if [[ -z $owner ]]; then release_owned || exit 1; fi
+    die "$@"
+}
+
+sample_telemetry() { # phase index total
+    local phase=$1 idx=$2 total=$3
+    S_MODE=$(bounded cat "$BEHAVIOUR" 2>/dev/null || printf '?')
+    S_ONLINE=$(read_attr "$USB/online")
+    S_VBUS=$(read_attr "$USB/voltage_now")
+    S_TEMP=$(read_attr "$BAT/temp")
+    S_CAP=$(read_attr "$BAT/capacity")
+    S_STATUS=$(read_attr "$BAT/status")
+    S_CUR=$(read_attr "$BAT/current_now")
+    S_ELAPSED=$((SECONDS - START_SECS))
+    printf "sample phase=%s n=%s/%s elapsed=%ss behaviour='%s' online=%s usb_uV=%s temp=%s cap=%s status='%s' current_uA=%s\n" \
+        "$phase" "$idx" "$total" "$S_ELAPSED" "$S_MODE" "$S_ONLINE" "$S_VBUS" \
+        "$S_TEMP" "$S_CAP" "$S_STATUS" "$S_CUR"
+}
+
+validate_sample() { # min_soc
+    local min_soc=$1
+    SAMPLE_ERROR=
+    if ! same_charger; then
+        SAMPLE_ERROR='USB-C charger disconnected or replaced'
+        return 65
+    fi
+    if [[ $S_MODE != 'auto [inhibit-charge]' ]]; then
+        SAMPLE_ERROR="mode is '${S_MODE:-?}', not 'auto [inhibit-charge]'"
+        return 1
+    fi
+    if [[ $S_ONLINE != 1 ]]; then
+        SAMPLE_ERROR="adapter online is '${S_ONLINE:-?}', expected 1"
+        return 65
+    fi
+    # Do not let a failed charger contract recover under the original tap.
+    if ! adapter_allowed "$S_VBUS" "$(read_attr "$USB/current_now")" \
+        "$(read_attr "$USB/input_current_limit")"; then
+        SAMPLE_ERROR="adapter no longer eligible for bypass (usb_uV=$S_VBUS)"
+        return 65
+    fi
+    if ! is_int "$S_TEMP"; then
+        SAMPLE_ERROR="invalid battery temperature '${S_TEMP:-?}'"
+        return 1
+    fi
+    if (( S_TEMP >= 430 )); then
+        SAMPLE_ERROR="battery temperature ${S_TEMP} dC too hot to hold (>= 430 dC)"
+        return 1
+    fi
+    if ! is_int "$S_CAP"; then
+        SAMPLE_ERROR="invalid capacity '${S_CAP:-?}'"
+        return 1
+    fi
+    if (( S_CAP < min_soc )); then
+        SAMPLE_ERROR="battery ${S_CAP}% below ${min_soc}% floor"
+        return 1
+    fi
+    if [[ -z $S_STATUS || $S_STATUS == '?' ]]; then
+        SAMPLE_ERROR="invalid battery status '${S_STATUS:-?}'"
+        return 1
+    fi
+    if ! is_int "$S_CUR"; then
+        SAMPLE_ERROR="invalid current '${S_CUR:-?}'"
+        return 1
+    fi
+    if (( S_CUR > HOLD_LIMIT )); then
+        SAMPLE_ERROR="substantive battery discharge (${S_CUR} uA > ${HOLD_LIMIT} uA)"
+        return 1
+    fi
+    return 0
+}
+
+check_startup_budget() {
+    if [[ -n ${end_ticks:-} ]]; then
+        load_active && [[ $ACTIVE_ID == "$owner" && $ACTIVE_PHASE == held ]] || exit 0
+        read_clock && (( !end_ticks || ticks < end_ticks )) || exit 0
+    fi
+    local elapsed=$((SECONDS - START_SECS))
+    if (( elapsed >= STARTUP_LIMIT )); then
+        abort_hold "startup timeout after ${elapsed}s (limit ${STARTUP_LIMIT}s); hold released"
+    fi
+}
+
+sample_wait() {
+    if [[ -n $owner ]]; then
+        hold_sleep "$SAMPLE_SEC" "$end_ticks" || exit 0
+    else
+        sleep "$SAMPLE_SEC"
+    fi
+}
+
+set_behaviour() {
+    local want=$1 min_soc=${2:-20}
+    need_interface
+    [[ $ALLOW_NONROOT == 1 || $(id -u) == 0 ]] ||
+        die 'run as root (private attribute is root-only)'
+
+    local online cap temp dir mode
+    START_SECS=$SECONDS
+    if [[ $want == inhibit-charge ]]; then
+        online=$(read_attr "$USB/online")
+        cap=$(read_attr "$BAT/capacity")
+        temp=$(read_attr "$BAT/temp")
+        is_int "$HOLD_LIMIT" && (( HOLD_LIMIT > 0 && HOLD_LIMIT <= 150000 )) ||
+            die "invalid hold limit '${HOLD_LIMIT}' (must be 1..150000 uA; threshold may not be relaxed)"
+        is_int "$SETTLE_SAMPLES" && (( SETTLE_SAMPLES >= 1 )) ||
+            die "invalid settle sample count '${SETTLE_SAMPLES}'"
+        is_int "$OBSERVE_SAMPLES" && (( OBSERVE_SAMPLES >= MIN_STABLE_SAMPLES )) ||
+            die "invalid observe sample count '${OBSERVE_SAMPLES}' (need >= ${MIN_STABLE_SAMPLES})"
+        [[ $SAMPLE_SEC =~ ^[0-9]+([.][0-9]+)?$ ]] ||
+            die "invalid sample interval '${SAMPLE_SEC}'"
+        awk -v s="$SETTLE_SAMPLES" -v o="$OBSERVE_SAMPLES" -v i="$SAMPLE_SEC" \
+            'BEGIN { exit !(i > 0 && (s + o) * i < 35) }' ||
+            die 'settle+observe window must be positive and under 35 s'
+        is_int "$STARTUP_LIMIT" && (( STARTUP_LIMIT >= 1 && STARTUP_LIMIT <= 34 )) ||
+            die "invalid startup limit '${STARTUP_LIMIT}' (must be 1..34 s to keep startup < 35 s)"
+
+        [[ $online == 1 ]] || die 'no adapter input; bypass needs external power' 65
+        is_int "$cap" || die "invalid capacity '$cap'"
+        (( cap >= min_soc )) || die "battery ${cap}% below ${min_soc}% floor"
+        is_int "$temp" || die "invalid battery temperature '$temp'"
+        (( temp < 430 )) || die "battery ${temp} dC too hot to hold"
+        if [[ -n $owner ]]; then
+            # The pack updates every ~7.5 s. Re-reading the same notification
+            # at 200 ms intervals adds no evidence to an interactive start.
+            local current
+            dir=$(read_attr "$BAT/status")
+            current=$(read_attr "$BAT/current_now")
+            if [[ ${Y900_CHARGE_HOLD_REACQUIRE:-0} == 1 ]]; then
+                # Hold-run already enforces the stricter continuous discharge
+                # threshold; during a PPS re-negotiation the system may briefly
+                # draw up to that threshold while the firmware drops to auto.
+                [[ $dir == Charging || $dir == Full || $dir == 'Not charging' ]] &&
+                    is_int "$current" && (( current <= MAX_HOLD_DISCHARGE_UA )) ||
+                    die 'battery is discharging or telemetry is unavailable'
+            else
+                [[ $dir == Charging || $dir == Full || $dir == 'Not charging' ]] &&
+                    is_int "$current" && (( current <= HOLD_LIMIT )) ||
+                    die 'battery is discharging or telemetry is unavailable'
+            fi
+        else
+            dir=$(charge_direction) || die 'could not sample charge direction'
+            [[ $dir != discharging ]] || die 'battery is discharging; external supply not confirmed'
+        fi
+        local usb_v usb_i usb_limit
+        usb_v=$(read_attr "$USB/voltage_now")
+        usb_i=$(read_attr "$USB/current_now")
+        usb_limit=$(read_attr "$USB/input_current_limit")
+        is_int "$usb_i" || die "invalid USB input current '$usb_i'"
+        # During a PPS renegotiation the USB input current can be 0 for a
+        # moment while the controller re-asserts a hold.  Keep the strict
+        # >0 requirement for a fresh acquire, but allow 0 on reacquire; the
+        # voltage/limit capability and direction checks still apply.
+        if (( usb_i <= 0 )) && [[ ${Y900_CHARGE_HOLD_REACQUIRE:-0} != 1 ]]; then
+            die 'adapter reports no input current'
+        fi
+        adapter_allowed "$usb_v" "$usb_i" "$usb_limit" ||
+            die "adapter is not an eligible charging source (usb_uV=$usb_v usb_uA=$usb_i limit_uA=$usb_limit)" 65
+        probe || die 'read-only GET did not return a usable auto ACK'
+        mode=$(read_mode)
+        [[ $mode == *"[auto]"* ]] || die "current mode is '$mode', not [auto]; refusing"
+        check_startup_budget
+        # Only a standalone call owns its cleanup. Managed writes are
+        # serialized by FD 9 and released exclusively by hold-release.
+        if [[ -z $owner ]]; then trap 'release_owned || true; exit 130' INT TERM HUP; fi
+        # Check FD 7 in the writer, not before scheduling timeout and its child.
+        bounded bash -c '
+            . "$1" || exit 1
+            charger_ready || exit 65
+            if [[ -n $3 ]]; then
+                load_active && [[ $ACTIVE_ID == "$3" ]] || exit 65
+                if [[ ${Y900_CHARGE_HOLD_REACQUIRE:-0} == 1 ]]; then
+                    [[ $ACTIVE_PHASE == held ]] || exit 65
+                else
+                    [[ $ACTIVE_PHASE == acquiring ]] || exit 65
+                    start_pending "$Y900_CHARGE_CUTOFF" || exit 65
+                fi
+            fi
+            printf "inhibit-charge\n" > "$2"
+        ' bash "$COMMON_DIR/common.sh" "$BEHAVIOUR" "$owner" || {
+            if (( $? == 65 )); then die 'charger changed or request expired before inhibit' 65; fi
+            abort_hold 'inhibit write failed'
+        }
+        if ! wait_mode "[inhibit-charge]" 3 >/dev/null; then
+            abort_hold 'inhibit readback did not become [inhibit-charge]'
+        fi
+        # The sysfs write is not atomic with the Type-C check. Do not wait
+        # through a settle interval if the cable changed during the write.
+        charger_ready || abort_hold 'USB-C charger disconnected or replaced, or adapter ineligible during inhibit' 65
+        if [[ -n $owner ]]; then return 0; fi
+    fi
+
+    if [[ $want == inhibit-charge || $want == observe ]]; then
+        # Settle window: two firmware notification periods.  Old transition
+        # readings are recorded and checked for immediate hazards, but never
+        # averaged as steady state.
+        local i
+        for ((i = 1; i <= SETTLE_SAMPLES; i++)); do
+            check_startup_budget
+            sample_wait
+            check_startup_budget
+            sample_telemetry settle "$i" "$SETTLE_SAMPLES"
+            validate_sample "$min_soc" ||
+                abort_hold "settle sample ${i}/${SETTLE_SAMPLES}: ${SAMPLE_ERROR}; hold released" "$?"
+        done
+
+        # Stable observation window: at least one full notification period
+        # with multiple samples.  Keep the 150 mA limit unchanged.
+        local obs_sum=0 obs_abs=0 obs_n=0 neg_high=0 neg_run=0 abs_cur mean_cur mean_abs
+        for ((i = 1; i <= OBSERVE_SAMPLES; i++)); do
+            check_startup_budget
+            sample_wait
+            check_startup_budget
+            sample_telemetry observe "$i" "$OBSERVE_SAMPLES"
+            validate_sample "$min_soc" ||
+                abort_hold "observe sample ${i}/${OBSERVE_SAMPLES}: ${SAMPLE_ERROR}; hold released" "$?"
+            obs_sum=$((obs_sum + S_CUR))
+            abs_cur=$S_CUR
+            if (( abs_cur < 0 )); then abs_cur=$((-abs_cur)); fi
+            obs_abs=$((obs_abs + abs_cur))
+            obs_n=$((obs_n + 1))
+            if (( S_CUR < 0 )); then
+                neg_run=$((neg_run + 1))
+            else
+                neg_run=0
+            fi
+            if (( neg_run >= 2 )); then
+                printf 'stable summary: samples=%s mean_abs=%s uA mean=%s uA limit=%s uA (rejected before end)\n' \
+                    "$obs_n" "$((obs_abs / obs_n))" "$((obs_sum / obs_n))" "$HOLD_LIMIT"
+                abort_hold "sustained negative charging in stable window (two consecutive samples < 0, last ${S_CUR} uA at sample ${i}); hold released"
+            fi
+            if (( S_CUR <= -HOLD_LIMIT )); then
+                neg_high=$((neg_high + 1))
+                if (( neg_high >= 2 )); then
+                    printf 'stable summary: samples=%s mean_abs=%s uA mean=%s uA limit=%s uA (rejected before end)\n' \
+                        "$obs_n" "$((obs_abs / obs_n))" "$((obs_sum / obs_n))" "$HOLD_LIMIT"
+                    abort_hold "repeated high negative charging in stable window (${neg_high} samples <= -${HOLD_LIMIT} uA, last ${S_CUR} uA at sample ${i}); hold released"
+                fi
+            fi
+        done
+        check_startup_budget
+        (( obs_n >= MIN_STABLE_SAMPLES )) ||
+            abort_hold "stable window has only ${obs_n} samples (need >= ${MIN_STABLE_SAMPLES}); hold released"
+        mean_cur=$((obs_sum / obs_n))
+        mean_abs=$((obs_abs / obs_n))
+        printf 'stable summary: samples=%s mean_abs=%s uA mean=%s uA limit=%s uA\n' \
+            "$obs_n" "$mean_abs" "$mean_cur" "$HOLD_LIMIT"
+        if (( mean_abs > HOLD_LIMIT )); then
+            abort_hold "stable mean |battery current| ${mean_abs} uA exceeds ${HOLD_LIMIT} uA; hold released"
+        fi
+        if (( mean_cur <= -HOLD_LIMIT )); then
+            abort_hold "stable mean battery current ${mean_cur} uA is sustained negative charging; hold released"
+        fi
+        if [[ -n $owner ]]; then return 0; fi
+        trap - INT TERM HUP
+        status
+        return 0
+    fi
+
+    local prc=0
+    probe || prc=$?
+    if (( prc == 0 )); then
+        echo 'already auto; nothing written'
+        status
+        return 0
+    fi
+    (( prc == 9 )) || die "read-only GET failed (rc=$prc); not writing auto"
+    release_owned || die 'release refused or did not read back as [auto]'
+    status
+}
+
+watch() {
+    local n=${1:-12} i cap0 cc0
+    cap0=$(read_attr "$BAT/capacity")
+    cc0=$(read_attr "$BAT/charge_counter")
+    printf 't,behaviour,usb_online,usb_uV,usb_uA,usb_W,cap,status,bat_uV,bat_uA,bat_W,temp_dC,charge_counter\n'
+    for ((i = 0; i < n; i++)); do
+        local av ai bv bi bt
+        av=$(read_attr "$USB/voltage_now"); ai=$(read_attr "$USB/current_now")
+        bv=$(read_attr "$BAT/voltage_now"); bi=$(read_attr "$BAT/current_now")
+        bt=$(read_attr "$BAT/temp")
+        printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' \
+            "$(date +%s)" "$(read_attr "$BEHAVIOUR")" \
+            "$(read_attr "$USB/online")" "$av" "$ai" "$(power_w "$av" "$ai")" \
+            "$(read_attr "$BAT/capacity")" "$(read_attr "$BAT/status")" \
+            "$bv" "$bi" "$(power_w "$bv" "$bi")" "$bt" \
+            "$(read_attr "$BAT/charge_counter")"
+        sleep 5
+    done
+    printf 'delta: cap=%s -> %s, charge_counter=%s -> %s\n' \
+        "$cap0" "$(read_attr "$BAT/capacity")" "$cc0" "$(read_attr "$BAT/charge_counter")"
+}
+
+owner=
+case ${1:-status} in
+    status) status ;;
+    probe) probe ;;
+    acquire|observe|reacquire)
+        owner=${3:-}
+        load_active && [[ $owner == "$ACTIVE_ID" ]] || die 'no matching owner'
+        if [[ $1 == acquire ]]; then
+            [[ $ACTIVE_PHASE == acquiring ]] && start_pending "$Y900_CHARGE_CUTOFF" || exit 65
+            set_behaviour inhibit-charge "$2"
+        elif [[ $1 == reacquire ]]; then
+            [[ $ACTIVE_PHASE == held ]] || exit 65
+            export Y900_CHARGE_HOLD_REACQUIRE=1
+            set_behaviour inhibit-charge "$2"
+        else
+            [[ $ACTIVE_PHASE == held ]] || exit 0
+            end_ticks=$4
+            set_behaviour observe "$2"
+        fi
+        ;;
+    on) set_behaviour inhibit-charge "${2:-20}" ;;
+    off) set_behaviour auto ;;
+    watch) watch "${2:-12}" ;;
+    doctor)
+        status
+        echo "behaviour path: $BEHAVIOUR"
+        echo "probe path:     $PROBE"
+        echo "driver log:     dmesg | grep -i lenovo"
+        ;;
+    *)
+        echo "usage: $0 {status|probe|on [min_soc]|off|watch [samples]|doctor}" >&2
+        exit 2
+        ;;
+esac

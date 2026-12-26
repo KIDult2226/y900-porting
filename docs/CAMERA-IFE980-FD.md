@@ -2,8 +2,7 @@
 
 [返回 Y900 线](Y900.md) · [硬件能力矩阵](HARDWARE-MATRIX.md)
 
-SM8750 的 IFE0/1/2 Full 路径（`qcom_camss` IFE980 FD）已经在 `KIDult2226/linux` 分支 `y900/loom10` 合入，配套用户态 3A/标定工具与三摄切换 smoke 放在私有配方仓库
-`KIDult2226/y900-local-pkgs` 的 `packages/y900-fd-3a/`（`y900-fd-3a` 包）。
+SM8750 的 IFE0/1/2 Full 路径（`qcom_camss` IFE980 FD）已经在 `KIDult2226/linux` 分支 `y900/loom10` 合入，配套用户态 3A/标定工具与三摄切换 smoke 放在公开仓库 `KIDult2226/y900-porting` 的 `packages/y900-fd-3a/`（预编译包随公开 release `y900-device-support-*` 发布，当前已验 `0.1.5-1`；源码目录为 0.1.6）。
 
 ## 内核侧（`y900/loom10`）
 
@@ -43,7 +42,7 @@ cat /sys/module/ov13b10/parameters/y900_bggr      # Y
 | `ov13b10` | 后主（`tb522fu_rear_capture`） | CSIPHY2 → CSID0 → VFE0 (`/dev/video4`) | 4208×3120 → 1402×1040，GT9772B VCM AF 0..512 |
 | `ov02b10` | 后副 / 微距 | CSIPHY5 → CSID2 → VFE2 (`/dev/video12`) | 1600×1200 → 800×600，物理倒装默认 `ROTATE=180` |
 
-## 用户态工具（`y900-local-pkgs/packages/y900-fd-3a`）
+## 用户态工具（公开 `packages/y900-fd-3a/`；预编译包见公开 release）
 
 包 `y900-fd-3a 0.1.3-1`（`local-source`，配方内直接 vendor C 源码、推导的标定头文件、脚本和文档，无 vendor `.so`/模型）：
 

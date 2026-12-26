@@ -1,0 +1,316 @@
+#!/usr/bin/env bash
+# Each request includes a fixed boot-time cutoff, even if systemd queues it.
+#
+# Acquires the hold through the existing y900-bypass "on" path (which does
+# the read-only GET, auto ACK, supply/direction/temperature checks and its
+# own post-write hold verification).  This script adds only ownership state,
+# an independent expiry timer, and a bounded monitor that releases early on
+# stop, adapter loss, thermal/capacity floor, read failures or over-current.
+# It never loads, unloads or replaces a kernel module.
+set -euo pipefail
+
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=common.sh
+. "$DIR/common.sh"
+
+instance=${1:-}
+[[ $instance =~ ^(connected|[0-9]+)-([1-9][0-9]*-[0-9a-f]{32})-([1-9][0-9]{0,14})$ ]] || die 'expected duration, supply identity and activation cutoff'
+duration=${BASH_REMATCH[1]}
+requested=${BASH_REMATCH[2]}
+export Y900_CHARGE_CUTOFF=${BASH_REMATCH[3]}
+unit=${2:-manual}
+validate_duration "$duration" ||
+    die "duration must be connected or ${MIN_SEC}..${MAX_SEC} seconds; got '${duration}'"
+# Zero is internal only: a live connection has no time-based expiry.
+if [[ $duration == connected ]]; then duration=0; fi
+[[ -n $unit ]] || unit=manual
+[[ $unit =~ ^[A-Za-z0-9@._-]+$ ]] || die "invalid unit label '$unit'"
+
+require_root
+OFFLINE_GRACE_TICKS=$(offline_grace_ticks) ||
+    die "invalid Y900_CHARGE_OFFLINE_GRACE_SEC='${OFFLINE_GRACE_SEC}' (must be positive integer seconds)"
+# An accepted exit code before READY still fails Type=notify with 'protocol'.
+# Withdraw our own start job instead. Never report READY for a rejected cable.
+withdraw_start() {
+    log "$1"
+    if [[ -n ${NOTIFY_SOCKET:-} && $unit == "y900-charge-hold@$instance.service" ]]; then
+        trap - TERM INT HUP
+        exec "$SYSTEMCTL" --no-block stop "$unit"
+    fi
+    exit 65
+}
+start_pending "$Y900_CHARGE_CUTOFF" || withdraw_start 'expired charge request'
+bind_charger "$requested" || withdraw_start 'eligible charger absent or connection changed before startup'
+state_init
+
+exec 9>"$STATE_DIR/lock"
+flock -n 9 || die 'another y900-charge operation/state lock is active'
+
+if load_active; then
+    die "an owned hold already exists (id=${ACTIVE_ID} unit=${ACTIVE_UNIT} phase=${ACTIVE_PHASE}); refusing to take over"
+fi
+
+# Read-only preflight before creating state or writing anything.  Reuses
+# the exact GET/ACK and [auto] consistency rules of y900-bypass.
+if ! probe_out=$("$Y900_BYPASS" probe 2>&1); then
+    log "read-only preflight refused: ${probe_out}"
+    exit 9
+fi
+log "preflight: $(printf '%s' "$probe_out" | tr '\n' ' ')"
+
+id=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+[[ $id =~ ^[0-9a-f]{32}$ ]] || die 'could not generate hold id'
+token_secret=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+[[ $token_secret =~ ^[0-9a-f]{64}$ ]] || die 'could not generate ownership token'
+token=$(token_path "$id")
+(
+    umask 077
+    printf '%s\n' "$token_secret" > "$token"
+    chmod 600 "$token"
+) || { unset token_secret; die 'cannot write ownership token'; }
+unset token_secret
+
+now=$(date +%s)
+write_active "$id" "$unit" acquiring "$duration" "$now" 0 ||
+    { rm -f -- "$token"; die 'cannot write ownership state'; }
+
+# Connected holds use TimeoutStartSec + ExecStopPost, then the service watchdog.
+if (( duration )) && ! arm_expiry_timer "$id" "$((duration + 120))" pre; then
+    cleanup_owned_state "$id"
+    die 'cannot arm independent expiry timer; no inhibit write attempted'
+fi
+
+signal_release() {
+    trap - TERM INT HUP
+    exec 9>&-
+    log 'stop signal received; releasing owned hold'
+    if "$DIR/hold-release" --id "$id"; then
+        log 'released after stop signal'
+        exit 143
+    fi
+    log 'release after stop signal failed; retaining state for cleanup'
+    exit 1
+}
+trap signal_release TERM INT HUP
+
+# A withdrawn request must not leave this attachment in systemd's failed
+# state. A cleanup failure is a real fault, even after a clean cancellation.
+cancel_acquisition() {
+    local rc=$1
+    log "$2 (rc=$rc); cleaning up this hold only"
+    exec 9>&-
+    if ! "$DIR/hold-release" --id "$id"; then
+        log 'cleanup pending; retaining state for retry'
+        exit 1
+    fi
+    if (( rc == 65 )); then withdraw_start 'withdrawn before confirmation'; fi
+    exit "$rc"
+}
+
+start_pending "$Y900_CHARGE_CUTOFF" || cancel_acquisition 65 'request expired before write'
+"$Y900_BYPASS" acquire "$MIN_SOC" "$id" || cancel_acquisition "$?" 'charge request failed'
+start_pending "$Y900_CHARGE_CUTOFF" || cancel_acquisition 65 'late firmware response'
+
+if (( duration )); then
+    arm_expiry_timer "$id" "$((duration + 15))" || cancel_acquisition 1 'cannot arm exact expiry timer'
+    disarm_expiry_timer "$id" pre
+fi
+# Timer setup can block. Never publish a stale confirmation to another caller.
+[[ $(read_attr "$BEHAVIOUR") == 'auto [inhibit-charge]' &&
+   $(read_attr "$PROBE") == 'ack inhibit-charge input_suspend=0' ]] || cancel_acquisition 1 'inhibit not confirmed'
+charger_ready || cancel_acquisition 65 'USB-C charger disconnected or replaced, or adapter ineligible before confirmation'
+started=$(date +%s)
+start_pending "$Y900_CHARGE_CUTOFF" || cancel_acquisition 65 'request expired before confirmation'
+end_ticks=0
+deadline=0
+if (( duration )); then
+    end_ticks=$((ticks + duration * 100))
+    deadline=$((started + duration))
+fi
+write_active "$id" "$unit" held "$duration" "$started" "$deadline" || cancel_acquisition 1 'cannot record held state'
+
+exec 9>&-
+start_pending "$Y900_CHARGE_CUTOFF" || cancel_acquisition 65 'confirmation missed activation deadline'
+if [[ -n ${NOTIFY_SOCKET:-} ]]; then
+    systemd-notify --ready || cancel_acquisition 1 'cannot report readiness'
+fi
+log "hold active id=${id} unit=${unit} lifetime=${instance%%-*} deadline=${deadline}"
+
+# Read-only sampling uses FD 7, never the owner lock. Only this holder or
+# the ID-gated release helper can write auto. Do not start a second clock.
+# The initial settle/observe is best-effort; the loop below repeats all
+# safety checks and adds the transient PPS renegotiation grace.
+reason=
+"$Y900_BYPASS" observe "$MIN_SOC" "$id" "$end_ticks" ||
+    log 'initial stable observe did not complete; monitor loop will revalidate'
+mode_bad=0
+tel_bad=0
+discharge_bad=0
+charge_bad=0
+supply_bad_since=0
+transient_until=0
+need_reassert=0
+reassert_bad=0
+
+next_ping=0
+while [[ -z $reason ]] && read_clock && (( !end_ticks || ticks < end_ticks )); do
+    if ! load_active || [[ $ACTIVE_ID != "$id" || $ACTIVE_UNIT != "$unit" ]]; then
+        log 'owned hold state disappeared or changed; releasing nothing'
+        disarm_expiry_timer "$id"
+        disarm_expiry_timer "$id" pre
+        exit 0
+    fi
+
+    # PPS full-charge renegotiation can recreate the Type-C partner and USB
+    # power-supply devices. Keep the hold across a short outage (1-2 s), then
+    # bind the new attachment once the supply returns. Only a continuous
+    # outage/ineligibility for OFFLINE_GRACE_SEC releases the hold.
+    if ! charger_ready; then
+        if ! same_charger && [[ $(read_attr "$USB/online") == 1 && -d "$PARTNER" ]]; then
+            if rebind_charger; then
+                log "re-bound charger attachment ${attachment} after PPS renegotiation"
+            fi
+        fi
+        if ! charger_ready; then
+            transient_until=$((ticks + OFFLINE_GRACE_TICKS))
+            if (( supply_bad_since == 0 )); then
+                supply_bad_since=$ticks
+                log "charger temporarily unavailable; holding for up to ${OFFLINE_GRACE_SEC}s PPS renegotiation grace"
+            fi
+            if (( ticks - supply_bad_since >= OFFLINE_GRACE_TICKS )); then
+                reason="USB-C charger offline or ineligible for at least ${OFFLINE_GRACE_SEC}s"
+                break
+            fi
+        elif (( supply_bad_since != 0 )); then
+            transient_until=$((ticks + OFFLINE_GRACE_TICKS))
+            log "charger restored within ${OFFLINE_GRACE_SEC}s grace"
+            supply_bad_since=0
+        fi
+    elif (( supply_bad_since != 0 )); then
+        transient_until=$((ticks + OFFLINE_GRACE_TICKS))
+        log "charger restored within ${OFFLINE_GRACE_SEC}s grace"
+        supply_bad_since=0
+    fi
+    mode=$(bounded cat "$BEHAVIOUR" 2>/dev/null) || mode=
+    case $mode in
+        *"[auto]"*)
+            # Firmware may reset charge_behaviour to [auto] while PPS
+            # renegotiates the link. That is not an operator release if it
+            # coincides with the transient; re-assert inhibit-charge once the
+            # supply is eligible again. A steady-state external auto release
+            # (outside the grace window) still stops the hold immediately.
+            if (( supply_bad_since != 0 || ticks < transient_until )); then
+                if (( need_reassert == 0 )); then
+                    log 'charge mode reset to auto during PPS renegotiation; will re-assert inhibit-charge'
+                fi
+                need_reassert=1
+            else
+                reason='release observed externally'
+                break
+            fi
+            ;;
+        *"[inhibit-charge]"*) mode_bad=0; reassert_bad=0 ;;
+        *) mode_bad=$((mode_bad + 1)) ;;
+    esac
+    if (( mode_bad >= 3 )); then
+        reason='interface mode unreadable or inconsistent for 3 samples'
+        break
+    fi
+    if (( need_reassert )) && charger_ready; then
+        if "$Y900_BYPASS" reacquire "$MIN_SOC" "$id" >/dev/null 2>&1; then
+            mode=$(bounded cat "$BEHAVIOUR" 2>/dev/null) || mode=
+            if [[ $mode == *"[inhibit-charge]"* && $mode != *"[auto]"* ]]; then
+                log 're-asserted inhibit-charge after PPS renegotiation'
+                need_reassert=0
+                transient_until=0
+                reassert_bad=0
+            else
+                log "re-assert completed but mode is '${mode:-?}'"
+                reassert_bad=$((reassert_bad + 1))
+            fi
+        else
+            log 're-assert inhibit-charge failed while supply is ready'
+            reassert_bad=$((reassert_bad + 1))
+        fi
+        if (( reassert_bad >= 3 )); then
+            reason='failed to re-assert inhibit-charge after PPS renegotiation'
+            break
+        fi
+    fi
+
+    sample_bad=0
+    temp=$(read_attr "$BAT/temp")
+    cap=$(read_attr "$BAT/capacity")
+    cur=$(read_attr "$BAT/current_now")
+
+    if ! is_int "$temp"; then
+        sample_bad=1
+    elif (( temp >= MAX_TEMP )); then
+        reason="battery temperature ${temp} dC >= ${MAX_TEMP} dC"
+        break
+    fi
+
+    if ! is_int "$cap"; then
+        sample_bad=1
+    elif (( cap < MIN_SOC )); then
+        reason="battery capacity ${cap}% < ${MIN_SOC}% floor"
+        break
+    fi
+
+    if ! is_int "$cur"; then
+        sample_bad=1
+    else
+        if (( cur > MAX_HOLD_DISCHARGE_UA )); then
+            discharge_bad=$((discharge_bad + 1))
+        else
+            discharge_bad=0
+        fi
+        if (( cur < -MAX_HOLD_UA )); then
+            charge_bad=$((charge_bad + 1))
+        else
+            charge_bad=0
+        fi
+        if (( discharge_bad >= 2 )); then
+            reason="battery discharging (${cur} uA > ${MAX_HOLD_DISCHARGE_UA} uA)"
+            break
+        fi
+        if (( charge_bad >= 2 )); then
+            reason="battery still charging (${cur} uA < -${MAX_HOLD_UA} uA)"
+            break
+        fi
+    fi
+
+    if (( sample_bad )); then
+        tel_bad=$((tel_bad + 1))
+    else
+        tel_bad=0
+    fi
+    if (( tel_bad >= 3 )); then
+        reason='telemetry read failures repeated 3 times'
+        break
+    fi
+    # Only a healthy monitoring loop may keep the service watchdog alive.
+    if [[ -n ${WATCHDOG_USEC:-} ]] && (( ticks >= next_ping )); then
+        systemd-notify WATCHDOG=1 || { reason='monitor watchdog unavailable'; break; }
+        next_ping=$((ticks + WATCHDOG_USEC / 30000))
+    fi
+
+    hold_sleep "$POLL_SEC" "$end_ticks" || break
+done
+
+if [[ -z $reason ]]; then
+    if (( end_ticks && ticks >= end_ticks )); then
+        reason='requested duration expired'
+    else
+        reason='monitor clock unavailable'
+    fi
+fi
+log "releasing: ${reason}"
+if "$DIR/hold-release" --id "$id"; then
+    disarm_expiry_timer "$id"
+    disarm_expiry_timer "$id" pre
+    log 'released cleanly'
+    exit 0
+fi
+log 'release failed; ownership state retained for expiry timer/ExecStopPost'
+exit 1

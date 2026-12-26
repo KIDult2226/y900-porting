@@ -1,0 +1,241 @@
+diff -r board-base/src/meson.build board-new/src/meson.build
+--- board-base/src/meson.build	2026-12-13 21:47:55.782564463 +0800
++++ board-new/src/meson.build	2026-12-13 21:51:00.216657753 +0800
+@@ -92,6 +92,7 @@
+   'ppd-action-trickle-charge.c',
+   'ppd-action-amdgpu-panel-power.c',
+   'ppd-action-amdgpu-dpm.c',
++  'ppd-driver-y900.c',
+   'ppd-driver-intel-pstate.c',
+   'ppd-driver-amd-pstate.c',
+   'ppd-driver-cpufreq.c',
+diff -r board-base/src/power-profiles-daemon.c board-new/src/power-profiles-daemon.c
+--- board-base/src/power-profiles-daemon.c	2026-12-13 21:47:55.782408488 +0800
++++ board-new/src/power-profiles-daemon.c	2026-12-13 21:51:00.218657772 +0800
+@@ -150,6 +150,7 @@
+ #include "ppd-action-amdgpu-dpm.h"
+ #include "ppd-driver-placeholder.h"
+ #include "ppd-driver-platform-profile.h"
++#include "ppd-driver-y900.h"
+ #include "ppd-driver-intel-pstate.h"
+ #include "ppd-driver-amd-pstate.h"
+ #include "ppd-driver-cpufreq.h"
+@@ -161,6 +162,7 @@
+   /* Hardware specific profile drivers */
+   ppd_driver_fake_get_type,
+   ppd_driver_platform_profile_get_type,
++  ppd_driver_y900_get_type,
+   ppd_driver_intel_pstate_get_type,
+   ppd_driver_amd_pstate_get_type,
+ 
+diff -r board-base/src/ppd-driver-y900.c board-new/src/ppd-driver-y900.c
+--- board-base/src/ppd-driver-y900.c	1970-01-01 08:00:00.000000000 +0800
++++ board-new/src/ppd-driver-y900.c	2026-12-13 21:58:45.614261077 +0800
+@@ -0,0 +1,129 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later */
++#define G_LOG_DOMAIN "Y900"
++
++#include <gio/gio.h>
++#include <string.h>
++#include "ppd-driver-y900.h"
++#include "ppd-utils.h"
++
++#define GPU_PATH "/sys/class/devfreq/3d00000.gpu/"
++#define GPU_DEFAULT "160000000"
++#define GPU_PERFORMANCE "607000000"
++
++struct _PpdDriverY900 {
++  PpdDriverPlatform parent_instance;
++  char *min_path;
++  PpdProfile profile;
++  gboolean raised;
++};
++
++G_DEFINE_TYPE (PpdDriverY900, ppd_driver_y900, PPD_TYPE_DRIVER_PLATFORM)
++
++static GObject *
++ppd_driver_y900_constructor (GType type, guint n_params, GObjectConstructParam *params)
++{
++  GObject *obj = G_OBJECT_CLASS (ppd_driver_y900_parent_class)->constructor (type, n_params, params);
++  g_object_set (obj, "driver-name", "y900-adreno", "profiles", PPD_PROFILE_ALL, NULL);
++  return obj;
++}
++
++static PpdProbeResult
++ppd_driver_y900_probe (PpdDriver *driver)
++{
++  static const char compatible[] = "lenovo,y900\0qcom,sm8750";
++  PpdDriverY900 *self = PPD_DRIVER_Y900 (driver);
++  g_autofree char *dt = ppd_utils_get_sysfs_path ("/sys/firmware/devicetree/base/compatible");
++  g_autofree char *opps = ppd_utils_get_sysfs_path (GPU_PATH "available_frequencies");
++  g_autofree char *governor = ppd_utils_get_sysfs_path (GPU_PATH "governor");
++  g_autofree char *board = NULL, *list = NULL, *gov = NULL, *floor = NULL;
++  g_auto(GStrv) freqs = NULL;
++  gsize length;
++
++  if (!g_file_get_contents (dt, &board, &length, NULL) || length < sizeof compatible ||
++      memcmp (board, compatible, sizeof compatible) != 0 ||
++      !g_file_get_contents (governor, &gov, NULL, NULL) || !g_str_equal (g_strstrip (gov), "simple_ondemand") ||
++      !g_file_get_contents (opps, &list, NULL, NULL))
++    return PPD_PROBE_RESULT_FAIL;
++
++  freqs = g_strsplit_set (list, " \t\n", -1);
++  if (!g_strv_contains ((const char * const *) freqs, GPU_PERFORMANCE) ||
++      !g_strv_contains ((const char * const *) freqs, GPU_DEFAULT))
++    return PPD_PROBE_RESULT_FAIL;
++
++  self->min_path = ppd_utils_get_sysfs_path (GPU_PATH "min_freq");
++  if (!g_file_get_contents (self->min_path, &floor, NULL, NULL))
++    return PPD_PROBE_RESULT_FAIL;
++  if (!g_str_equal (g_strstrip (floor), GPU_DEFAULT)) {
++    /* At startup msm_devfreq_active() can hold a boost for one 50ms
++     * interval. Only take ownership after observing the idle floor. */
++    g_usleep (60 * 1000);
++    g_clear_pointer (&floor, g_free);
++    if (!g_file_get_contents (self->min_path, &floor, NULL, NULL) ||
++        !g_str_equal (g_strstrip (floor), GPU_DEFAULT))
++      return PPD_PROBE_RESULT_FAIL;
++  }
++  return PPD_PROBE_RESULT_SUCCESS;
++}
++
++/* The first frames after idle can miss several vblanks before the 50 ms
++ * ondemand sample. Raise only the active floor, never force a clock, touch
++ * runtime PM, change the thermal ceiling or vote for display bandwidth. */
++static gboolean
++set_floor (PpdDriverY900 *self, PpdProfile profile, GError **error)
++{
++  gboolean raise = profile == PPD_PROFILE_PERFORMANCE;
++
++  /* A read returns the aggregate PM QoS minimum, including MSM's transient
++   * boost and the thermal cap. A write changes only user_min_freq_req.
++   * Track our vote: a boost must never prevent releasing it on sleep/exit. */
++  if (raise == self->raised)
++    return TRUE;
++  if (!ppd_utils_write (self->min_path, raise ? GPU_PERFORMANCE : GPU_DEFAULT, error))
++    return FALSE;
++  self->raised = raise;
++  return TRUE;
++}
++
++static gboolean
++ppd_driver_y900_activate (PpdDriver *driver, PpdProfile profile,
++                          PpdProfileActivationReason reason, GError **error)
++{
++  PpdDriverY900 *self = PPD_DRIVER_Y900 (driver);
++  if (!set_floor (self, profile, error))
++    return FALSE;
++  self->profile = profile;
++  return TRUE;
++}
++
++static gboolean
++ppd_driver_y900_sleep (PpdDriver *driver, gboolean start, GError **error)
++{
++  PpdDriverY900 *self = PPD_DRIVER_Y900 (driver);
++  return set_floor (self, start ? PPD_PROFILE_BALANCED : self->profile, error);
++}
++
++static void
++ppd_driver_y900_finalize (GObject *object)
++{
++  PpdDriverY900 *self = PPD_DRIVER_Y900 (object);
++  g_autoptr(GError) error = NULL;
++  if (self->profile == PPD_PROFILE_PERFORMANCE && !set_floor (self, PPD_PROFILE_BALANCED, &error))
++    g_warning ("Cannot release GPU floor: %s", error->message);
++  g_free (self->min_path);
++  G_OBJECT_CLASS (ppd_driver_y900_parent_class)->finalize (object);
++}
++
++static void
++ppd_driver_y900_class_init (PpdDriverY900Class *klass)
++{
++  G_OBJECT_CLASS (klass)->constructor = ppd_driver_y900_constructor;
++  G_OBJECT_CLASS (klass)->finalize = ppd_driver_y900_finalize;
++  PPD_DRIVER_CLASS (klass)->probe = ppd_driver_y900_probe;
++  PPD_DRIVER_CLASS (klass)->activate_profile = ppd_driver_y900_activate;
++  PPD_DRIVER_CLASS (klass)->prepare_to_sleep = ppd_driver_y900_sleep;
++}
++
++static void
++ppd_driver_y900_init (PpdDriverY900 *self)
++{
++}
+diff -r board-base/src/ppd-driver-y900.h board-new/src/ppd-driver-y900.h
+--- board-base/src/ppd-driver-y900.h	1970-01-01 08:00:00.000000000 +0800
++++ board-new/src/ppd-driver-y900.h	2026-12-13 21:50:20.637228460 +0800
+@@ -0,0 +1,7 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later */
++#pragma once
++
++#include "ppd-driver-platform.h"
++
++#define PPD_TYPE_DRIVER_Y900 (ppd_driver_y900_get_type ())
++G_DECLARE_FINAL_TYPE (PpdDriverY900, ppd_driver_y900, PPD, DRIVER_Y900, PpdDriverPlatform)
+diff -r board-base/tests/integration_test.py board-new/tests/integration_test.py
+--- board-base/tests/integration_test.py	2026-12-13 21:47:55.785005114 +0800
++++ board-new/tests/integration_test.py	2026-12-13 21:58:45.616261059 +0800
+@@ -2197,6 +2197,63 @@
+             self.read_file_contents(max0), self.X1E_FREQS.split()[-1].encode() + b"\n"
+         )
+ 
++    def create_y900_gpu(self, freqs, minimum="160000000"):
++        root = self.testbed.get_root_dir()
++        dt = os.path.join(root, "sys/firmware/devicetree/base")
++        gpu = os.path.join(root, "sys/class/devfreq/3d00000.gpu")
++        os.makedirs(dt, exist_ok=True)
++        os.makedirs(gpu, exist_ok=True)
++        self.write_file_contents(os.path.join(dt, "compatible"), b"lenovo,y900\0qcom,sm8750\0")
++        self.write_file_contents(os.path.join(gpu, "governor"), "simple_ondemand\n")
++        self.write_file_contents(os.path.join(gpu, "available_frequencies"), freqs)
++        floor = os.path.join(gpu, "min_freq")
++        self.write_file_contents(floor, minimum)
++        return floor
++
++    def test_y900_performance_lifetime(self):
++        """Raise GPU floor only in performance; drop it for sleep and on stop."""
++        self.create_cpufreq_policy("policy0", "scmi", self.POLICY0_FREQS)
++        floor = self.create_y900_gpu("160000000 607000000 1100000000\n")
++        _, logind, _ = self.start_dbus_template("logind", {})
++        self.start_daemon()
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
++        self.assert_file_eventually_contains(floor, "607000000")
++        for start, freq in [(True, "160000000"), (False, "607000000")]:
++            logind.EmitSignal("org.freedesktop.login1.Manager", "PrepareForSleep", "b", [start])
++            self.assert_file_eventually_contains(floor, freq)
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("power-saver"))
++        self.assert_file_eventually_contains(floor, "160000000")
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
++        self.assert_file_eventually_contains(floor, "607000000")
++        self.stop_daemon()
++        self.assert_file_eventually_contains(floor, "160000000")
++
++    def test_y900_boost_during_profile_change(self):
++        """A kernel boost can mask the userspace minimum on both transitions."""
++        self.create_cpufreq_policy("policy0", "scmi", self.POLICY0_FREQS)
++        floor = self.create_y900_gpu("160000000 607000000 1100000000")
++        self.start_daemon()
++        for profile, expected in [("performance", b"607000000"), ("balanced", b"160000000")]:
++            self.write_file_contents(floor, "1100000000")
++            self.set_dbus_property("ActiveProfile", GLib.Variant.new_string(profile))
++            self.assertEqual(self.read_file_contents(floor), expected)
++
++    def test_y900_unsupported_opp(self):
++        """A different GPU operating point table must not receive a guessed value."""
++        self.create_cpufreq_policy("policy0", "scmi", self.POLICY0_FREQS)
++        floor = self.create_y900_gpu("160000000 1100000000\n")
++        self.start_daemon()
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
++        self.assertEqual(self.read_file_contents(floor), b"160000000")
++
++    def test_y900_preserve_existing_floor(self):
++        """A pre-existing non-default policy belongs to its owner."""
++        self.create_cpufreq_policy("policy0", "scmi", self.POLICY0_FREQS)
++        floor = self.create_y900_gpu("160000000 222000000 607000000", "222000000")
++        self.start_daemon()
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
++        self.assertEqual(self.read_file_contents(floor), b"222000000")
++
+     def test_cpufreq_caps_reapply_on_resume(self):
+         """The profile is re-applied after resume, when firmware drops it"""
+         max0 = self.create_cpufreq_policy("policy0", "scmi", self.X1E_FREQS)

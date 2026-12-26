@@ -1,0 +1,51 @@
+# Maintainer: KIDult2226
+# Y900 local package: exact stock Android Dolby DAP2 speaker processing.
+pkgname=y900-dolby-dap
+pkgver=1.0.0
+pkgrel=4
+pkgdesc='Exact stock Android Dolby DAP2 processing for Y900 internal speakers (Bionic helper + PipeWire LADSPA bridge)'
+arch=('aarch64')
+url='https://github.com/KIDult2226/y900-porting'
+license=('custom')
+depends=('pipewire')
+# The service verifies SHA256SUMS generated in package(). Do not let
+# makepkg's post-package strip phase rewrite the plugin, helper or vendor libs.
+options=(!strip)
+source=(
+  'y900-dolby-dap-src-4b8b7960.tar.gz'
+  'y900-dolby-runtime-20261225.tar.zst'
+)
+sha256sums=(
+  '4293b70daaafaae8c05c98535921cff3b5028d28706282cc0cfd8d18cac8ed0d'
+  'eb91e9b88041b8f3321a3642759023de92e6a07f2b5b2b1bb469a07558c14f51'
+)
+
+build() {
+  cd "$srcdir/y900-dolby-dap"
+  cc -std=gnu11 -O3 -fPIC -shared -Wall -Wextra -Werror \
+    bridge/y900_dap_bridge.c -o "$srcdir/y900_dap_bridge.so"
+}
+
+package() {
+  install -d "$pkgdir"
+  # Private runtime: Android linker/helper/vendor libs + DMS profile dumps.
+  cp -a "$srcdir/usr" "$pkgdir/"
+
+  install -Dm755 "$srcdir/y900_dap_bridge.so" \
+    "$pkgdir/usr/lib/y900-dolby/y900_dap_bridge.so"
+  install -Dm644 "$srcdir/y900-dolby-dap/config/dolby.conf" \
+    "$pkgdir/usr/share/y900-dolby/dolby.conf"
+  install -Dm644 "$srcdir/y900-dolby-dap/service/y900-dolby.service" \
+    "$pkgdir/usr/lib/systemd/user/y900-dolby.service"
+  install -Dm755 "$srcdir/y900-dolby-dap/scripts/y900-dolby-run" \
+    "$pkgdir/usr/bin/y900-dolby-run"
+  install -Dm755 "$srcdir/y900-dolby-dap/scripts/y900-dolby-switch" \
+    "$pkgdir/usr/bin/y900-dolby-switch"
+  install -Dm644 "$srcdir/y900-dolby-dap/README.md" \
+    "$pkgdir/usr/share/doc/$pkgname/README.md"
+
+  (cd "$pkgdir" &&
+    find usr/lib/y900-dolby usr/share/y900-dolby -type f ! -name SHA256SUMS -print0 |
+      sort -z | xargs -0 sha256sum | sed 's#  #  /#' > "$srcdir/SHA256SUMS")
+  install -Dm644 "$srcdir/SHA256SUMS" "$pkgdir/usr/share/y900-dolby/SHA256SUMS"
+}

@@ -1,0 +1,22 @@
+[Unit]
+Description=Y900 one-shot Dux charge snapshot
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/y900-bypass-bar status
+StandardInput=null
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=7
+TimeoutStopSec=1
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes

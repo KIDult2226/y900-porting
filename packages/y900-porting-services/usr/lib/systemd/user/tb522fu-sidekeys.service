@@ -1,0 +1,16 @@
+[Unit]
+Description=Y900 orientation-aware chassis volume buttons
+PartOf=graphical-session.target
+After=graphical-session.target dms.service
+ConditionEnvironment=NIRI_SOCKET
+ConditionEnvironment=XDG_SESSION_ID
+ConditionFileIsExecutable=%h/.local/libexec/tb522fu-media-key
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -IB /usr/local/libexec/tb522fu-sidekeys
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

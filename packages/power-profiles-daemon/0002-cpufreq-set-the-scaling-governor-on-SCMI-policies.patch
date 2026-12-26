@@ -1,0 +1,645 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: prep <prep@local>
+Date: Sun, 13 Dec 2026 21:10:37 +0800
+Subject: [PATCH] cpufreq: set the scaling governor on SCMI policies
+
+The caps method only changed scaling_max_freq, so on an Arm machine whose
+cpufreq driver has no energy-performance preference the performance profile
+left the CPU on schedutil at full speed, and the power-saver cap was the only
+thing making the profiles differ. Both this machine's SCMI policies run
+schedutil, ondemand, performance and userspace.
+
+Run the performance profile with the performance governor, and the balanced
+and power-saver profiles with schedutil, still capping power-saver and a
+configured balanced share of the highest non-boost frequency. Starting
+schedutil resets schedutil/rate_limit_us to the kernel default, so keep the
+value each policy started with and write it back. Never write powersave, which
+pins the CPU at schedutil's floor, and never write scaling_min_freq, so no
+profile leaves a CPU floor behind.
+
+A policy that appears after startup joins on the next profile change. Probe
+requires schedutil, so a policy that can't run the profiles keeps the
+placeholder driver rather than fighting another tool's governor. The governor,
+the rate limit and the cap are put back when the daemon stops as before, and
+the active profile is re-applied after resume, as SCMI firmware may drop them.
+
+Tests cover the three profiles' governors, the restored rate limit, an
+untouched minimum, the schedutil requirement and re-applying after resume.
+---
+ README.md                 |  25 ++--
+ src/ppd-driver-cpufreq.c  | 286 +++++++++++++++++++++++++++++++++-----
+ tests/integration_test.py | 122 +++++++++++++++-
+ 3 files changed, 389 insertions(+), 44 deletions(-)
+
+diff --git a/README.md b/README.md
+index cf61265..3671fc1 100644
+--- a/README.md
++++ b/README.md
+@@ -280,12 +280,17 @@ battery and on AC alike.
+ 
+ On machines whose CPU frequency is managed by Arm SCMI or Qualcomm firmware,
+ such as the Qualcomm Snapdragon X series, the driver caps each policy's
+-`scaling_max_freq` instead. "power-saver" caps it at the highest available
+-frequency at or below 60% of the policy's highest non-boost frequency, or the
+-lowest one. "balanced" and "performance" lift the cap. Until a cap is set,
+-`scaling_max_freq` is left alone, and the boost switch always is. This is used
+-if every CPU frequency policy uses the `scmi` or `qcom-cpufreq-hw` scaling
+-driver and none has an energy-performance preference:
++`scaling_max_freq` and sets its scaling governor. "performance" runs the CPUs
++with the `performance` governor, uncapped. "balanced" runs `schedutil`,
++uncapped. "power-saver" runs `schedutil`, and caps `scaling_max_freq` at the
++highest available frequency at or below 60% of the policy's highest non-boost
++frequency, or the lowest one. Until a cap is set, `scaling_max_freq` is left
++alone, and the boost switch always is. Switching back to `schedutil` resets its
++`schedutil/rate_limit_us` to the kernel default, so the driver writes back the
++value the policy started with. `scaling_min_freq` is never written, so no
++profile leaves a CPU floor behind. This is used if every CPU frequency policy
++uses the `scmi` or `qcom-cpufreq-hw` scaling driver, offers the `schedutil`
++governor, and none has an energy-performance preference:
+ 
+ ```sh
+ $ cat /sys/devices/system/cpu/cpufreq/policy*/scaling_driver
+@@ -304,9 +309,11 @@ BalancedMaxFrequency=75%
+ ```
+ 
+ The caps apply on battery and on AC alike. The daemon reads them at startup and
+-lifts them when it stops. A policy whose CPUs are all offline can't be written,
+-so it keeps its previous cap until the next profile change, or after the daemon
+-stops, until it is written again.
++puts the governor, the schedutil rate limit and the cap back when it stops, and
++re-applies the active profile after resume, in case firmware dropped them. A
++policy whose CPUs are all offline can't be written, so it keeps its previous
++cap until the next profile change, or after the daemon stops, until it is
++written again.
+ 
+ ## Multiple driver and multiple action operations
+ 
+diff --git a/src/ppd-driver-cpufreq.c b/src/ppd-driver-cpufreq.c
+index cdbad71..0cd94fc 100644
+--- a/src/ppd-driver-cpufreq.c
++++ b/src/ppd-driver-cpufreq.c
+@@ -19,8 +19,12 @@
+  *   frequency.
+  *
+  * - caps: each policy's scaling_max_freq, at a share of the policy's highest
+- *   non-boost frequency. Used where boost is off by default or absent, so it
+- *   can't tell the profiles apart.
++ *   non-boost frequency, and its scaling governor. Used where boost is off by
++ *   default or absent, so it can't tell the profiles apart. The performance
++ *   profile runs the CPUs with the "performance" governor, balanced and
++ *   power-saver with "schedutil", which keeps the schedutil rate limit the
++ *   policy started with. scaling_min_freq is never written, so no profile
++ *   leaves a floor behind.
+  *
+  * It is only used when every cpufreq policy runs a scaling driver listed for
+  * one of the methods. Any other system keeps its current driver.
+@@ -76,6 +80,28 @@ static const char * const settings_keys[] = {
+   NULL
+ };
+ 
++/* What a policy had when the driver first saw it, to put back when the daemon
++ * stops. The values are NULL when the policy's CPUs were all offline then. */
++typedef struct {
++  char *path;
++  char *governor;
++  char *max_freq;      /* cpuinfo_max_freq, the hardware limit */
++  char *rate_limit_us;
++  gboolean capped;     /* we set a cap that is still in place */
++} CapsPolicy;
++
++static void
++caps_policy_free (CapsPolicy *policy)
++{
++  g_free (policy->path);
++  g_free (policy->governor);
++  g_free (policy->max_freq);
++  g_free (policy->rate_limit_us);
++  g_free (policy);
++}
++
++G_DEFINE_AUTOPTR_CLEANUP_FUNC (CapsPolicy, caps_policy_free)
++
+ struct _PpdDriverCpufreq
+ {
+   PpdDriverCpu  parent_instance;
+@@ -83,7 +109,7 @@ struct _PpdDriverCpufreq
+   CpufreqMethod method;
+   PpdProfile activated_profile;
+   char *boost_path;
+-  gboolean capped; /* a cap of ours may be set */
++  GPtrArray *policies; /* CapsPolicy, the policies the caps method drives */
+   guint power_saver_percent;
+   guint balanced_percent;
+ };
+@@ -286,8 +312,111 @@ probe_boost (PpdDriverCpufreq *cpufreq)
+   return PPD_PROBE_RESULT_SUCCESS;
+ }
+ 
++static char *
++read_control (const char  *path,
++              GError     **error)
++{
++  g_autofree char *contents = NULL;
++
++  if (!g_file_get_contents (path, &contents, NULL, error))
++    return NULL;
++
++  return g_strdup (g_strstrip (contents));
++}
++
++/* Writes only when the value differs, so a profile that is already in place
++ * leaves sysfs alone */
++static gboolean
++write_control (const char  *path,
++               const char  *value,
++               GError     **error)
++{
++  g_autofree char *current = read_control (path, NULL);
++
++  if (g_strcmp0 (current, value) == 0)
++    return TRUE;
++
++  return ppd_utils_write (path, value, error);
++}
++
++static gboolean
++governor_in_list (const char *path,
++                  const char *governor)
++{
++  g_autofree char *contents = NULL;
++  g_auto(GStrv) tokens = NULL;
++
++  if (!g_file_get_contents (path, &contents, NULL, NULL))
++    return FALSE;
++
++  tokens = g_strsplit_set (g_strstrip (contents), " \t\n", -1);
++  return g_strv_contains ((const char * const *) tokens, governor);
++}
++
++static CapsPolicy *
++caps_policy_for (PpdDriverCpufreq *cpufreq,
++                 const char       *dir)
++{
++  for (guint i = 0; i < cpufreq->policies->len; i++) {
++    CapsPolicy *policy = g_ptr_array_index (cpufreq->policies, i);
++
++    if (g_strcmp0 (policy->path, dir) == 0)
++      return policy;
++  }
++
++  return NULL;
++}
++
++/* Adds a policy to those the caps method drives, with the settings it starts
++ * with. Returns NULL when the policy can't run the profiles, as on a machine
++ * whose cpufreq driver has no schedutil governor. */
++static CapsPolicy *
++caps_add_policy (PpdDriverCpufreq *cpufreq,
++                 const char       *dir)
++{
++  g_autofree char *epp = g_build_filename (dir, "energy_performance_preference", NULL);
++  g_autofree char *epp_val = g_build_filename (dir, "energy_performance_preference_val", NULL);
++  g_autofree char *gov_list = g_build_filename (dir, "scaling_available_governors", NULL);
++  g_autofree char *gov_path = g_build_filename (dir, "scaling_governor", NULL);
++  g_autofree char *max_path = g_build_filename (dir, "cpuinfo_max_freq", NULL);
++  g_autofree char *rate_path = g_build_filename (dir, "schedutil", "rate_limit_us", NULL);
++  g_autoptr(CapsPolicy) policy = NULL;
++  g_autoptr(GError) error = NULL;
++
++  /* Leave an energy-performance preference to the drivers that use it */
++  if (g_file_test (epp, G_FILE_TEST_EXISTS) || g_file_test (epp_val, G_FILE_TEST_EXISTS)) {
++    g_debug ("%s has an energy-performance preference", dir);
++    return NULL;
++  }
++
++  if (!governor_in_list (gov_list, "schedutil")) {
++    g_debug ("%s does not offer the schedutil governor", dir);
++    return NULL;
++  }
++
++  policy = g_new0 (CapsPolicy, 1);
++  policy->path = g_strdup (dir);
++  policy->governor = read_control (gov_path, &error);
++  if (policy->governor == NULL && !g_error_matches (error, G_IO_ERROR, G_IO_ERROR_BUSY)) {
++    g_debug ("Could not read the governor of %s: %s", dir, error->message);
++    return NULL;
++  }
++
++  policy->max_freq = read_control (max_path, NULL);
++  /* Starting schedutil resets its rate limit, so keep the current one */
++  policy->rate_limit_us = read_control (rate_path, NULL);
++
++  g_debug ("%s runs governor %s, hardware limit %s, schedutil rate limit %s",
++           dir,
++           policy->governor ? policy->governor : "unknown",
++           policy->max_freq ? policy->max_freq : "unknown",
++           policy->rate_limit_us ? policy->rate_limit_us : "unknown");
++
++  return g_steal_pointer (&policy);
++}
++
+ static PpdProbeResult
+-probe_caps (void)
++probe_caps (PpdDriverCpufreq *cpufreq)
+ {
+   g_autoptr(GPtrArray) dirs = NULL;
+ 
+@@ -297,18 +426,15 @@ probe_caps (void)
+   dirs = list_policy_dirs ();
+   for (guint i = 0; i < dirs->len; i++) {
+     const char *dir = g_ptr_array_index (dirs, i);
+-    g_autofree char *epp = g_build_filename (dir, "energy_performance_preference", NULL);
+-    g_autofree char *epp_val = g_build_filename (dir, "energy_performance_preference_val", NULL);
+     g_autofree char *max_freq = g_build_filename (dir, "scaling_max_freq", NULL);
+     g_autofree char *cap = NULL;
++    g_autoptr(CapsPolicy) policy = NULL;
+     g_autoptr(GError) error = NULL;
+     int fd;
+ 
+-    /* Leave an energy-performance preference to the drivers that use it */
+-    if (g_file_test (epp, G_FILE_TEST_EXISTS) || g_file_test (epp_val, G_FILE_TEST_EXISTS)) {
+-      g_debug ("%s has an energy-performance preference", dir);
++    policy = caps_add_policy (cpufreq, dir);
++    if (policy == NULL)
+       return PPD_PROBE_RESULT_FAIL;
+-    }
+ 
+     fd = g_open (max_freq, O_WRONLY);
+     if (fd == -1) {
+@@ -323,9 +449,11 @@ probe_caps (void)
+       g_debug ("Could not compute a cap for %s: %s", dir, error->message);
+       return PPD_PROBE_RESULT_FAIL;
+     }
++
++    g_ptr_array_add (cpufreq->policies, g_steal_pointer (&policy));
+   }
+ 
+-  return PPD_PROBE_RESULT_SUCCESS;
++  return cpufreq->policies->len > 0 ? PPD_PROBE_RESULT_SUCCESS : PPD_PROBE_RESULT_FAIL;
+ }
+ 
+ static PpdProbeResult
+@@ -338,7 +466,7 @@ ppd_driver_cpufreq_probe (PpdDriver *driver)
+     return PPD_PROBE_RESULT_SUCCESS;
+   }
+ 
+-  if (probe_caps () == PPD_PROBE_RESULT_SUCCESS) {
++  if (probe_caps (cpufreq) == PPD_PROBE_RESULT_SUCCESS) {
+     cpufreq->method = CPUFREQ_METHOD_CAPS;
+     return PPD_PROBE_RESULT_SUCCESS;
+   }
+@@ -377,32 +505,68 @@ profile_to_percent (PpdDriverCpufreq *cpufreq,
+ }
+ 
+ /* Until a cap is set, scaling_max_freq is left alone. A policy whose CPUs
+- * are all offline returns EBUSY, and is capped the next time a profile is
++ * are all offline returns EBUSY, and gets the profile the next time one is
+  * applied. The kernel keeps the cap of a policy that goes offline, or
+- * through suspend. */
++ * through suspend. scaling_min_freq is never written, so no profile sets a
++ * CPU floor. */
+ static gboolean
+-apply_caps (PpdDriverCpufreq  *cpufreq,
+-            guint              percent,
+-            GError           **error)
++caps_apply_profile (PpdDriverCpufreq  *cpufreq,
++                    PpdProfile         profile,
++                    GError           **error)
+ {
++  const guint percent = profile_to_percent (cpufreq, profile);
++  const char *governor = profile == PPD_PROFILE_PERFORMANCE ? "performance" : "schedutil";
+   g_autoptr(GPtrArray) dirs = NULL;
+   g_autoptr(GError) first_error = NULL;
+ 
+-  if (percent >= 100 && !cpufreq->capped)
+-    return TRUE;
+-  if (percent < 100)
+-    cpufreq->capped = TRUE;
+-
+   dirs = list_policy_dirs ();
+   for (guint i = 0; i < dirs->len; i++) {
+     const char *dir = g_ptr_array_index (dirs, i);
+-    g_autofree char *path = g_build_filename (dir, "scaling_max_freq", NULL);
++    CapsPolicy *policy = caps_policy_for (cpufreq, dir);
++    g_autofree char *max_path = g_build_filename (dir, "scaling_max_freq", NULL);
++    g_autofree char *gov_path = g_build_filename (dir, "scaling_governor", NULL);
++    g_autofree char *rate_path = g_build_filename (dir, "schedutil", "rate_limit_us", NULL);
+     g_autofree char *cap = NULL;
+     g_autoptr(GError) local_error = NULL;
++    gboolean ok = TRUE;
++
++    /* A policy that appeared after the daemon started */
++    if (policy == NULL) {
++      CapsPolicy *added = caps_add_policy (cpufreq, dir);
++
++      if (added == NULL) {
++        g_debug ("Skipping %s, it does not offer the schedutil governor", dir);
++        continue;
++      }
++      policy = added;
++      g_ptr_array_add (cpufreq->policies, policy);
++    }
++
++    /* Lift the cap before the governor runs the CPUs flat out. The kernel
++     * clamps this to the hardware limit, and follows the boost switch. */
++    if (percent >= 100 && policy->capped &&
++        !write_control (max_path, CPUFREQ_NO_CAP, &local_error))
++      ok = FALSE;
++
++    if (ok && !write_control (gov_path, governor, &local_error))
++      ok = FALSE;
++
++    /* Starting schedutil resets its rate limit to the kernel default */
++    if (ok && g_strcmp0 (governor, "schedutil") == 0 &&
++        policy->rate_limit_us != NULL &&
++        !write_control (rate_path, policy->rate_limit_us, &local_error))
++      ok = FALSE;
++
++    if (ok && percent < 100) {
++      cap = policy_cap (dir, percent, &local_error);
++      if (cap == NULL || !write_control (max_path, cap, &local_error))
++        ok = FALSE;
++    }
+ 
+-    cap = policy_cap (dir, percent, &local_error);
+-    if (cap != NULL && ppd_utils_write (path, cap, &local_error))
++    if (ok) {
++      policy->capped = percent < 100;
+       continue;
++    }
+ 
+     if (g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_BUSY))
+       g_debug ("Skipping %s, its CPUs are offline", dir);
+@@ -415,11 +579,47 @@ apply_caps (PpdDriverCpufreq  *cpufreq,
+     return FALSE;
+   }
+ 
+-  if (percent >= 100)
+-    cpufreq->capped = FALSE;
+   return TRUE;
+ }
+ 
++/* Puts back the governor and the cap each policy started with, so stopping
++ * the daemon leaves the machine as it was found. A cap or a governor left
++ * behind, even by a failed profile change, would apply until something else
++ * writes one. */
++static void
++caps_restore_baseline (PpdDriverCpufreq *cpufreq)
++{
++  for (guint i = 0; i < cpufreq->policies->len; i++) {
++    CapsPolicy *policy = g_ptr_array_index (cpufreq->policies, i);
++    g_autofree char *max_path = g_build_filename (policy->path, "scaling_max_freq", NULL);
++    g_autofree char *gov_path = g_build_filename (policy->path, "scaling_governor", NULL);
++    g_autofree char *rate_path = g_build_filename (policy->path, "schedutil",
++                                                   "rate_limit_us", NULL);
++    g_autoptr(GError) error = NULL;
++
++    if (policy->capped && !write_control (max_path, CPUFREQ_NO_CAP, &error)) {
++      g_warning ("Could not lift the cap of %s: %s", policy->path, error->message);
++      g_clear_error (&error);
++    }
++    policy->capped = FALSE;
++
++    if (policy->governor == NULL)
++      continue;
++
++    if (!write_control (gov_path, policy->governor, &error)) {
++      g_warning ("Could not restore the governor of %s: %s", policy->path, error->message);
++      g_clear_error (&error);
++      continue;
++    }
++
++    if (g_strcmp0 (policy->governor, "schedutil") == 0 &&
++        policy->rate_limit_us != NULL &&
++        !write_control (rate_path, policy->rate_limit_us, &error))
++      g_warning ("Could not restore the schedutil rate limit of %s: %s",
++                 policy->path, error->message);
++  }
++}
++
+ static gboolean
+ apply_profile (PpdDriverCpufreq  *cpufreq,
+                PpdProfile         profile,
+@@ -429,7 +629,7 @@ apply_profile (PpdDriverCpufreq  *cpufreq,
+   case CPUFREQ_METHOD_BOOST:
+     return ppd_utils_write (cpufreq->boost_path, profile_to_boost (profile), error);
+   case CPUFREQ_METHOD_CAPS:
+-    return apply_caps (cpufreq, profile_to_percent (cpufreq, profile), error);
++    return caps_apply_profile (cpufreq, profile, error);
+   case CPUFREQ_METHOD_UNSET:
+     break;
+   }
+@@ -464,27 +664,43 @@ ppd_driver_cpufreq_activate_profile (PpdDriver                   *driver,
+   return TRUE;
+ }
+ 
+-/* A cap left behind, even by a failed profile change, would slow the CPU
+- * down until it is written again */
++/* A cap or a governor left behind, even by a failed profile change, would
++ * apply until something else writes one */
+ static void
+ ppd_driver_cpufreq_dispose (GObject *object)
+ {
+   PpdDriverCpufreq *cpufreq = PPD_DRIVER_CPUFREQ (object);
+-  g_autoptr(GError) error = NULL;
+ 
+-  if (cpufreq->method == CPUFREQ_METHOD_CAPS &&
+-      !apply_caps (cpufreq, 100, &error))
+-    g_warning ("Could not lift the cpufreq caps: %s", error->message);
++  if (cpufreq->method == CPUFREQ_METHOD_CAPS)
++    caps_restore_baseline (cpufreq);
+ 
+   G_OBJECT_CLASS (ppd_driver_cpufreq_parent_class)->dispose (object);
+ }
+ 
++/* Firmware can drop the governor and the cap across suspend, as on SCMI */
++static gboolean
++ppd_driver_cpufreq_prepare_to_sleep (PpdDriver  *driver,
++                                     gboolean    start,
++                                     GError    **error)
++{
++  PpdDriverCpufreq *cpufreq = PPD_DRIVER_CPUFREQ (driver);
++
++  if (start ||
++      cpufreq->method != CPUFREQ_METHOD_CAPS ||
++      cpufreq->activated_profile == PPD_PROFILE_UNSET)
++    return TRUE;
++
++  g_debug ("Re-applying the cpufreq profile after resume");
++  return caps_apply_profile (cpufreq, cpufreq->activated_profile, error);
++}
++
+ static void
+ ppd_driver_cpufreq_finalize (GObject *object)
+ {
+   PpdDriverCpufreq *cpufreq = PPD_DRIVER_CPUFREQ (object);
+ 
+   g_clear_pointer (&cpufreq->boost_path, g_free);
++  g_clear_pointer (&cpufreq->policies, g_ptr_array_unref);
+   G_OBJECT_CLASS (ppd_driver_cpufreq_parent_class)->finalize (object);
+ }
+ 
+@@ -502,6 +718,7 @@ ppd_driver_cpufreq_class_init (PpdDriverCpufreqClass *klass)
+   driver_class = PPD_DRIVER_CLASS (klass);
+   driver_class->probe = ppd_driver_cpufreq_probe;
+   driver_class->activate_profile = ppd_driver_cpufreq_activate_profile;
++  driver_class->prepare_to_sleep = ppd_driver_cpufreq_prepare_to_sleep;
+   driver_class->load_settings = ppd_driver_cpufreq_load_settings;
+   driver_class->settings_keys = settings_keys;
+ }
+@@ -509,6 +726,7 @@ ppd_driver_cpufreq_class_init (PpdDriverCpufreqClass *klass)
+ static void
+ ppd_driver_cpufreq_init (PpdDriverCpufreq *self)
+ {
++  self->policies = g_ptr_array_new_with_free_func ((GDestroyNotify) caps_policy_free);
+   self->power_saver_percent = DEFAULT_POWER_SAVER_PERCENT;
+   self->balanced_percent = DEFAULT_BALANCED_PERCENT;
+ }
+diff --git a/tests/integration_test.py b/tests/integration_test.py
+index 4d48405..d8605d4 100644
+--- a/tests/integration_test.py
++++ b/tests/integration_test.py
+@@ -1996,8 +1996,24 @@ class Tests(dbusmock.DBusTestCase):
+         "2515200 2707200 2976000 3206400 3417600"
+     )
+     NO_CAP = "2147483647"
++    RATE_LIMIT_US = "45"
++    # The two policies of a Lenovo TB522FU, driver scmi, boost 0
++    POLICY0_FREQS = (
++        "384000 556800 748800 960000 1152000 1363200 1555200 1785600 "
++        "1996800 2227200 2400000 2745600 2918400 3072000 3321600 3532800"
++    )
++    POLICY6_FREQS = (
++        "1017600 1209600 1401600 1689600 1958400 2246400 2438400 2649600 "
++        "2841600 3072000 3283200 3513600 3801600 4089600"
++    )
+ 
+-    def create_cpufreq_policy(self, name, scaling_driver, freqs):
++    def create_cpufreq_policy(
++        self,
++        name,
++        scaling_driver,
++        freqs,
++        governors="schedutil ondemand performance userspace",
++    ):
+         policy = os.path.join(
+             self.testbed.get_root_dir(), "sys/devices/system/cpu/cpufreq", name
+         )
+@@ -2008,6 +2024,23 @@ class Tests(dbusmock.DBusTestCase):
+         self.write_file_contents(
+             os.path.join(policy, "scaling_available_frequencies"), freqs + " \n"
+         )
++        self.write_file_contents(
++            os.path.join(policy, "scaling_available_governors"), governors + " \n"
++        )
++        self.write_file_contents(
++            os.path.join(policy, "scaling_governor"), "schedutil\n"
++        )
++        self.write_file_contents(
++            os.path.join(policy, "cpuinfo_max_freq"), freqs.split()[-1] + "\n"
++        )
++        self.write_file_contents(
++            os.path.join(policy, "scaling_min_freq"), freqs.split()[0] + "\n"
++        )
++        os.makedirs(os.path.join(policy, "schedutil"))
++        self.write_file_contents(
++            os.path.join(policy, "schedutil", "rate_limit_us"),
++            self.RATE_LIMIT_US + "\n",
++        )
+         max_freq = os.path.join(policy, "scaling_max_freq")
+         self.write_file_contents(max_freq, freqs.split()[-1] + "\n")
+         return max_freq
+@@ -2102,6 +2135,93 @@ class Tests(dbusmock.DBusTestCase):
+             )
+         )
+ 
++    def test_cpufreq_caps_governors(self):
++        """The profiles pick the governor and keep the schedutil rate limit"""
++        max0 = self.create_cpufreq_policy("policy0", "scmi", self.POLICY0_FREQS)
++        max6 = self.create_cpufreq_policy("policy6", "scmi", self.POLICY6_FREQS)
++        gov0 = os.path.join(os.path.dirname(max0), "scaling_governor")
++        gov6 = os.path.join(os.path.dirname(max6), "scaling_governor")
++        rate0 = os.path.join(os.path.dirname(max0), "schedutil", "rate_limit_us")
++        min0 = os.path.join(os.path.dirname(max0), "scaling_min_freq")
++
++        self.start_daemon()
++        # balanced keeps the governor and the limit the policies started with
++        self.assertEqual(self.read_file_contents(gov0), b"schedutil\n")
++        self.assertEqual(self.read_file_contents(gov6), b"schedutil\n")
++        self.assertFalse(self.have_text_in_log("Writing 'powersave'"))
++
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
++        self.assert_file_eventually_contains(gov0, "performance")
++        self.assert_file_eventually_contains(gov6, "performance")
++
++        # starting schedutil resets its rate limit, the driver puts it back
++        self.write_file_contents(rate0, "10000\n")
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("power-saver"))
++        self.assert_file_eventually_contains(gov0, "schedutil")
++        self.assert_file_eventually_contains(gov6, "schedutil")
++        self.assert_file_eventually_contains(rate0, self.RATE_LIMIT_US)
++        self.assert_file_eventually_contains(max0, "1996800")
++        self.assert_file_eventually_contains(max6, "2438400")
++
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("balanced"))
++        self.assert_file_eventually_contains(max0, self.NO_CAP)
++        self.assert_file_eventually_contains(max6, self.NO_CAP)
++        self.assert_file_eventually_contains(gov0, "schedutil")
++
++        # no profile sets a CPU floor, and stopping the daemon puts the
++        # governor and the rate limit back
++        self.assertEqual(self.read_file_contents(min0), b"384000\n")
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
++        self.assert_file_eventually_contains(gov0, "performance")
++        self.stop_daemon()
++        self.assert_file_eventually_contains(gov0, "schedutil")
++        self.assert_file_eventually_contains(rate0, self.RATE_LIMIT_US)
++        self.assertEqual(self.read_file_contents(min0), b"384000\n")
++
++    def test_cpufreq_caps_needs_schedutil(self):
++        """A policy without schedutil keeps the placeholder driver"""
++        max0 = self.create_cpufreq_policy(
++            "policy0",
++            "scmi",
++            self.X1E_FREQS,
++            governors="ondemand performance userspace",
++        )
++
++        self.start_daemon()
++        profiles = self.get_dbus_property("Profiles")
++        self.assertEqual(len(profiles), 2)
++        self.assertEqual(profiles[0]["Driver"], "placeholder")
++
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("power-saver"))
++        self.assertEqual(
++            self.read_file_contents(max0), self.X1E_FREQS.split()[-1].encode() + b"\n"
++        )
++
++    def test_cpufreq_caps_reapply_on_resume(self):
++        """The profile is re-applied after resume, when firmware drops it"""
++        max0 = self.create_cpufreq_policy("policy0", "scmi", self.X1E_FREQS)
++        gov0 = os.path.join(os.path.dirname(max0), "scaling_governor")
++
++        _, obj_logind, _ = self.start_dbus_template("logind", {})
++
++        self.start_daemon()
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
++        self.assert_file_eventually_contains(gov0, "performance")
++
++        # firmware resets the governor across suspend
++        self.write_file_contents(gov0, "schedutil\n")
++        obj_logind.EmitSignal(
++            "org.freedesktop.login1.Manager", "PrepareForSleep", "b", [True]
++        )
++        self.assertEqual(self.read_file_contents(gov0), b"schedutil\n")
++
++        obj_logind.EmitSignal(
++            "org.freedesktop.login1.Manager", "PrepareForSleep", "b", [False]
++        )
++        self.assert_file_eventually_contains(
++            gov0, "performance", timeout=3000, keep_checking=100
++        )
++
+     def test_cpufreq_caps_left_alone(self):
+         """The placeholder stays for other scaling drivers, EPP or a read-only cap"""
+         cpufreq_dir = os.path.join(

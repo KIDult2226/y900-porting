@@ -1,0 +1,7 @@
+# Expose the partner lifetime to systemd. No SYSTEMD_WANTS or RUN on plug-in.
+SUBSYSTEM=="typec", KERNEL=="port0-partner", TAG+="systemd", ENV{SYSTEMD_ALIAS}+="/sys/class/typec/port0-partner"
+
+# A wall supply can go offline without replacing the Type-C partner. Only
+# the online interval is a live device; this rule never requests a hold.
+SUBSYSTEM=="power_supply", KERNEL=="qcom-battmgr-usb", TAG+="systemd", ENV{SYSTEMD_ALIAS}+="/sys/class/power_supply/qcom-battmgr-usb", ENV{SYSTEMD_READY}="0"
+SUBSYSTEM=="power_supply", KERNEL=="qcom-battmgr-usb", ENV{POWER_SUPPLY_ONLINE}=="1", ENV{SYSTEMD_READY}="1"

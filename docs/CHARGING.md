@@ -43,9 +43,10 @@ recharge values automatically.
 
 ## 3. Userspace: protocol-aware manual bypass
 
-`y900-porting-services` (current `1.0.0-15`; see
-`KIDult2226/y900-local-pkgs`) provides `y900-charge`, the hold unit and the
-`y900-bypass-bar` socket/polkit backend:
+`y900-porting-services` (current `1.0.0-15`) provides `y900-charge`, the hold unit and the
+`y900-bypass-bar` socket/polkit backend. Public source lives in
+`packages/y900-porting-services/`; the prebuilt package is published in the public
+`y900-device-support-*` release (private `KIDult2226/y900-local-pkgs` is staging only):
 
 - Bypass uses the stock property-9 hold (`lenovo_charge_behaviour` /
   `lenovo_charging_enable`), with ownership and watchdog release.

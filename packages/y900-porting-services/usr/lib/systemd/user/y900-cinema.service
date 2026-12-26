@@ -1,0 +1,13 @@
+[Unit]
+Description=Y900 internal speaker Media dynamics
+PartOf=app-com.github.wwmm.easyeffects@autostart.service graphical-session.target
+After=app-com.github.wwmm.easyeffects@autostart.service pipewire-pulse.service
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/y900-sound cinema --foreground
+KillMode=mixed
+TimeoutStopSec=6
+
+[Install]
+WantedBy=app-com.github.wwmm.easyeffects@autostart.service

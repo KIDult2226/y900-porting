@@ -1,0 +1,40 @@
+pre_upgrade() {
+	# Stop the removed automatic service and release any auto-owned hold
+	# before its files are replaced.  Manual holds are left untouched.
+	if [ -f /run/y900-charge/auto-owned ] && [ -x /usr/local/bin/y900-charge ]; then
+		Y900_CHARGE_AUTO_RELEASE=1 /usr/local/bin/y900-charge off >/dev/null 2>&1 || true
+	fi
+	systemctl disable --now y900-charge-auto.service >/dev/null 2>&1 || true
+}
+
+post_install() {
+	# The native nt36536 driver now reports pen resolution itself; remove
+	# the old hwdb quirk if it was installed by an earlier userspace setup.
+	rm -f /etc/udev/hwdb.d/61-y900-nvt-pen.hwdb
+	systemd-hwdb update >/dev/null 2>&1 || true
+	# 1.0.0-15 removes the automatic full-charge hold feature.  Clean up
+	# stale unit/config/runtime state left by 1.0.0-13/14 upgrades.
+	systemctl disable --now y900-charge-auto.service >/dev/null 2>&1 || true
+	rm -f /etc/y900-charge-auto.conf /etc/y900-charge-auto.conf.pacsave
+	rm -f /run/y900-charge/auto-owned /run/y900-charge/auto-suppressed /run/y900-charge/auto-latched
+	systemctl daemon-reload >/dev/null 2>&1 || true
+	if systemctl enable --now y900-bypass-bar.socket >/dev/null 2>&1; then
+		:
+	else
+		echo 'warning: enable y900-bypass-bar.socket manually for the Dux bypass popup' >&2
+	fi
+	# Battery policy remains the stock firmware policy: no charge-control
+	# thresholds are written by this package.
+	udevadm control --reload-rules >/dev/null 2>&1 || true
+	for dev in /sys/class/typec/port0-partner /sys/class/power_supply/qcom-battmgr-usb; do
+		[ -d "$dev" ] && udevadm trigger --settle --action=change "$dev" >/dev/null 2>&1 || true
+	done
+}
+
+post_upgrade() {
+	post_install
+}
+
+pre_remove() {
+	systemctl disable --now y900-bypass-bar.socket >/dev/null 2>&1 || true
+}

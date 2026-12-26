@@ -1,0 +1,371 @@
+#!/usr/bin/python3 -I
+"""Y900 Dux bar: fixed, read-only snapshot and two interactive pkexec actions."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import stat
+import subprocess
+import sys
+import time
+
+POWER = Path('/sys/class/power_supply')
+USB = POWER / 'qcom-battmgr-usb'
+BAT = POWER / 'qcom-battmgr-bat'
+TYPEC = Path('/sys/class/typec/port0')
+PARTNER = TYPEC.with_name('port0-partner')
+PORT = POWER / 'ucsi-source-psy-pmic_glink.ucsi.01'
+GLINK = Path('/sys/bus/auxiliary/devices/pmic_glink.power-supply.0')
+MODULE = Path('/sys/module/qcom_battmgr')
+STATE = Path('/run/y900-charge/active')
+PM5 = Path('/etc/y900-bypass-pm5')
+UNIT = '/etc/systemd/system/y900-charge-hold@.service'
+CHARGER_DEVICE = r'sys-class-typec-port0\x2dpartner.device'
+USB_DEVICE = r'sys-class-power_supply-qcom\x2dbattmgr\x2dusb.device'
+ATTACHMENT = r'[1-9][0-9]{0,19}-[0-9a-f]{32}'
+CTL = '/usr/local/bin/y900-charge'
+LIB = Path('/usr/local/libexec/y900-charge')
+ENV = {'PATH': '/usr/bin', 'LANG': 'C', 'SYSTEMD_COLORS': '0'}
+PD = {'PD', 'PD_PPS', 'PD_DRP'}
+# Raw Lenovo adapter types from USB property 7.  DCP/CDP/BrickID and
+# HVDCP/QC2/QC3/QC3.5 are recognised charging sources at their negotiated
+# voltage; PD/PD_DRP/PD_PPS keep the verified high-voltage rule.  SDP and
+# ACA are rejected; Unknown and Type-C need a larger capability floor.
+ADAPTER_PD = {6, 7, 8}
+ADAPTER_FAST = {2, 3, 9, 128, 129, 130}
+ADAPTER_STRONG = {0, 5}
+
+
+def read(path):
+    return path.read_text(encoding='ascii').strip()
+
+
+def trusted(path):
+    meta = path.lstat()
+    return stat.S_ISREG(meta.st_mode) and meta.st_uid == 0 and not meta.st_mode & 0o022
+
+
+def identity():
+    if (LIB.parent / 'common.sh').exists():  # would override the verified scripts
+        raise ValueError('unexpected controller layout')
+    digest = hashlib.sha256(os.uname().release.encode('ascii'))
+    for path in [MODULE / 'notes/.note.gnu.build-id', Path(UNIT), Path(CTL),
+                 Path('/etc/udev/rules.d/90-y900-charge.rules'),
+                 LIB / 'common.sh', LIB / 'hold-run', LIB / 'hold-release',
+                 LIB / 'release-owned.sh', LIB / 'y900-bypass']:
+        if not trusted(path):
+            raise ValueError('untrusted controller file')
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def installed():
+    return (PM5.exists() and trusted(PM5) and
+            read(PM5) == 'lenovo-tb522fu:connected:' + identity())
+
+
+def service_state(unit):
+    properties = 'LoadState,ActiveState,FragmentPath,DropInPaths,NeedDaemonReload,UnitFileState'
+    result = subprocess.run(['/usr/bin/systemctl', 'show', '--property=' + properties, unit],
+                            capture_output=True, env=ENV, text=True, timeout=2, check=True)
+    data = dict(line.split('=', 1) for line in result.stdout.splitlines())
+    active = data.pop('ActiveState', None)
+    if data != {'LoadState': 'loaded', 'FragmentPath': UNIT, 'DropInPaths': '',
+                'NeedDaemonReload': 'no', 'UnitFileState': 'static'}:
+        return None
+    return active
+
+
+def attachment_key(ino):
+    # One opaque key for the entire gesture, authorization and queued job.
+    if ino is None:
+        return None
+    result = subprocess.run(['/usr/bin/systemctl', 'show', '-p', 'ActiveState,InvocationID', USB_DEVICE],
+                            capture_output=True, env=ENV, text=True, timeout=2, check=True)
+    fields = dict(line.split('=', 1) for line in result.stdout.splitlines())
+    key = f"{ino}-{fields.get('InvocationID', '')}"
+    return key if fields.get('ActiveState') == 'active' and re.fullmatch(ATTACHMENT, key) else None
+
+
+def ownership():
+    if not STATE.exists():
+        return None
+    fields = dict(line.split('=', 1) for line in read(STATE).splitlines())
+    duration = int(fields.get('duration', ''))
+    unit = fields.get('unit', '')
+    lifetime = 'connected' if duration == 0 else str(duration)
+    match = re.fullmatch(rf'y900-charge-hold@{lifetime}-({ATTACHMENT})-[1-9][0-9]{{0,14}}\.service', unit)
+    hold = fields.get('id', '')
+    phase = fields.get('phase')
+    start = int(fields.get('started', ''))
+    deadline = int(fields.get('deadline', ''))
+    if (not re.fullmatch('[0-9a-f]{32}', hold) or not (duration == 0 or 5 <= duration <= 900)
+            or not match or phase not in ('acquiring', 'held', 'releasing')
+            or start <= 0 or deadline != (start + duration if duration and phase != 'acquiring' else 0)):
+        raise ValueError('invalid owner state')
+    # Check metadata only. Never read, copy or export the ownership secret.
+    token = STATE.with_name('hold-' + hold + '.token')
+    if not trusted(token) or stat.S_IMODE(token.stat().st_mode) != 0o600:
+        raise ValueError('invalid owner token')
+    return unit, phase, deadline, match[1]
+
+
+def selected(path):
+    names = re.findall(r'\[([A-Za-z0-9_]+)\]', read(path))
+    return names[0] if len(names) == 1 else '?'
+
+
+def status(state, reason, action='', deadline=0):
+    return dict(state=state, reason=reason, action=action, deadline=deadline)
+
+
+def adapter_identity():
+    try:
+        text = read(GLINK / 'lenovo_usb_identity')
+    except OSError:
+        return None
+    match = re.fullmatch(r'adapter7=([0-9]+) real11=([0-9]+)', text)
+    if not match:
+        return None
+    adapter7, real11 = int(match.group(1)), int(match.group(2))
+    return adapter7 if adapter7 else real11
+
+
+def adapter_limit():
+    for name in ('input_current_limit', 'current_max'):
+        try:
+            value = int(read(USB / name))
+        except (OSError, ValueError):
+            continue
+        if value > 0:
+            return value
+    return 0
+
+
+def input_issue(raw, usb, port, sink, mode, partner_pd, voltage, current, limit,
+                status, pack):
+    if not sink:
+        return '等待 USB-C 端口成为受电端'
+    if status not in ('Charging', 'Full', 'Not charging') or pack > 150_000:
+        return '电池仍在放电或状态异常'
+    if current <= 0 or voltage <= 0:
+        return '等待适配器输入稳定'
+    if raw is None:
+        # Older driver without lenovo_usb_identity: keep the verified
+        # PD-only high-voltage rule (a computer cable also advertises PD).
+        if not (mode == 'usb_power_delivery' and partner_pd and port in PD):
+            return '等待 USB-C 端口完成 PD 协商'
+        if voltage < 7_000_000:
+            return '端口已协商 PD，请使用提供 9 V 或更高电压的充电器'
+        if usb != 'SDP' and usb not in PD:
+            return '等待适配器输入稳定'
+    else:
+        if raw not in ADAPTER_PD | ADAPTER_FAST | ADAPTER_STRONG:
+            return '该充电器协议不支持旁路'
+        if limit <= 0 or voltage < 4_500_000:
+            return '充电器未确认足够的供电能力'
+        if raw in ADAPTER_PD:
+            if voltage < 7_000_000:
+                return '端口已协商 PD，请使用提供 9 V 或更高电压的充电器'
+            if limit < 1_000_000 or voltage * limit < 5_000_000_000_000:
+                return '充电器供电余量不足'
+        elif raw in ADAPTER_STRONG:
+            if limit < 2_000_000 or voltage * limit < 12_000_000_000_000:
+                return '充电器供电余量不足'
+        elif limit < 1_000_000 or voltage * limit < 5_000_000_000_000:
+            return '充电器供电余量不足'
+    # During direct fast charging USB_CURRENT_NOW can cover only the
+    # auxiliary path. A charging pack independently proves energy input.
+    if voltage * current <= 10**12 and not (status == 'Charging' and pack < -150_000):
+        return '等待适配器提供足够功率'
+    return ''
+
+
+def supply(ino):
+    raw = adapter_identity()
+    if raw is None:
+        # Legacy driver: the verified PD path is the only supported mode.
+        usb_type = selected(USB / 'usb_type')
+        port_type = selected(PORT / 'usb_type')
+        mode = read(TYPEC / 'power_operation_mode')
+        partner_pd = read(PARTNER / 'supports_usb_power_delivery') == 'yes'
+    else:
+        # Raw Lenovo adapter identity already carries the protocol class;
+        # non-PD partners may not expose usable PD/UCSI type fields.
+        usb_type = port_type = mode = ''
+        partner_pd = False
+    issue = input_issue(
+        raw, usb_type, port_type,
+        selected(TYPEC / 'power_role') == 'sink', mode, partner_pd,
+        int(read(USB / 'voltage_now')), int(read(USB / 'current_now')),
+        adapter_limit(),
+        read(BAT / 'status'), int(read(BAT / 'current_now')))
+    if issue:
+        return issue
+    if not 20 <= int(read(BAT / 'capacity')) <= 100:
+        return '电量不足 20% 或读数异常'
+    if not 0 <= int(read(BAT / 'temp')) < 430:
+        return '电池温度须在 0 至 43°C 之间（不含 43°C）'
+    if read(USB / 'online') != '1' or PARTNER.stat().st_ino != ino:
+        return '供电连接已变更，正在重新确认'
+    # UCSI reports the PD contract; raw non-PD charger classes may keep it
+    # offline while the firmware still validates adapter identity and input.
+    if raw is None or raw in ADAPTER_PD:
+        if read(PORT / 'online') not in ('1', '2'):
+            return '供电连接已变更，正在重新确认'
+    return ''
+
+
+def transition(owner, service, mode, probe, online, now):
+    auto = mode == '[auto] inhibit-charge' and probe == 'ack auto input_suspend=0'
+    held = mode == 'auto [inhibit-charge]' and probe == 'ack inhibit-charge input_suspend=0'
+    if not auto and not held:
+        return status('fault', '驱动与固件回读异常或输入已暂停，禁止操作')
+    if owner:
+        _, phase, deadline, _ = owner
+        if not online or phase == 'releasing' or service == 'deactivating' or (auto and phase == 'held'):
+            return status('changing', '正在恢复自动充电，等待服务与硬件确认')
+        if service == 'activating' or (phase == 'acquiring' and service == 'active'):
+            return status('starting', '正在确认充电器和固件应答')
+        if service != 'active':
+            return status('fault', '持有记录与服务不一致，请核查充电服务')
+        if deadline and deadline <= now:
+            return status('releasing', '已到期，等待恢复自动充电；可点按释放', 'off')
+        return status('held', '已暂停充电，持续监测电流，点按恢复', 'off', deadline)
+    if held:
+        return status('fault', '已暂停充电，但不属于本服务，无法接管')
+    if service == 'failed':
+        return status('fault', '上次充电控制失败，已回到自动充电；请核查服务日志')
+    if service != 'inactive':
+        return status('changing', '充电服务正在切换，请稍候')
+    return None
+
+
+def eligibility(issue, verified):
+    if issue:
+        return status('blocked', issue)
+    if not verified:
+        return status('locked', '充电控制器版本不匹配')
+    return status('ready', '充电器已连接，拔线后自动关闭', 'on')
+
+
+def snapshot():
+    try:
+        if ('board=lenovo-tb522fu' not in read(Path('/etc/y900-arch-root')).splitlines()
+                or read(MODULE / 'initstate') != 'live' or not os.access(CTL, os.X_OK)):
+            return status('offline', '未找到匹配的 Y900 驱动或充电控制服务')
+        owner = ownership()
+        try:
+            ino = PARTNER.stat().st_ino
+        except FileNotFoundError:
+            ino = None
+        attachment = attachment_key(ino)
+        unit = owner[0] if owner else f'y900-charge-hold@connected-{attachment}-1.service'
+        service = service_state(unit) if owner or attachment else 'inactive'
+        if not service:
+            return status('offline', '充电服务未就绪或配置已变更')
+        mode = read(GLINK / 'lenovo_charge_behaviour')
+        probe = read(GLINK / 'lenovo_probe')
+        if owner != ownership():
+            return status('changing', '充电服务正在切换，请稍候')
+        online = (bool(attachment) and read(USB / 'online') == '1' and
+                  subprocess.run(['/usr/bin/systemctl', 'is-active', '--quiet', CHARGER_DEVICE],
+                                 env=ENV, timeout=2).returncode == 0)
+        # An owned hold keeps the same owner id/unit name while PPS
+        # renegotiation recreates the partner/supply devices; transition()
+        # must see the current live supply, not require the old inode key.
+        result = transition(owner, service, mode, probe, online, time.time())
+        if result:
+            return result
+        if not online:
+            return status('unplugged', '请连接充电器，接入后默认关闭')
+        result = eligibility(supply(ino), installed())
+        if result['action'] == 'on':
+            result['attachment'] = attachment
+        return result
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return status('offline', '无法核对充电服务、所有权或硬件读数')
+
+
+def desktop_caller():
+    uid = os.environ.get('PKEXEC_UID')
+    if uid is None:
+        return True  # direct administrator invocation
+    if not re.fullmatch(r'[1-9][0-9]{0,9}', uid):
+        return False
+    session = subprocess.check_output(
+        ['/usr/bin/loginctl', 'show-seat', 'seat0', '-P', 'ActiveSession'],
+        text=True, env=ENV, timeout=2).strip()
+    if not session:
+        return False
+    props = subprocess.check_output(
+        ['/usr/bin/loginctl', 'show-session', session, '-p', 'User', '-p', 'Seat',
+         '-p', 'Active', '-p', 'Remote', '-p', 'LockedHint', '-p', 'Type'],
+        text=True, env=ENV, timeout=2)
+    return set(props.splitlines()) == {'User=' + uid, 'Seat=seat0', 'Active=yes', 'Remote=no',
+                                       'LockedHint=no', 'Type=wayland'}
+
+
+def _write_status(fd, state):
+    # The popup may close while sysfs is read. Don't leave a buffered reply
+    # for Python to retry on exit after the socket has gone away.
+    line = (json.dumps(state, ensure_ascii=False) + '\n').encode('utf-8')
+    try:
+        if os.write(fd, line) != len(line):
+            raise OSError('incomplete charge snapshot')
+    except (BrokenPipeError, ConnectionResetError):
+        if not stat.S_ISSOCK(os.fstat(fd).st_mode):
+            raise
+
+
+def activation_cutoff(pressed_ms):
+    # Charge polkit dispatch to the same budget, then use boot time so
+    # wall-clock adjustments cannot revive a stale queued request.
+    now = time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 10_000_000
+    age = time.time_ns() // 1_000_000 - pressed_ms
+    if 0 <= age < 2500:
+        return now + (2500 - age) // 10
+    return None
+
+
+def main(args):
+    start = (len(args) == 3 and args[0] == 'on' and re.fullmatch(ATTACHMENT, args[1])
+             and re.fullmatch(r'[1-9][0-9]{12}', args[2]))
+    if os.geteuid() != 0 or (not start and args not in (['status'], ['identity'], ['off'])):
+        return 64
+    # Bound sysfs reads before any action. Never apply this alarm to the
+    # controller; it owns its own startup, stop and expiry timeouts.
+    if start:
+        cutoff = activation_cutoff(int(args[2]))
+        if not cutoff:
+            return 65
+        remaining = cutoff / 100 - time.clock_gettime(time.CLOCK_BOOTTIME)
+        if remaining <= 0:
+            return 65
+        signal.setitimer(signal.ITIMER_REAL, remaining)
+    else:
+        signal.alarm(6)
+    if args == ['identity']:
+        print(identity())
+        return 0
+    state = snapshot()
+    if args != ['status'] and not desktop_caller():
+        return 65
+    signal.alarm(0)
+    if args == ['status']:
+        _write_status(sys.stdout.fileno(), state)
+        return 0
+    if state['action'] != args[0] or (start and state['attachment'] != args[1]):
+        return 65
+    argv = [CTL, 'on', 'connected'] if start else [CTL, 'off']
+    env = dict(ENV, Y900_CHARGE_ATTACHMENT=state['attachment'],
+               Y900_CHARGE_CUTOFF=str(cutoff)) if start else ENV
+    # No shell, environment inheritance, user-selected target or duration.
+    return subprocess.run(argv, env=env, cwd='/', stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

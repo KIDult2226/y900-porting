@@ -1,0 +1,19 @@
+# Maintainer: KIDult2226
+# Y900 / TB522FU stock LL speaker topology firmware.
+# Verified 26,184-byte c6bcf812 candidate from y900/audio-chains
+# (SKT DST 0x4057 fix, volume control + SP_RX companion chain).
+pkgname=y900-audio-firmware
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Y900 TB522FU stock LL speaker topology firmware (SKT/volume/SP_RX)'
+arch=('aarch64')
+url='https://github.com/KIDult2226/y900-porting'
+license=('custom')
+options=(!strip)
+source=("TB522FU-skt-tplg.bin::https://raw.githubusercontent.com/KIDult2226/y900-porting/main/audio/firmware/TB522FU-skt-tplg.bin")
+sha256sums=('c6bcf81236c6b6acf84763164cc27a5b0b416ac21098fdf76ad2c964f73a1db2')
+
+package() {
+  install -Dm644 "$srcdir/TB522FU-skt-tplg.bin" \
+    "$pkgdir/usr/lib/firmware/qcom/sm8750/TB522FU-skt-tplg.bin"
+}

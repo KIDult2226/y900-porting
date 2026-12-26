@@ -1,0 +1,1534 @@
+diff --git a/README.md b/README.md
+index 3671fc1..c43af09 100644
+--- a/README.md
++++ b/README.md
+@@ -306,8 +306,21 @@ The caps can be changed in `/etc/power-profiles-daemon.conf` or a drop-in (see
+ [cpufreq]
+ PowerSaverMaxFrequency=60%
+ BalancedMaxFrequency=75%
++InteractiveBoost=false
+ ```
+ 
++On the Y900 balanced profile, an event-driven touch or wheel-scroll window
++temporarily raises the cold ceiling to 80% CPU and 900 MHz GPU for 800 ms,
++provided every SoC zone is below 48 C at input time. It falls back at 50 C,
++on sensor failure, when leaving balanced, on a logind session lock, or when
++the timeout expires; a failed timeout write is retried until the ceiling is
++cleared. It never changes governors, minimum frequencies, voltage or OPPs.
++Input nodes are opened read-only only when they expose touchscreen/touchpad
++ABS_MT_POSITION_X/Y plus BTN_TOUCH or a wheel plus BTN_LEFT, and only when
++their capability bitmaps are readable and contain no keyboard, pen/stylus or
++gamepad buttons; key events are ignored. Set `InteractiveBoost=false` and
++restart the daemon to disable it.
++
+ The caps apply on battery and on AC alike. The daemon reads them at startup and
+ puts the governor, the schedutil rate limit and the cap back when it stops, and
+ re-applies the active profile after resume, in case firmware dropped them. A
+diff --git a/data/power-profiles-daemon.service.in b/data/power-profiles-daemon.service.in
+index b753b08..7bade86 100644
+--- a/data/power-profiles-daemon.service.in
++++ b/data/power-profiles-daemon.service.in
+@@ -15,12 +15,14 @@ StateDirectory=power-profiles-daemon
+ # Lockdown
+ CapabilityBoundingSet=CAP_SYS_ADMIN
+ DevicePolicy=closed
++# Read only touch/scroll evdev nodes for the Y900 balanced interactive boost;
++# keyboard-capable, pen and gamepad nodes are rejected and never opened.
++DeviceAllow=char-input r
+ IPAddressDeny=any
+ KeyringMode=private
+ LockPersonality=yes
+ MemoryDenyWriteExecute=yes
+ NoNewPrivileges=yes
+-PrivateDevices=yes
+ PrivateTmp=yes
+ PrivateNetwork=yes
+ PrivateUsers=yes
+diff --git a/src/power-profiles-daemon.c b/src/power-profiles-daemon.c
+index ea2ec89..4f24734 100644
+--- a/src/power-profiles-daemon.c
++++ b/src/power-profiles-daemon.c
+@@ -52,6 +52,8 @@
+ #define LOGIND_DBUS_NAME                  "org.freedesktop.login1"
+ #define LOGIND_DBUS_PATH                  "/org/freedesktop/login1"
+ #define LOGIND_DBUS_INTERFACE             "org.freedesktop.login1.Manager"
++#define LOGIND_SESSION_INTERFACE          "org.freedesktop.login1.Session"
++#define LOGIND_SESSION_PATH_PREFIX        "/org/freedesktop/login1/session/"
+ 
+ #ifndef POLKIT_HAS_AUTOPOINTERS
+ /* FIXME: Remove this once we're fine to depend on polkit 0.114 */
+@@ -102,6 +104,13 @@ typedef struct {
+   PpdPowerChangedReason power_changed_reason;
+ 
+   guint logind_sleep_signal_id;
++  guint logind_lock_props_id;
++  guint logind_lock_signal_id;
++  guint logind_unlock_signal_id;
++  guint logind_session_removed_id;
++  GHashTable *logind_locked_sessions;
++  gboolean logind_session_locked;
++  gboolean logind_lock_monitor_ready;
+ 
+   GUdevClient *platform_profile_client;
+ 
+@@ -1773,6 +1782,263 @@ on_logind_prepare_for_sleep_cb (GDBusConnection *connection,
+   }
+ }
+ 
++static gboolean
++logind_query_locked_hint (GDBusConnection *connection,
++                          const char       *session_path)
++{
++  g_autoptr(GVariant) reply = NULL;
++  g_autoptr(GVariant) wrapped = NULL;
++  g_autoptr(GVariant) value = NULL;
++  g_autoptr(GError) error = NULL;
++
++  reply = g_dbus_connection_call_sync (connection,
++                                       LOGIND_DBUS_NAME,
++                                       session_path,
++                                       "org.freedesktop.DBus.Properties",
++                                       "Get",
++                                       g_variant_new ("(ss)", LOGIND_SESSION_INTERFACE,
++                                                      "LockedHint"),
++                                       G_VARIANT_TYPE ("(v)"),
++                                       G_DBUS_CALL_FLAGS_NO_AUTO_START,
++                                       500,
++                                       NULL,
++                                       &error);
++  if (reply == NULL) {
++    g_debug ("Could not read logind LockedHint for %s: %s",
++             session_path, error->message);
++    return FALSE;
++  }
++  wrapped = g_variant_get_child_value (reply, 0);
++  value = g_variant_get_variant (wrapped);
++  if (!g_variant_is_of_type (value, G_VARIANT_TYPE_BOOLEAN))
++    return FALSE;
++  return g_variant_get_boolean (value);
++}
++
++static void
++logind_push_session_lock (PpdApp *data,
++                          gboolean force)
++{
++  gboolean locked = data->logind_locked_sessions != NULL &&
++                    g_hash_table_size (data->logind_locked_sessions) > 0;
++
++  if (!force && locked == data->logind_session_locked)
++    return;
++  data->logind_session_locked = locked;
++  g_debug ("logind session lock state: %s", locked ? "locked" : "unlocked");
++  if (PPD_IS_DRIVER (data->cpu_driver)) {
++    g_autoptr(GError) error = NULL;
++
++    if (!ppd_driver_session_locked (PPD_DRIVER (data->cpu_driver), locked, &error))
++      g_warning ("Failed to notify cpu driver of session lock: %s", error->message);
++  }
++}
++
++static void
++logind_session_set_locked (PpdApp     *data,
++                           const char *session_path,
++                           gboolean    locked)
++{
++  if (locked)
++    g_hash_table_add (data->logind_locked_sessions, g_strdup (session_path));
++  else
++    g_hash_table_remove (data->logind_locked_sessions, session_path);
++  logind_push_session_lock (data, FALSE);
++}
++
++static void
++on_logind_session_properties_changed (GDBusConnection *connection,
++                                      const gchar     *sender_name,
++                                      const gchar     *object_path,
++                                      const gchar     *interface_name,
++                                      const gchar     *signal_name,
++                                      GVariant        *parameters,
++                                      gpointer         user_data)
++{
++  PpdApp *data = user_data;
++  g_autoptr(GVariant) changed = NULL;
++  g_autoptr(GVariant) invalidated = NULL;
++  const char *iface;
++  gboolean locked;
++
++  if (!g_str_has_prefix (object_path, LOGIND_SESSION_PATH_PREFIX))
++    return;
++  g_variant_get (parameters, "(&s@a{sv}@as)", &iface, &changed, &invalidated);
++  if (!g_str_equal (iface, LOGIND_SESSION_INTERFACE))
++    return;
++  if (g_variant_lookup (changed, "LockedHint", "b", &locked))
++    logind_session_set_locked (data, object_path, locked);
++}
++
++static void
++on_logind_session_lock_signal (GDBusConnection *connection,
++                               const gchar     *sender_name,
++                               const gchar     *object_path,
++                               const gchar     *interface_name,
++                               const gchar     *signal_name,
++                               GVariant        *parameters,
++                               gpointer         user_data)
++{
++  PpdApp *data = user_data;
++
++  if (!g_str_has_prefix (object_path, LOGIND_SESSION_PATH_PREFIX))
++    return;
++  logind_session_set_locked (data, object_path, TRUE);
++}
++
++static void
++on_logind_session_unlock_signal (GDBusConnection *connection,
++                                 const gchar     *sender_name,
++                                 const gchar     *object_path,
++                                 const gchar     *interface_name,
++                                 const gchar     *signal_name,
++                                 GVariant        *parameters,
++                                 gpointer         user_data)
++{
++  PpdApp *data = user_data;
++
++  if (!g_str_has_prefix (object_path, LOGIND_SESSION_PATH_PREFIX))
++    return;
++  /* logind's Unlock signal does not itself clear LockedHint; read the
++   * property the locker owns before releasing the boost. */
++  logind_session_set_locked (data, object_path,
++                             logind_query_locked_hint (data->connection, object_path));
++}
++
++static void
++on_logind_session_removed (GDBusConnection *connection,
++                           const gchar     *sender_name,
++                           const gchar     *object_path,
++                           const gchar     *interface_name,
++                           const gchar     *signal_name,
++                           GVariant        *parameters,
++                           gpointer         user_data)
++{
++  PpdApp *data = user_data;
++  g_autofree char *session_id = NULL;
++  g_autofree char *session_path = NULL;
++
++  g_variant_get (parameters, "(so)", &session_id, &session_path);
++  if (g_hash_table_remove (data->logind_locked_sessions, session_path))
++    logind_push_session_lock (data, FALSE);
++}
++
++static void
++logind_query_initial_sessions (PpdApp *data)
++{
++  g_autoptr(GVariant) reply = NULL;
++  g_autoptr(GError) error = NULL;
++  GVariantIter *iter = NULL;
++  gchar *id, *user, *seat, *path;
++  guint32 uid;
++
++  reply = g_dbus_connection_call_sync (data->connection,
++                                       LOGIND_DBUS_NAME,
++                                       LOGIND_DBUS_PATH,
++                                       LOGIND_DBUS_INTERFACE,
++                                       "ListSessions",
++                                       NULL,
++                                       G_VARIANT_TYPE ("(a(susso))"),
++                                       G_DBUS_CALL_FLAGS_NO_AUTO_START,
++                                       500,
++                                       NULL,
++                                       &error);
++  if (reply == NULL) {
++    g_debug ("Could not list logind sessions: %s", error->message);
++    return;
++  }
++  g_variant_get (reply, "(a(susso))", &iter);
++  while (g_variant_iter_next (iter, "(susso)", &id, &uid, &user, &seat, &path)) {
++    if (logind_query_locked_hint (data->connection, path))
++      g_hash_table_add (data->logind_locked_sessions, g_strdup (path));
++    g_free (id);
++    g_free (user);
++    g_free (seat);
++    g_free (path);
++  }
++  g_variant_iter_free (iter);
++}
++
++static void
++logind_lock_monitor_setup (PpdApp *data)
++{
++  if (data->logind_lock_monitor_ready) {
++    logind_push_session_lock (data, TRUE);
++    return;
++  }
++  data->logind_locked_sessions = g_hash_table_new_full (g_str_hash, g_str_equal,
++                                                        g_free, NULL);
++  data->logind_lock_monitor_ready = TRUE;
++  data->logind_lock_props_id =
++    g_dbus_connection_signal_subscribe (data->connection,
++                                        LOGIND_DBUS_NAME,
++                                        "org.freedesktop.DBus.Properties",
++                                        "PropertiesChanged",
++                                        NULL,
++                                        LOGIND_SESSION_INTERFACE,
++                                        G_DBUS_SIGNAL_FLAGS_NONE,
++                                        on_logind_session_properties_changed,
++                                        data,
++                                        NULL);
++  data->logind_lock_signal_id =
++    g_dbus_connection_signal_subscribe (data->connection,
++                                        LOGIND_DBUS_NAME,
++                                        LOGIND_SESSION_INTERFACE,
++                                        "Lock",
++                                        NULL,
++                                        NULL,
++                                        G_DBUS_SIGNAL_FLAGS_NONE,
++                                        on_logind_session_lock_signal,
++                                        data,
++                                        NULL);
++  data->logind_unlock_signal_id =
++    g_dbus_connection_signal_subscribe (data->connection,
++                                        LOGIND_DBUS_NAME,
++                                        LOGIND_SESSION_INTERFACE,
++                                        "Unlock",
++                                        NULL,
++                                        NULL,
++                                        G_DBUS_SIGNAL_FLAGS_NONE,
++                                        on_logind_session_unlock_signal,
++                                        data,
++                                        NULL);
++  data->logind_session_removed_id =
++    g_dbus_connection_signal_subscribe (data->connection,
++                                        LOGIND_DBUS_NAME,
++                                        LOGIND_DBUS_INTERFACE,
++                                        "SessionRemoved",
++                                        LOGIND_DBUS_PATH,
++                                        NULL,
++                                        G_DBUS_SIGNAL_FLAGS_NONE,
++                                        on_logind_session_removed,
++                                        data,
++                                        NULL);
++  logind_query_initial_sessions (data);
++  logind_push_session_lock (data, TRUE);
++}
++
++static void
++logind_lock_monitor_stop (PpdApp *data)
++{
++  if (data->connection) {
++    if (data->logind_lock_props_id)
++      g_dbus_connection_signal_unsubscribe (data->connection, data->logind_lock_props_id);
++    if (data->logind_lock_signal_id)
++      g_dbus_connection_signal_unsubscribe (data->connection, data->logind_lock_signal_id);
++    if (data->logind_unlock_signal_id)
++      g_dbus_connection_signal_unsubscribe (data->connection, data->logind_unlock_signal_id);
++    if (data->logind_session_removed_id)
++      g_dbus_connection_signal_unsubscribe (data->connection, data->logind_session_removed_id);
++  }
++  data->logind_lock_props_id = 0;
++  data->logind_lock_signal_id = 0;
++  data->logind_unlock_signal_id = 0;
++  data->logind_session_removed_id = 0;
++  g_clear_pointer (&data->logind_locked_sessions, g_hash_table_unref);
++  data->logind_lock_monitor_ready = FALSE;
++  data->logind_session_locked = FALSE;
++}
++
+ static gboolean
+ has_required_drivers (PpdApp *data)
+ {
+@@ -2190,6 +2456,9 @@ start_profile_drivers (PpdApp *data)
+   } else {
+     g_debug ("No suspension monitor required by any driver, let's skip it");
+   }
++
++  if (!data->debug_options->disable_logind)
++    logind_lock_monitor_setup (data);
+ }
+ 
+ void
+@@ -2273,6 +2542,7 @@ free_app_data (PpdApp *data)
+     return;
+ 
+   stop_profile_drivers (data);
++  logind_lock_monitor_stop (data);
+ 
+   g_clear_object (&data->platform_profile_client);
+ 
+diff --git a/src/ppd-driver-cpufreq.c b/src/ppd-driver-cpufreq.c
+index 432951d..dbaacf2 100644
+--- a/src/ppd-driver-cpufreq.c
++++ b/src/ppd-driver-cpufreq.c
+@@ -39,7 +39,9 @@
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <gio/gio.h>
++#include <glib-unix.h>
+ #include <glib/gstdio.h>
++#include <linux/input.h>
+ #include <string.h>
+ #include <unistd.h>
+ #include <upower.h>
+@@ -78,6 +80,7 @@ static const char * const caps_scaling_drivers[] = {
+ static const char * const settings_keys[] = {
+   "PowerSaverMaxFrequency",
+   "BalancedMaxFrequency",
++  "InteractiveBoost",
+   NULL
+ };
+ 
+@@ -119,6 +122,19 @@ static const struct {
+   { 66000,  1, 160000000 },
+ };
+ 
++/* Interactive boost only widens the cold, balanced ceiling for a short
++ * window. It still uses scaling_max_freq and devfreq max_freq, never a
++ * floor, governor, voltage or OPP vote. The temperature window leaves 1 C
++ * of margin before the original 51 C step and stops below the 70 C target. */
++#define Y900_BOOST_CPU_PERCENT  80
++#define Y900_BOOST_GPU_HZ       900000000
++#define Y900_BOOST_WINDOW_MS    800
++#define Y900_BOOST_WINDOW_US    (Y900_BOOST_WINDOW_MS * G_GINT64_CONSTANT (1000))
++#define Y900_BOOST_RETRY_MS     100
++#define Y900_BOOST_EVAL_MIN_US  G_GINT64_CONSTANT (50000)
++#define Y900_BOOST_ON_TEMP_MC   48000
++#define Y900_BOOST_OFF_TEMP_MC  50000
++
+ typedef struct {
+   GArray *sensors;
+   char *gpu_path;
+@@ -127,8 +143,29 @@ typedef struct {
+   guint timer;
+   gboolean gpu_capped;
+   gboolean sensor_fault;
++  int hottest;
++  gboolean interactive;
++  gint64 boost_deadline_us;
++  gint64 last_input_eval_us;
++  gboolean boost_clear_pending;
++  guint boost_timer;
++  gboolean locked;
++  struct Y900Input *input;
+ } Y900Thermal;
+ 
++typedef struct {
++  char *name;
++  int fd;
++  guint watch_id;
++  PpdDriverCpufreq *driver;
++} Y900InputDevice;
++
++typedef struct Y900Input {
++  PpdDriverCpufreq *driver;
++  GPtrArray *devices;
++  GFileMonitor *monitor;
++  gulong monitor_id;
++} Y900Input;
+ 
+ struct _PpdDriverCpufreq
+ {
+@@ -140,9 +177,16 @@ struct _PpdDriverCpufreq
+   GPtrArray *policies; /* CapsPolicy, the policies the caps method drives */
+   guint power_saver_percent;
+   guint balanced_percent;
++  gboolean interactive_boost;
+   Y900Thermal *thermal;
+ };
+ 
++static void y900_input_init (PpdDriverCpufreq *self);
++static void y900_input_stop (PpdDriverCpufreq *self);
++static void y900_boost_cancel_timer (Y900Thermal *t);
++static void y900_boost_schedule (PpdDriverCpufreq *self, guint delay_ms);
++static gboolean y900_boost_finish (PpdDriverCpufreq *self, GError **error);
++
+ G_DEFINE_TYPE (PpdDriverCpufreq, ppd_driver_cpufreq, PPD_TYPE_DRIVER_CPU)
+ 
+ static GObject*
+@@ -194,6 +238,27 @@ read_percent (PpdDriver  *driver,
+   return percent;
+ }
+ 
++static gboolean
++read_boolean (PpdDriver  *driver,
++              GKeyFile   *settings,
++              const char *key,
++              gboolean    default_value)
++{
++  g_autoptr(GError) error = NULL;
++  const char *group = ppd_driver_get_driver_name (driver);
++  gboolean value;
++
++  value = g_key_file_get_boolean (settings, group, key, &error);
++  if (error == NULL) {
++    g_debug ("Using %s=%s", key, value ? "true" : "false");
++    return value;
++  }
++  if (!g_error_matches (error, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_GROUP_NOT_FOUND) &&
++      !g_error_matches (error, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_KEY_NOT_FOUND))
++    g_warning ("Ignoring %s: %s", key, error->message);
++  return default_value;
++}
++
+ static void
+ ppd_driver_cpufreq_load_settings (PpdDriver *driver,
+                                   GKeyFile  *settings)
+@@ -204,6 +269,7 @@ ppd_driver_cpufreq_load_settings (PpdDriver *driver,
+                                                DEFAULT_POWER_SAVER_PERCENT);
+   cpufreq->balanced_percent = read_percent (driver, settings, "BalancedMaxFrequency",
+                                             DEFAULT_BALANCED_PERCENT);
++  cpufreq->interactive_boost = read_boolean (driver, settings, "InteractiveBoost", TRUE);
+ }
+ 
+ /* Whether every policy whose scaling driver can be read uses one of
+@@ -470,6 +536,7 @@ y900_probe_thermal (void)
+     return NULL;
+ 
+   t = g_new0 (Y900Thermal, 1);
++  t->hottest = 150000;
+   t->sensors = g_array_new (FALSE, FALSE, sizeof (int));
+   g_array_set_clear_func (t->sensors, close_sensor);
+   root = ppd_utils_get_sysfs_path ("/sys/class/thermal");
+@@ -533,8 +600,11 @@ y900_level (Y900Thermal *t)
+     t->sensor_fault = fault;
+     g_message ("Y900 SoC sensor read %s", fault ? "failed, limiting clocks" : "recovered");
+   }
+-  if (fault)
++  if (fault) {
++    t->hottest = 150000;
+     return G_N_ELEMENTS (y900_limits) - 1;
++  }
++  t->hottest = hottest;
+   while (level + 1 < G_N_ELEMENTS (y900_limits) && hottest >= y900_limits[level + 1].enter_mc)
+     level++;
+   /* Throttle immediately; recover only one step at a time, with hysteresis. */
+@@ -543,13 +613,34 @@ y900_level (Y900Thermal *t)
+   return level;
+ }
+ 
++static gboolean
++y900_boost_safe (Y900Thermal *t)
++{
++  return t && !t->sensor_fault && t->level == 0 &&
++         t->hottest < Y900_BOOST_OFF_TEMP_MC;
++}
++
++static gboolean
++y900_boost_active (Y900Thermal *t)
++{
++  return t && t->interactive && y900_boost_safe (t);
++}
++
+ static gboolean
+ y900_gpu_limit (Y900Thermal *t, gboolean balanced, GError **error)
+ {
+   char limit[16];
++  guint hz;
++
+   if (!t || !t->gpu_path || (!balanced && !t->gpu_capped))
+     return TRUE;
+-  g_snprintf (limit, sizeof limit, "%u", balanced ? MIN (t->gpu_max, y900_limits[t->level].gpu_hz) : t->gpu_max);
++  if (!balanced)
++    hz = t->gpu_max;
++  else if (y900_boost_active (t))
++    hz = MIN (t->gpu_max, Y900_BOOST_GPU_HZ);
++  else
++    hz = MIN (t->gpu_max, y900_limits[t->level].gpu_hz);
++  g_snprintf (limit, sizeof limit, "%u", hz);
+   if (!ppd_utils_write (t->gpu_path, limit, error))
+     return FALSE;
+   t->gpu_capped = balanced;
+@@ -610,6 +701,10 @@ ppd_driver_cpufreq_probe (PpdDriver *driver)
+   if (probe_caps (cpufreq) == PPD_PROBE_RESULT_SUCCESS) {
+     cpufreq->thermal = y900_probe_thermal ();
+     cpufreq->method = CPUFREQ_METHOD_CAPS;
++    if (cpufreq->thermal && cpufreq->interactive_boost)
++      y900_input_init (cpufreq);
++    else if (cpufreq->thermal)
++      g_message ("Y900 interactive boost disabled");
+     return PPD_PROBE_RESULT_SUCCESS;
+   }
+ 
+@@ -638,8 +733,13 @@ profile_to_percent (PpdDriverCpufreq *cpufreq,
+   case PPD_PROFILE_POWER_SAVER:
+     return cpufreq->power_saver_percent;
+   case PPD_PROFILE_BALANCED:
+-    if (cpufreq->thermal)
+-      return MIN (cpufreq->balanced_percent, y900_limits[cpufreq->thermal->level].cpu_percent);
++    if (cpufreq->thermal) {
++      guint base = MIN (cpufreq->balanced_percent,
++                        y900_limits[cpufreq->thermal->level].cpu_percent);
++      if (y900_boost_active (cpufreq->thermal))
++        return MAX (base, MIN (cpufreq->balanced_percent, Y900_BOOST_CPU_PERCENT));
++      return base;
++    }
+     return cpufreq->balanced_percent;
+   case PPD_PROFILE_PERFORMANCE:
+     return 100;
+@@ -728,6 +828,476 @@ caps_apply_profile (PpdDriverCpufreq  *cpufreq,
+   return y900_gpu_limit (cpufreq->thermal, profile == PPD_PROFILE_BALANCED, error);
+ }
+ 
++static void
++y900_boost_cancel_timer (Y900Thermal *t)
++{
++  g_clear_handle_id (&t->boost_timer, g_source_remove);
++}
++
++static gboolean y900_boost_timeout_cb (gpointer data);
++
++static void
++y900_boost_schedule (PpdDriverCpufreq *self,
++                     guint             delay_ms)
++{
++  Y900Thermal *t = self->thermal;
++
++  if (!t || !self->interactive_boost)
++    return;
++  y900_boost_cancel_timer (t);
++  t->boost_timer = g_timeout_add (delay_ms, y900_boost_timeout_cb, self);
++}
++
++/* Drop the interactive ceiling and restore the balanced limits. If writing
++ * sysfs fails, keep retrying so a failed timeout can never leave the boosted
++ * cap in place. */
++static gboolean
++y900_boost_finish (PpdDriverCpufreq *self,
++                   GError          **error)
++{
++  Y900Thermal *t = self->thermal;
++
++  y900_boost_cancel_timer (t);
++  t->interactive = FALSE;
++  t->boost_deadline_us = 0;
++  if (self->method == CPUFREQ_METHOD_CAPS &&
++      self->activated_profile == PPD_PROFILE_BALANCED) {
++    if (!caps_apply_profile (self, PPD_PROFILE_BALANCED, error)) {
++      t->boost_clear_pending = TRUE;
++      y900_boost_schedule (self, Y900_BOOST_RETRY_MS);
++      return FALSE;
++    }
++  }
++  t->boost_clear_pending = FALSE;
++  return TRUE;
++}
++
++static gboolean
++y900_boost_timeout_cb (gpointer data)
++{
++  PpdDriverCpufreq *self = data;
++  Y900Thermal *t = self->thermal;
++  g_autoptr(GError) error = NULL;
++  gint64 now;
++
++  if (!t)
++    return G_SOURCE_REMOVE;
++  t->boost_timer = 0;
++  if (t->boost_clear_pending) {
++    if (!y900_boost_finish (self, &error))
++      g_warning ("Cannot end Y900 interactive boost (retrying): %s",
++                 error->message);
++    return G_SOURCE_REMOVE;
++  }
++  if (!t->interactive)
++    return G_SOURCE_REMOVE;
++
++  now = g_get_monotonic_time ();
++  if (now < t->boost_deadline_us) {
++    gint64 remaining_us = t->boost_deadline_us - now;
++    guint remaining_ms = (remaining_us + 999) / 1000;
++    y900_boost_schedule (self, MAX (remaining_ms, 1));
++    return G_SOURCE_REMOVE;
++  }
++
++  if (!y900_boost_finish (self, &error))
++    g_warning ("Cannot end Y900 interactive boost (retrying): %s",
++               error->message);
++  return G_SOURCE_REMOVE;
++}
++
++/* Called once per readable batch of input events. While a window is active
++ * only the monotonic deadline moves: no sensor reread and no timer churn.
++ * Outside a window, sensor evaluation is throttled to at most 20 Hz so a hot
++ * touchscreen cannot trigger dozens of zone reads per frame. */
++static void
++y900_boost_input (PpdDriverCpufreq *self)
++{
++  Y900Thermal *t = self->thermal;
++  g_autoptr(GError) error = NULL;
++  gint64 now;
++  guint next;
++
++  if (!t || !self->interactive_boost || self->method != CPUFREQ_METHOD_CAPS ||
++      self->activated_profile != PPD_PROFILE_BALANCED || t->locked)
++    return;
++  if (t->boost_clear_pending)
++    return;
++
++  now = g_get_monotonic_time ();
++  if (t->interactive) {
++    t->boost_deadline_us = now + Y900_BOOST_WINDOW_US;
++    return;
++  }
++
++  if (t->last_input_eval_us != 0 &&
++      now - t->last_input_eval_us < Y900_BOOST_EVAL_MIN_US)
++    return;
++  t->last_input_eval_us = now;
++
++  next = y900_level (t);
++  if (next != t->level) {
++    guint previous = t->level;
++
++    t->level = next;
++    if (!caps_apply_profile (self, PPD_PROFILE_BALANCED, &error)) {
++      t->level = previous;
++      g_warning ("Cannot update Y900 thermal ceiling: %s", error->message);
++      return;
++    }
++  }
++
++  if (t->sensor_fault || t->level != 0 ||
++      t->hottest >= Y900_BOOST_ON_TEMP_MC)
++    return;
++
++  t->interactive = TRUE;
++  t->boost_deadline_us = now + Y900_BOOST_WINDOW_US;
++  if (!caps_apply_profile (self, PPD_PROFILE_BALANCED, &error)) {
++    g_warning ("Cannot start Y900 interactive boost: %s", error->message);
++    g_clear_error (&error);
++    if (!y900_boost_finish (self, &error))
++      g_warning ("Cannot clear failed Y900 interactive boost (retrying): %s",
++                 error->message);
++    return;
++  }
++  y900_boost_schedule (self, Y900_BOOST_WINDOW_MS);
++}
++
++typedef struct {
++  guint64 words[16];
++  guint n_words;
++} Y900Bitmap;
++
++static gboolean
++y900_bitmap_parse (const char  *text,
++                   Y900Bitmap  *bitmap)
++{
++  g_auto(GStrv) tokens = NULL;
++  guint count = 0;
++  guint out = 0;
++
++  memset (bitmap, 0, sizeof *bitmap);
++  if (text == NULL || *text == '\0')
++    return FALSE;
++  tokens = g_strsplit_set (text, " \t\n", -1);
++  for (guint i = 0; tokens[i] != NULL; i++) {
++    if (*tokens[i] != '\0')
++      count++;
++  }
++  if (count == 0 || count > G_N_ELEMENTS (bitmap->words))
++    return FALSE;
++  for (guint i = 0; tokens[i] != NULL; i++) {
++    char *end = NULL;
++    guint64 value;
++
++    if (*tokens[i] == '\0')
++      continue;
++    value = g_ascii_strtoull (tokens[i], &end, 16);
++    if (end == tokens[i] || *end != '\0')
++      return FALSE;
++    bitmap->words[count - 1 - out] = value;
++    out++;
++  }
++  bitmap->n_words = count;
++  return TRUE;
++}
++
++static gboolean
++y900_bitmap_has (const Y900Bitmap *bitmap,
++                 guint             bit)
++{
++  guint word = bit / 64;
++
++  if (word >= bitmap->n_words)
++    return FALSE;
++  return (bitmap->words[word] &
++          (G_GUINT64_CONSTANT (1) << (bit % 64))) != 0;
++}
++
++static gboolean
++y900_is_touch_code (guint16 code)
++{
++  switch (code) {
++  case ABS_X:
++  case ABS_Y:
++  case ABS_MT_POSITION_X:
++  case ABS_MT_POSITION_Y:
++  case ABS_MT_TRACKING_ID:
++    return TRUE;
++  default:
++    return FALSE;
++  }
++}
++
++static gboolean
++y900_is_scroll_code (guint16 code)
++{
++  switch (code) {
++  case REL_WHEEL:
++  case REL_HWHEEL:
++  case REL_WHEEL_HI_RES:
++  case REL_HWHEEL_HI_RES:
++    return TRUE;
++  default:
++    return FALSE;
++  }
++}
++
++static gboolean
++y900_touch_key_allowed (guint code)
++{
++  switch (code) {
++  case BTN_LEFT:
++  case BTN_RIGHT:
++  case BTN_MIDDLE:
++  case BTN_SIDE:
++  case BTN_EXTRA:
++  case BTN_FORWARD:
++  case BTN_BACK:
++  case BTN_TASK:
++  case BTN_TOOL_FINGER:
++  case BTN_TOOL_QUINTTAP:
++  case BTN_TOOL_DOUBLETAP:
++  case BTN_TOOL_TRIPLETAP:
++  case BTN_TOOL_QUADTAP:
++  case BTN_TOUCH:
++  case KEY_POWER:
++  case KEY_WAKEUP:
++    return TRUE;
++  default:
++    return FALSE;
++  }
++}
++
++static gboolean
++y900_mouse_key_allowed (guint code)
++{
++  return (code >= BTN_LEFT && code <= BTN_TASK) ||
++         code == KEY_POWER || code == KEY_WAKEUP;
++}
++
++static gboolean
++y900_input_device_wanted (const char *event_dir)
++{
++  g_autofree char *abs_path = g_build_filename (event_dir, "device",
++                                                "capabilities", "abs", NULL);
++  g_autofree char *rel_path = g_build_filename (event_dir, "device",
++                                                "capabilities", "rel", NULL);
++  g_autofree char *key_path = g_build_filename (event_dir, "device",
++                                                "capabilities", "key", NULL);
++  g_autofree char *abs_text = read_control (abs_path, NULL);
++  g_autofree char *rel_text = read_control (rel_path, NULL);
++  g_autofree char *key_text = read_control (key_path, NULL);
++  Y900Bitmap abs = { 0 };
++  Y900Bitmap rel = { 0 };
++  Y900Bitmap key = { 0 };
++  gboolean touch;
++  gboolean scroll;
++  gboolean mouse;
++
++  /* A missing or malformed capability file must never be treated as a match. */
++  if (!y900_bitmap_parse (abs_text, &abs) ||
++      !y900_bitmap_parse (rel_text, &rel) ||
++      !y900_bitmap_parse (key_text, &key))
++    return FALSE;
++
++  touch = y900_bitmap_has (&abs, ABS_MT_POSITION_X) &&
++          y900_bitmap_has (&abs, ABS_MT_POSITION_Y) &&
++          y900_bitmap_has (&key, BTN_TOUCH);
++  scroll = y900_bitmap_has (&rel, REL_WHEEL) ||
++           y900_bitmap_has (&rel, REL_HWHEEL) ||
++           y900_bitmap_has (&rel, REL_WHEEL_HI_RES) ||
++           y900_bitmap_has (&rel, REL_HWHEEL_HI_RES);
++  mouse = scroll && y900_bitmap_has (&key, BTN_LEFT);
++  if (!touch && !mouse)
++    return FALSE;
++
++  /* Allow only the buttons of the matched device type: reject keyboard keys,
++   * pen/stylus and gamepad buttons even if the node also exposes MT axes. */
++  for (guint code = 0; code <= KEY_MAX; code++) {
++    if (!y900_bitmap_has (&key, code))
++      continue;
++    if ((touch && y900_touch_key_allowed (code)) ||
++        (mouse && y900_mouse_key_allowed (code)))
++      continue;
++    return FALSE;
++  }
++  return TRUE;
++}
++
++static void
++y900_input_device_free (gpointer data)
++{
++  Y900InputDevice *device = data;
++
++  if (device->watch_id != 0)
++    g_source_remove (device->watch_id);
++  if (device->fd >= 0)
++    close (device->fd);
++  g_free (device->name);
++  g_free (device);
++}
++
++static gboolean
++y900_input_event_cb (gint         fd,
++                     GIOCondition condition,
++                     gpointer     user_data)
++{
++  Y900InputDevice *device = user_data;
++  struct input_event events[64];
++  gboolean triggered = FALSE;
++  gboolean reached_eof = FALSE;
++  gboolean io_error = condition & (G_IO_ERR | G_IO_NVAL);
++
++  for (;;) {
++    ssize_t n = read (fd, events, sizeof events);
++
++    if (n > 0) {
++      guint count = n / sizeof events[0];
++
++      for (guint i = 0; i < count; i++) {
++        if (events[i].type == EV_ABS && y900_is_touch_code (events[i].code))
++          triggered = TRUE;
++        else if (events[i].type == EV_REL &&
++                 y900_is_scroll_code (events[i].code) &&
++                 events[i].value != 0)
++          triggered = TRUE;
++      }
++      continue;
++    }
++    if (n == 0) {
++      reached_eof = TRUE;
++      break;
++    }
++    if (errno == EINTR)
++      continue;
++    if (errno == EAGAIN || errno == EWOULDBLOCK)
++      break;
++    io_error = TRUE;
++    break;
++  }
++
++  if (triggered)
++    y900_boost_input (device->driver);
++  if (reached_eof || io_error) {
++    device->watch_id = 0;
++    return G_SOURCE_REMOVE;
++  }
++  return G_SOURCE_CONTINUE;
++}
++
++static void
++y900_input_scan (Y900Input *in)
++{
++  g_autofree char *root = ppd_utils_get_sysfs_path ("/sys/class/input");
++  g_autofree char *dev_root = ppd_utils_get_sysfs_path ("/dev/input");
++  g_autoptr(GDir) dir = NULL;
++  const char *name;
++
++  g_ptr_array_set_size (in->devices, 0);
++  dir = g_dir_open (root, 0, NULL);
++  if (!dir)
++    return;
++
++  while ((name = g_dir_read_name (dir)) != NULL) {
++    g_autofree char *event_dir = NULL;
++    g_autofree char *dev_path = NULL;
++    Y900InputDevice *device;
++    int fd;
++
++    if (!g_str_has_prefix (name, "event"))
++      continue;
++    event_dir = g_build_filename (root, name, NULL);
++    if (!y900_input_device_wanted (event_dir))
++      continue;
++    dev_path = g_build_filename (dev_root, name, NULL);
++    fd = g_open (dev_path, O_RDONLY | O_NONBLOCK | O_CLOEXEC, 0);
++    if (fd < 0) {
++      g_debug ("Cannot open Y900 input %s: %s", dev_path, g_strerror (errno));
++      continue;
++    }
++    device = g_new0 (Y900InputDevice, 1);
++    device->name = g_strdup (name);
++    device->fd = fd;
++    device->driver = in->driver;
++    device->watch_id = g_unix_fd_add (fd, G_IO_IN | G_IO_HUP | G_IO_ERR,
++                                      y900_input_event_cb, device);
++    g_ptr_array_add (in->devices, device);
++  }
++}
++
++static void
++y900_input_changed_cb (GFileMonitor      *monitor,
++                       GFile             *file,
++                       GFile             *other_file,
++                       GFileMonitorEvent  event_type,
++                       gpointer           user_data)
++{
++  Y900Input *in = user_data;
++
++  switch (event_type) {
++  case G_FILE_MONITOR_EVENT_CREATED:
++  case G_FILE_MONITOR_EVENT_DELETED:
++  case G_FILE_MONITOR_EVENT_CHANGED:
++  case G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT:
++  case G_FILE_MONITOR_EVENT_MOVED_IN:
++  case G_FILE_MONITOR_EVENT_MOVED_OUT:
++    y900_input_scan (in);
++    break;
++  default:
++    break;
++  }
++}
++
++static void
++y900_input_init (PpdDriverCpufreq *self)
++{
++  Y900Thermal *t = self->thermal;
++  g_autofree char *dev_root = ppd_utils_get_sysfs_path ("/dev/input");
++  g_autoptr(GFile) dir = NULL;
++  g_autoptr(GError) error = NULL;
++  Y900Input *in;
++
++  if (!t)
++    return;
++  in = g_new0 (Y900Input, 1);
++  in->driver = self;
++  in->devices = g_ptr_array_new_with_free_func (y900_input_device_free);
++  t->input = in;
++  y900_input_scan (in);
++  dir = g_file_new_for_path (dev_root);
++  in->monitor = g_file_monitor_directory (dir, G_FILE_MONITOR_NONE, NULL, &error);
++  if (in->monitor)
++    in->monitor_id = g_signal_connect (in->monitor, "changed",
++                                       G_CALLBACK (y900_input_changed_cb), in);
++  else
++    g_debug ("Cannot monitor %s: %s", dev_root,
++             error ? error->message : "no monitor");
++  g_message ("Y900 interactive boost: %u input devices, %u ms window",
++             in->devices->len, Y900_BOOST_WINDOW_MS);
++}
++
++static void
++y900_input_stop (PpdDriverCpufreq *self)
++{
++  Y900Thermal *t = self->thermal;
++  Y900Input *in;
++
++  if (!t || !t->input)
++    return;
++  in = t->input;
++  if (in->monitor && in->monitor_id != 0)
++    g_signal_handler_disconnect (in->monitor, in->monitor_id);
++  g_clear_object (&in->monitor);
++  if (in->devices) {
++    g_ptr_array_unref (in->devices);
++    in->devices = NULL;
++  }
++  g_free (in);
++  t->input = NULL;
++}
++
+ static gboolean
+ y900_sample (gpointer data)
+ {
+@@ -735,14 +1305,25 @@ y900_sample (gpointer data)
+   Y900Thermal *t = self->thermal;
+   guint next = y900_level (t);
+   guint previous = t->level;
++  gboolean previous_interactive = t->interactive;
++  gboolean keep = previous_interactive && !t->sensor_fault && next == 0 &&
++                  t->hottest < Y900_BOOST_OFF_TEMP_MC;
+   g_autoptr(GError) error = NULL;
+ 
+-  if (next == previous)
++  if (next == previous && keep == previous_interactive)
+     return G_SOURCE_CONTINUE;
+   t->level = next;
++  t->interactive = keep;
+   if (!caps_apply_profile (self, PPD_PROFILE_BALANCED, &error)) {
+     t->level = previous;
++    t->interactive = previous_interactive;
+     g_warning ("Cannot apply Y900 thermal ceiling: %s", error->message);
++    return G_SOURCE_CONTINUE;
++  }
++  if (!keep) {
++    y900_boost_cancel_timer (t);
++    t->boost_deadline_us = 0;
++    t->boost_clear_pending = FALSE;
+   }
+   return G_SOURCE_CONTINUE;
+ }
+@@ -829,6 +1410,14 @@ ppd_driver_cpufreq_activate_profile (PpdDriver                   *driver,
+   if (profile == PPD_PROFILE_UNSET)
+     return TRUE;
+ 
++  if (cpufreq->thermal) {
++    y900_boost_cancel_timer (cpufreq->thermal);
++    cpufreq->thermal->interactive = FALSE;
++    cpufreq->thermal->boost_deadline_us = 0;
++    cpufreq->thermal->boost_clear_pending = FALSE;
++    cpufreq->thermal->last_input_eval_us = 0;
++  }
++
+   if (!apply_profile (cpufreq, profile, error)) {
+     if (cpufreq->activated_profile != PPD_PROFILE_UNSET) {
+       g_autoptr(GError) error_local = NULL;
+@@ -844,6 +1433,27 @@ ppd_driver_cpufreq_activate_profile (PpdDriver                   *driver,
+   return TRUE;
+ }
+ 
++static gboolean
++ppd_driver_cpufreq_session_locked (PpdDriver  *driver,
++                                   gboolean    locked,
++                                   GError    **error)
++{
++  PpdDriverCpufreq *cpufreq = PPD_DRIVER_CPUFREQ (driver);
++  Y900Thermal *t = cpufreq->thermal;
++
++  if (!t)
++    return TRUE;
++  t->locked = locked;
++  if (!locked || (!t->interactive && !t->boost_clear_pending))
++    return TRUE;
++  if (!y900_boost_finish (cpufreq, error)) {
++    g_warning ("Cannot end Y900 interactive boost on lock (retrying): %s",
++               error && *error ? (*error)->message : "write failed");
++    return FALSE;
++  }
++  return TRUE;
++}
++
+ /* A cap or a governor left behind, even by a failed profile change, would
+  * apply until something else writes one */
+ static void
+@@ -852,6 +1462,13 @@ ppd_driver_cpufreq_dispose (GObject *object)
+   PpdDriverCpufreq *cpufreq = PPD_DRIVER_CPUFREQ (object);
+   g_autoptr(GError) error = NULL;
+ 
++  y900_input_stop (cpufreq);
++  if (cpufreq->thermal) {
++    y900_boost_cancel_timer (cpufreq->thermal);
++    cpufreq->thermal->interactive = FALSE;
++    cpufreq->thermal->boost_deadline_us = 0;
++    cpufreq->thermal->boost_clear_pending = FALSE;
++  }
+   y900_monitor (cpufreq, FALSE);
+   if (!y900_gpu_limit (cpufreq->thermal, FALSE, &error))
+     g_warning ("Cannot release Y900 GPU ceiling: %s", error->message);
+@@ -871,6 +1488,12 @@ ppd_driver_cpufreq_prepare_to_sleep (PpdDriver  *driver,
+   PpdDriverCpufreq *cpufreq = PPD_DRIVER_CPUFREQ (driver);
+ 
+   if (start) {
++    if (cpufreq->thermal) {
++      y900_boost_cancel_timer (cpufreq->thermal);
++      cpufreq->thermal->interactive = FALSE;
++      cpufreq->thermal->boost_deadline_us = 0;
++      cpufreq->thermal->boost_clear_pending = FALSE;
++    }
+     y900_monitor (cpufreq, FALSE);
+     return TRUE;
+   }
+@@ -888,7 +1511,12 @@ ppd_driver_cpufreq_finalize (GObject *object)
+ {
+   PpdDriverCpufreq *cpufreq = PPD_DRIVER_CPUFREQ (object);
+ 
++  y900_input_stop (cpufreq);
+   if (cpufreq->thermal) {
++    y900_boost_cancel_timer (cpufreq->thermal);
++    cpufreq->thermal->interactive = FALSE;
++    cpufreq->thermal->boost_deadline_us = 0;
++    cpufreq->thermal->boost_clear_pending = FALSE;
+     g_array_unref (cpufreq->thermal->sensors);
+     g_free (cpufreq->thermal->gpu_path);
+     g_free (cpufreq->thermal);
+@@ -913,6 +1541,7 @@ ppd_driver_cpufreq_class_init (PpdDriverCpufreqClass *klass)
+   driver_class->probe = ppd_driver_cpufreq_probe;
+   driver_class->activate_profile = ppd_driver_cpufreq_activate_profile;
+   driver_class->prepare_to_sleep = ppd_driver_cpufreq_prepare_to_sleep;
++  driver_class->session_locked = ppd_driver_cpufreq_session_locked;
+   driver_class->load_settings = ppd_driver_cpufreq_load_settings;
+   driver_class->settings_keys = settings_keys;
+ }
+@@ -923,4 +1552,5 @@ ppd_driver_cpufreq_init (PpdDriverCpufreq *self)
+   self->policies = g_ptr_array_new_with_free_func ((GDestroyNotify) caps_policy_free);
+   self->power_saver_percent = DEFAULT_POWER_SAVER_PERCENT;
+   self->balanced_percent = DEFAULT_BALANCED_PERCENT;
++  self->interactive_boost = TRUE;
+ }
+diff --git a/src/ppd-driver.c b/src/ppd-driver.c
+index 20963ac..c7e8510 100644
+--- a/src/ppd-driver.c
++++ b/src/ppd-driver.c
+@@ -286,6 +286,19 @@ ppd_driver_prepare_to_sleep (PpdDriver  *driver,
+   return PPD_DRIVER_GET_CLASS (driver)->prepare_to_sleep (driver, start, error);
+ }
+ 
++gboolean
++ppd_driver_session_locked (PpdDriver  *driver,
++                           gboolean    locked,
++                           GError    **error)
++{
++  g_return_val_if_fail (PPD_IS_DRIVER (driver), FALSE);
++
++  if (!PPD_DRIVER_GET_CLASS (driver)->session_locked)
++    return TRUE;
++
++  return PPD_DRIVER_GET_CLASS (driver)->session_locked (driver, locked, error);
++}
++
+ const char *
+ ppd_driver_get_driver_name (PpdDriver *driver)
+ {
+diff --git a/src/ppd-driver.h b/src/ppd-driver.h
+index cf38c95..777e144 100644
+--- a/src/ppd-driver.h
++++ b/src/ppd-driver.h
+@@ -47,6 +47,7 @@ typedef enum{
+  * @activate_profile: Called by the daemon for every profile change.
+  * @power_changed: Called by the daemon when power adapter status changes
+  * @battery_changed: Called by the daemon when the battery level changes.
++ * @session_locked: Called by the daemon when logind's session lock state changes.
+  * @load_settings: Called by the daemon before @probe, with the contents of
+  *   power-profiles-daemon.conf and its drop-ins. A driver reads the group
+  *   named after it, from ppd_driver_get_driver_name().
+@@ -76,6 +77,9 @@ struct _PpdDriverClass
+   gboolean       (* battery_changed)  (PpdDriver                   *driver,
+                                        gdouble                      val,
+                                        GError                     **error);
++  gboolean       (* session_locked)   (PpdDriver                   *driver,
++                                       gboolean                     locked,
++                                       GError                     **error);
+   void           (* load_settings)    (PpdDriver                   *driver,
+                                        GKeyFile                    *settings);
+   const char * const *settings_keys;
+@@ -89,6 +93,7 @@ gboolean ppd_driver_activate_profile (PpdDriver *driver,
+ gboolean ppd_driver_power_changed (PpdDriver *driver, PpdPowerChangedReason reason, GError **error);
+ gboolean ppd_driver_prepare_to_sleep (PpdDriver  *driver, gboolean start, GError **error);
+ gboolean ppd_driver_battery_changed (PpdDriver *driver, gdouble val, GError **error);
++gboolean ppd_driver_session_locked (PpdDriver *driver, gboolean locked, GError **error);
+ const char *ppd_driver_get_driver_name (PpdDriver *driver);
+ PpdProfile ppd_driver_get_profiles (PpdDriver *driver);
+ const char *ppd_driver_get_performance_degraded (PpdDriver *driver);
+diff --git a/tests/fake_logind.py b/tests/fake_logind.py
+new file mode 100755
+index 0000000..395f8c3
+--- /dev/null
++++ b/tests/fake_logind.py
+@@ -0,0 +1,100 @@
++#!/usr/bin/python3
++"""Tiny logind mock with a controllable LockedHint for boost lock tests."""
++import os
++
++import dbus
++import dbus.service
++from dbus.mainloop.glib import DBusGMainLoop
++from gi.repository import GLib
++
++SESSION_PATH = "/org/freedesktop/login1/session/c1"
++SESSION_ID = "c1"
++
++
++class Control(dbus.service.Object):
++    def __init__(self, bus, path, session):
++        super().__init__(bus, path)
++        self.session = session
++
++    @dbus.service.method("org.test.Control", in_signature="b", out_signature="")
++    def SetLocked(self, locked):
++        self.session.set_locked(bool(locked))
++
++
++class Session(dbus.service.Object):
++    def __init__(self, bus, path):
++        super().__init__(bus, path)
++        self.locked = False
++
++    def set_locked(self, locked):
++        self.locked = locked
++        self.PropertiesChanged(
++            "org.freedesktop.login1.Session",
++            {"LockedHint": dbus.Boolean(locked)},
++            dbus.Array([], signature="s"),
++        )
++
++    @dbus.service.method("org.freedesktop.login1.Session", in_signature="b", out_signature="")
++    def SetLockedHint(self, locked):
++        self.set_locked(bool(locked))
++
++    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
++    def Get(self, interface, prop):
++        if interface == "org.freedesktop.login1.Session" and prop == "LockedHint":
++            return dbus.Boolean(self.locked)
++        raise dbus.exceptions.DBusException("unknown property")
++
++    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
++    def GetAll(self, interface):
++        if interface == "org.freedesktop.login1.Session":
++            return dbus.Dictionary({"LockedHint": dbus.Boolean(self.locked)}, signature="sv")
++        return dbus.Dictionary({}, signature="sv")
++
++    @dbus.service.signal("org.freedesktop.DBus.Properties", signature="sa{sv}as")
++    def PropertiesChanged(self, interface, changed, invalidated):
++        pass
++
++    @dbus.service.signal("org.freedesktop.login1.Session", signature="")
++    def Lock(self):
++        pass
++
++    @dbus.service.signal("org.freedesktop.login1.Session", signature="")
++    def Unlock(self):
++        pass
++
++
++class Manager(dbus.service.Object):
++    def __init__(self, bus, path, session_path):
++        super().__init__(bus, path)
++        self.session_path = session_path
++
++    @dbus.service.method("org.freedesktop.login1.Manager", in_signature="", out_signature="a(susso)")
++    def ListSessions(self):
++        return dbus.Array(
++            [(SESSION_ID, 1000, "test", "seat0", dbus.ObjectPath(self.session_path))],
++            signature="(susso)",
++        )
++
++    @dbus.service.method("org.freedesktop.login1.Manager", in_signature="s", out_signature="o")
++    def GetSession(self, session_id):
++        return dbus.ObjectPath(self.session_path)
++
++
++def main():
++    DBusGMainLoop(set_as_default=True)
++    address = os.environ.get("DBUS_SYSTEM_BUS_ADDRESS")
++    bus = dbus.bus.BusConnection(address) if address else dbus.SystemBus()
++    names = [
++        dbus.service.BusName("org.freedesktop.login1", bus),
++        dbus.service.BusName("org.test.Control", bus),
++    ]
++    session = Session(bus, SESSION_PATH)
++    Manager(bus, "/org/freedesktop/login1", SESSION_PATH)
++    Control(bus, "/org/test/Control", session)
++    globals()["_names"] = names
++    print("READY", flush=True)
++    GLib.MainLoop().run()
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tests/integration_test.py b/tests/integration_test.py
+index 94dad4a..1d71e54 100644
+--- a/tests/integration_test.py
++++ b/tests/integration_test.py
+@@ -21,8 +21,9 @@
+ 
+ import os
+ import shutil
+-import subprocess
+ import signal
++import struct
++import subprocess
+ import sys
+ import tempfile
+ import time
+@@ -2251,6 +2252,193 @@ class Tests(dbusmock.DBusTestCase):
+         self.assertEqual(self.read_file_contents(cpu0), self.NO_CAP.encode())
+         self.assertEqual(self.read_file_contents(gpu), b"1100000000")
+ 
++    def create_y900_boost_base(self, temperature=45000):
++        cpu0 = self.create_cpufreq_policy("policy0", "scmi", self.POLICY0_FREQS)
++        cpu6 = self.create_cpufreq_policy("policy6", "scmi", self.POLICY6_FREQS)
++        floor = self.create_y900_gpu("160000000 607000000 1100000000")
++        gpu = os.path.join(os.path.dirname(floor), "max_freq")
++        self.write_file_contents(gpu, "1100000000\n")
++        zone = os.path.join(self.testbed.get_root_dir(), "sys/class/thermal/thermal_zone1")
++        os.makedirs(zone, exist_ok=True)
++        self.write_file_contents(os.path.join(zone, "type"), "gpuss1-thermal\n")
++        temp = os.path.join(zone, "temp")
++        self.write_file_contents(temp, f"{temperature}\n")
++        return cpu0, cpu6, gpu, temp
++
++    def create_y900_input(self, event, abs_codes=(), rel_codes=(), key_codes=()):
++        def bitmap(codes):
++            if not codes:
++                return "0\n"
++            words = [0] * (max(codes) // 64 + 1)
++            for code in codes:
++                words[code // 64] |= 1 << (code % 64)
++            return " ".join(f"{word:x}" for word in reversed(words)) + "\n"
++
++        root = self.testbed.get_root_dir()
++        caps = os.path.join(root, "sys/class/input", event, "device/capabilities")
++        os.makedirs(caps, exist_ok=True)
++        for name, codes in (("abs", abs_codes), ("rel", rel_codes), ("key", key_codes)):
++            self.write_file_contents(os.path.join(caps, name), bitmap(codes))
++        dev = os.path.join(root, "dev/input")
++        os.makedirs(dev, exist_ok=True)
++        path = os.path.join(dev, event)
++        os.mkfifo(path)
++        fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
++        self.addCleanup(os.close, fd)
++        return fd
++
++    @staticmethod
++    def y900_input_event(ev_type, code, value=1):
++        return struct.pack("@llHHi", 0, 0, ev_type, code, value)
++
++    @staticmethod
++    def y900_boost_bitmap_events():
++        # ABS_MT_POSITION_X/Y and BTN_TOUCH for a touchscreen; REL_WHEEL + BTN_LEFT for a mouse.
++        return {
++            "touch_abs": [0x00, 0x01, 0x35, 0x36, 0x39],
++            "touch_key": [0x14a],
++            "mouse_rel": [0, 1, 8],
++            "mouse_key": [0x110],
++        }
++
++    def test_y900_interactive_boost_cold_window(self):
++        """Touch/wheel boost is cold-limited, timeout-bounded and never reads keyboards."""
++        cpu0, cpu6, gpu, temp = self.create_y900_boost_base()
++        bits = self.y900_boost_bitmap_events()
++        touch = self.create_y900_input(
++            "event9", abs_codes=bits["touch_abs"], key_codes=bits["touch_key"]
++        )
++        mouse = self.create_y900_input(
++            "event10", rel_codes=bits["mouse_rel"], key_codes=bits["mouse_key"]
++        )
++        keyboard = self.create_y900_input(
++            "event11", rel_codes=bits["mouse_rel"], key_codes=[30]
++        )
++
++        self.start_daemon()
++        self.assert_file_eventually_contains(cpu0, "1996800")
++        self.assert_file_eventually_contains(cpu6, "2438400")
++        self.assert_file_eventually_contains(gpu, "734000000")
++
++        os.write(touch, self.y900_input_event(3, 0x35))
++        self.assert_file_eventually_contains(cpu0, "2745600", timeout=600)
++        self.assert_file_eventually_contains(cpu6, "3072000", timeout=600)
++        self.assert_file_eventually_contains(gpu, "900000000", timeout=600)
++        self.assert_file_eventually_contains(cpu0, "1996800", timeout=2000)
++        self.assert_file_eventually_contains(cpu6, "2438400", timeout=2000)
++        self.assert_file_eventually_contains(gpu, "734000000", timeout=2000)
++
++        os.write(mouse, self.y900_input_event(2, 8, -1))
++        self.assert_file_eventually_contains(cpu0, "2745600", timeout=600)
++        self.assert_file_eventually_contains(cpu0, "1996800", timeout=2000)
++
++        os.write(keyboard, self.y900_input_event(2, 8, -1))
++        self.assert_file_eventually_contains(cpu0, "1996800", keep_checking=300)
++        os.write(touch, self.y900_input_event(1, 0x14a))
++        self.assert_file_eventually_contains(cpu0, "1996800", keep_checking=300)
++
++        self.write_file_contents(temp, "48000\n")
++        os.write(touch, self.y900_input_event(3, 0x35))
++        self.assert_file_eventually_contains(cpu0, "1996800", keep_checking=300)
++        self.write_file_contents(temp, "47000\n")
++        os.write(touch, self.y900_input_event(3, 0x35))
++        self.assert_file_eventually_contains(cpu0, "2745600", timeout=600)
++        self.write_file_contents(temp, "50000\n")
++        self.assert_file_eventually_contains(cpu0, "1996800", timeout=1000)
++        self.write_file_contents(temp, "45000\n")
++        self.assert_file_eventually_contains(cpu0, "1996800", keep_checking=300)
++
++        os.write(touch, self.y900_input_event(3, 0x35))
++        self.assert_file_eventually_contains(cpu0, "2745600", timeout=600)
++        self.write_file_contents(temp, "bad\n")
++        self.assert_file_eventually_contains(cpu0, "384000", timeout=800)
++        self.assert_file_eventually_contains(cpu6, "1017600", timeout=800)
++        self.assert_file_eventually_contains(gpu, "160000000", timeout=800)
++        self.write_file_contents(temp, "45000\n")
++        self.assert_file_eventually_contains(cpu0, "1996800", timeout=3000)
++        self.assert_file_eventually_contains(cpu6, "2438400", timeout=3000)
++        self.assert_file_eventually_contains(gpu, "734000000", timeout=3000)
++        self.assert_file_eventually_contains(cpu0, "1996800", keep_checking=300)
++
++        os.write(touch, self.y900_input_event(3, 0x35))
++        self.assert_file_eventually_contains(cpu0, "2745600", timeout=600)
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
++        self.assert_file_eventually_contains(cpu0, self.NO_CAP, timeout=800)
++        self.assert_file_eventually_contains(gpu, "1100000000")
++        os.write(touch, self.y900_input_event(3, 0x35))
++        self.assert_file_eventually_contains(cpu0, self.NO_CAP, keep_checking=300)
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("balanced"))
++        self.assert_file_eventually_contains(cpu0, "1996800", timeout=800)
++        self.assert_file_eventually_contains(cpu0, "1996800", keep_checking=300)
++        os.write(touch, self.y900_input_event(3, 0x35))
++        self.assert_file_eventually_contains(cpu0, "2745600", timeout=600)
++        self.stop_daemon()
++        self.assertEqual(self.read_file_contents(cpu0), self.NO_CAP.encode())
++
++    def test_y900_interactive_boost_lock(self):
++        """A logind LockedHint change drops boost and blocks new boosts."""
++        cpu0, cpu6, gpu, temp = self.create_y900_boost_base()
++        bits = self.y900_boost_bitmap_events()
++        touch = self.create_y900_input(
++            "event9", abs_codes=bits["touch_abs"], key_codes=bits["touch_key"]
++        )
++        fake = subprocess.Popen(
++            [sys.executable, "-B",
++             os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_logind.py")],
++            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
++            env=os.environ.copy(),
++        )
++
++        def stop_fake():
++            fake.terminate()
++            try:
++                fake.wait(timeout=2)
++            except subprocess.TimeoutExpired:
++                fake.kill()
++                fake.wait(timeout=2)
++            fake.stdout.close()
++            fake.stderr.close()
++
++        self.addCleanup(stop_fake)
++        line = fake.stdout.readline().strip()
++        if line != "READY":
++            raise AssertionError(f"fake logind failed: {line!r} {fake.stderr.read()}")
++
++        self.start_daemon()
++        self.assert_file_eventually_contains(cpu0, "1996800")
++        os.write(touch, self.y900_input_event(3, 0x35))
++        self.assert_file_eventually_contains(cpu0, "2745600", timeout=600)
++
++        self.dbus.call_sync(
++            "org.test.Control", "/org/test/Control", "org.test.Control", "SetLocked",
++            GLib.Variant("(b)", (True,)), None, Gio.DBusCallFlags.NONE, 2000, None,
++        )
++        self.assert_file_eventually_contains(cpu0, "1996800", timeout=800)
++        os.write(touch, self.y900_input_event(3, 0x35))
++        self.assert_file_eventually_contains(cpu0, "1996800", keep_checking=300)
++
++        self.dbus.call_sync(
++            "org.test.Control", "/org/test/Control", "org.test.Control", "SetLocked",
++            GLib.Variant("(b)", (False,)), None, Gio.DBusCallFlags.NONE, 2000, None,
++        )
++        self.assert_file_eventually_contains(cpu0, "1996800", keep_checking=300)
++        os.write(touch, self.y900_input_event(3, 0x35))
++        self.assert_file_eventually_contains(cpu0, "2745600", timeout=600)
++
++    def test_y900_interactive_boost_disabled(self):
++        """InteractiveBoost=false keeps the 0.30-5 balanced caps untouched."""
++        cpu0, _, _, _ = self.create_y900_boost_base()
++        bits = self.y900_boost_bitmap_events()
++        touch = self.create_y900_input(
++            "event9", abs_codes=bits["touch_abs"], key_codes=bits["touch_key"]
++        )
++        self.write_settings("[cpufreq]\nInteractiveBoost=false\n")
++        self.start_daemon()
++        self.assert_file_eventually_contains(cpu0, "1996800")
++        self.assertTrue(self.have_text_in_log("Y900 interactive boost disabled"))
++        os.write(touch, self.y900_input_event(3, 0x35))
++        self.assert_file_eventually_contains(cpu0, "1996800", keep_checking=300)
++
+     def test_y900_performance_lifetime(self):
+         """Raise GPU floor only in performance; drop it for sleep and on stop."""
+         self.create_cpufreq_policy("policy0", "scmi", self.POLICY0_FREQS)

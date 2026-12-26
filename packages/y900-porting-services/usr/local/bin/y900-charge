@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# On-demand Y900/TB522FU charge-hold control.
+#
+# Reuses y900-bypass for status/probe/write preflight and holds release
+# ownership through the state/token helpers.  There is intentionally no
+# boot enablement or remembered switch state.
+set -euo pipefail
+
+SELF=$(readlink -f -- "$0")
+SELF_DIR=$(dirname -- "$SELF")
+if [[ -f "$SELF_DIR/../libexec/common.sh" ]]; then
+    LIBDIR=$(CDPATH= cd -- "$SELF_DIR/../libexec" && pwd)
+elif [[ -f "$SELF_DIR/../libexec/y900-charge/common.sh" ]]; then
+    LIBDIR=$(CDPATH= cd -- "$SELF_DIR/../libexec/y900-charge" && pwd)
+else
+    LIBDIR=/usr/local/libexec/y900-charge
+fi
+# shellcheck source=common.sh
+. "$LIBDIR/common.sh"
+
+usage() {
+    cat <<EOF
+usage: $0 {doctor|probe|status|watch [samples]|on connected|on SECONDS|off}
+
+  doctor        read-only driver/GET/state check
+  probe         delegate read-only GET check to y900-bypass
+  status        show owned state and y900-bypass status
+  watch [n]     delegate read-only sampling to y900-bypass watch
+  on connected  hold until switched off, power loss or a protection trip
+  on SECONDS    hold only for the current charger connection (${MIN_SEC}..${MAX_SEC}s)
+  off           stop the owned hold through the token-gated release path
+EOF
+}
+
+cmd=${1:-}
+case $cmd in
+    doctor)
+        require_root
+        echo "uid=$(id -u)"
+        echo "behaviour=$BEHAVIOUR"
+        echo "probe_path=$PROBE"
+        [[ -r $BEHAVIOUR ]] && echo 'behaviour_readable=yes' || echo 'behaviour_readable=no'
+        [[ -w $BEHAVIOUR ]] && echo 'behaviour_writable=yes' || echo 'behaviour_writable=no'
+        [[ -r $PROBE ]] && echo 'probe_readable=yes' || echo 'probe_readable=no'
+        echo "module_initstate=$(cat /sys/module/qcom_battmgr/initstate 2>/dev/null || echo unavailable)"
+        for sym in lenovo_check_hold lenovo_release lenovo_shutdown; do
+            if awk -v s="$sym" '$3==s && $4=="[qcom_battmgr]" {found=1; exit} END{exit !found}' /proc/kallsyms 2>/dev/null; then
+                echo "symbol_${sym}=seen"
+            else
+                echo "symbol_${sym}=unconfirmed"
+            fi
+        done
+        if load_active; then
+            echo "owned_state=active id=${ACTIVE_ID} unit=${ACTIVE_UNIT} phase=${ACTIVE_PHASE} deadline=${ACTIVE_DEADLINE}"
+        else
+            echo 'owned_state=none'
+        fi
+        echo "libdir=$LIBDIR"
+        echo "y900_bypass_sha256=$(sha256sum "$Y900_BYPASS" | awk '{print $1}')"
+        probe_rc=0
+        set +e
+        probe_out=$("$Y900_BYPASS" probe 2>&1)
+        probe_rc=$?
+        status_out=$("$Y900_BYPASS" status 2>&1)
+        status_rc=$?
+        set -e
+        printf '%s\n' "$probe_out"
+        printf '%s\n' "$status_out"
+        if (( probe_rc != 0 )); then
+            echo "doctor: FAIL read-only GET rc=${probe_rc}"
+            exit "$probe_rc"
+        fi
+        if [[ ! -r $BEHAVIOUR || ! -w $BEHAVIOUR || ! -r $PROBE ]]; then
+            echo 'doctor: FAIL private driver attributes missing/unusable'
+            exit 1
+        fi
+        if (( status_rc != 0 )); then
+            echo "doctor: FAIL status rc=${status_rc}"
+            exit "$status_rc"
+        fi
+        echo 'doctor: OK (read-only GET and status; no write performed)'
+        ;;
+    probe)
+        require_root
+        exec "$Y900_BYPASS" probe
+        ;;
+    status)
+        require_root
+        if load_active; then
+            printf 'owned: id=%s unit=%s phase=%s duration=%s started=%s deadline=%s\n' \
+                "$ACTIVE_ID" "$ACTIVE_UNIT" "$ACTIVE_PHASE" \
+                "$ACTIVE_DURATION" "$ACTIVE_STARTED" "$ACTIVE_DEADLINE"
+        else
+            echo 'owned: none'
+        fi
+        "$Y900_BYPASS" status
+        ;;
+    watch)
+        require_root
+        exec "$Y900_BYPASS" watch "${2:-12}"
+        ;;
+    on)
+        secs=${2:-}
+        validate_duration "$secs" ||
+            die "on needs connected or ${MIN_SEC}..${MAX_SEC} seconds; got '${secs}'"
+        require_root
+        if load_active; then
+            die "an owned hold already exists (unit=${ACTIVE_UNIT} phase=${ACTIVE_PHASE}); refusing"
+        fi
+        read_clock || die 'cannot read activation clock'
+        cutoff=${Y900_CHARGE_CUTOFF:-$((ticks + 250))}
+        bind_charger "${Y900_CHARGE_ATTACHMENT:-}" || die 'eligible charger absent or connection changed'
+        start_pending "$cutoff" || die 'expired charge request'
+        unit="y900-charge-hold@${secs}-${attachment}-$cutoff.service"
+        remaining=$((cutoff - ticks))
+        printf -v budget '%d.%02d' "$((remaining / 100))" "$((remaining % 100))"
+        # Type=notify completes start only after the holder's verified ACK.
+        if timeout --foreground "$budget" "$SYSTEMCTL" start "$unit" &&
+           load_active && [[ $ACTIVE_UNIT == "$unit" && $ACTIVE_PHASE == held ]] &&
+           start_pending "$cutoff"; then
+            echo "holding: unit=$unit id=$ACTIVE_ID deadline=$ACTIVE_DEADLINE"
+            exit 0
+        fi
+        "$SYSTEMCTL" --no-block stop "$unit" >&2 || true
+        die "charge request did not reach confirmed hold in time: $unit"
+        ;;
+    off)
+        require_root
+        if load_active; then
+            id=$ACTIVE_ID
+            unit=$ACTIVE_UNIT
+            if [[ $unit =~ ^y900-charge-hold@(connected|[0-9]+)-[1-9][0-9]*-[0-9a-f]{32}-[1-9][0-9]{0,14}\.service$ ]]; then
+                timeout -k 2 40 "$SYSTEMCTL" stop "$unit" || true
+            fi
+            if load_active && [[ $ACTIVE_ID == "$id" ]]; then
+                "$LIBDIR/hold-release" --id "$id" || die "release of owned hold $id failed"
+            fi
+            if load_active; then
+                die "owned hold state still present after release attempt"
+            fi
+            echo "released owned hold id=$id"
+            exit 0
+        fi
+        mode=$(read_attr "$BEHAVIOUR")
+        case $mode in
+            *"[auto]"*) echo 'no owned hold; mode already [auto]'; exit 0 ;;
+            *) die "no owned hold state; refusing to write (mode='${mode:-?}')" ;;
+        esac
+        ;;
+    ''|-h|--help|help)
+        usage
+        [[ -n $cmd ]] || exit 2
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac

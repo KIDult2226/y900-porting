@@ -1,0 +1,150 @@
+#!/usr/bin/python3 -IB
+"""Rotate only the two Y900 chassis volume controls in the active niri session."""
+
+import json
+import os
+import socket
+import sys
+from contextlib import ExitStack, closing
+from pathlib import Path
+
+from evdev import InputDevice, ecodes
+from gi.repository import Gio, GLib, GLibUnix
+
+UP_HELPER = str(Path.home() / ".local/libexec/tb522fu-media-key")
+TARGETS = (
+    ("platform-c400000.spmi-platform-c400000.spmi:pmic@0:pon@1300:resin-event",
+     "pmic_resin", ecodes.KEY_VOLUMEDOWN),
+    ("platform-gpio-keys-event", "gpio-keys", ecodes.KEY_VOLUMEUP),
+)
+FIRST_REPEAT_MS = 300
+REPEAT_MS = 50
+LOGIN = 'org.freedesktop.login1'
+
+
+def is_landscape():
+    # Ask the compositor, not the accelerometer (rotation may be locked).
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(0.2)
+        sock.connect(os.environ['NIRI_SOCKET'])
+        sock.sendall(b'"Outputs"\n')
+        with sock.makefile('rb') as stream:
+            panel = json.loads(stream.readline())['Ok']['Outputs']['DSI-1']['logical']
+    return panel is not None and panel['width'] > panel['height']
+
+
+def spawn(*command):
+    # Gio reaps the asynchronous helpers, including the 250 ms chord timer.
+    Gio.Subprocess.new(command, Gio.SubprocessFlags.STDOUT_SILENCE)
+
+
+class Button:
+    def __init__(self, device, code, fail):
+        self.device, self.code, self.fail = device, code, fail
+        self.timer = 0
+        self.command = None
+        self.watch = GLibUnix.fd_add_full(GLib.PRIORITY_DEFAULT, device.fd,
+                                         GLib.IO_IN | GLib.IO_ERR | GLib.IO_HUP, self.read)
+
+    def press(self):
+        if self.timer:
+            return
+        landscape = is_landscape()
+        if self.code == ecodes.KEY_VOLUMEUP:
+            self.command = (UP_HELPER, 'volup-inverted' if landscape else 'volup')
+        else:
+            self.command = ('dms', 'ipc', 'call', 'audio', 'increment' if landscape else 'decrement', '3')
+        spawn(*self.command)
+        self.timer = GLib.timeout_add(FIRST_REPEAT_MS, self.repeat)
+
+    def repeat(self):
+        self.timer = 0
+        try:
+            # A dropped release must never let the volume run away.
+            if self.code not in self.device.active_keys():
+                self.release()
+            else:
+                spawn(*self.command)
+                self.timer = GLib.timeout_add(REPEAT_MS, self.repeat)
+        except (OSError, GLib.Error) as error:
+            self.fail(error)
+        return GLib.SOURCE_REMOVE
+
+    def release(self):
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = 0
+        if self.command and self.code == ecodes.KEY_VOLUMEUP:
+            spawn(UP_HELPER, self.command[1] + '-release')
+        self.command = None
+
+    def read(self, fd, condition, *_):
+        try:
+            if condition & (GLib.IO_ERR | GLib.IO_HUP):
+                raise OSError(f'{self.device.name} disconnected')
+            for event in self.device.read():
+                if event.type == ecodes.EV_KEY and event.code == self.code:
+                    if event.value == 1:
+                        self.press()
+                    elif event.value == 0:
+                        self.release()
+                    # Ignore kernel autorepeat; our timer owns the held action.
+        except (OSError, KeyError, ValueError, GLib.Error) as error:
+            self.fail(error)
+        return GLib.SOURCE_CONTINUE
+
+    def close(self):
+        GLib.source_remove(self.watch)
+        if self.timer:
+            GLib.source_remove(self.timer)
+
+
+def main():
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    path, = bus.call_sync(LOGIN, '/org/freedesktop/login1', LOGIN + '.Manager', 'GetSession',
+                          GLib.Variant('(s)', (os.environ['XDG_SESSION_ID'],)), GLib.VariantType.new('(o)'),
+                          Gio.DBusCallFlags.NONE, 1000, None).unpack()
+    session = Gio.DBusProxy.new_sync(bus, Gio.DBusProxyFlags.DO_NOT_AUTO_START, None,
+                                     LOGIN, path, LOGIN + '.Session', None)
+    loop = GLib.MainLoop()
+    active = False
+    failed = False
+
+    def fail(error):
+        nonlocal failed
+        failed = True
+        print(error, file=sys.stderr)
+        loop.quit()
+
+    def sync_session(proxy, *_):
+        nonlocal active
+        prop = proxy.get_cached_property('Active')
+        foreground = bool(proxy.get_name_owner() and prop and prop.get_boolean())
+        if foreground == active:
+            return
+        active = foreground
+        if not active:
+            devices.close()
+            return
+        try:
+            for node, name, code in TARGETS:
+                dev = devices.enter_context(closing(InputDevice('/dev/input/by-path/' + node)))
+                if (dev.name != name or dev.phys != name + '/input0' or
+                        dev.capabilities().get(ecodes.EV_KEY) != [code]):
+                    raise OSError(f'not the dedicated {name} button')
+                dev.grab()  # closing the fd releases the grab; niri resumes its normal binds
+                devices.callback(Button(dev, code, fail).close)
+        except (OSError, GLib.Error) as error:
+            fail(error)
+
+    with ExitStack() as devices:
+        session.connect('g-properties-changed', sync_session)
+        session.connect('notify::g-name-owner', sync_session)
+        sync_session(session)
+        if not failed:
+            loop.run()
+    return int(failed)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

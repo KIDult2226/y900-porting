@@ -78,7 +78,7 @@
 | 固件（107 文件，vendor 转储 + 公开 CDSP/ACF） | 从**自己的**设备 dump（`y900-fw.tar`，提取到 `~/Y900/private/firmware/extracted/vendor`）或官方全量包提取；目标清单与 SHA-256 见 [firmware-manifest.tsv](../flash/arch/firmware-manifest.tsv)；20 个 CDSP 固件在 `firmware/npu/`、`aw88461_acf.bin` 在 `audio/firmware/`，直接由脚本复制 | `~/Y900/private/firmware/`、`~/Y900/private/build/arch-overlay/` | 其余厂商二进制不随仓库分发，按脚本从自己的转储生成；音频拓扑 `TB522FU-skt-tplg.bin`、`aw88461_acf.bin` 与 UCM 已随公开仓库 (`audio/firmware/` + `flash/arch/overlay`) 提供，并随 release `y900-device-support-20261226` 发布 |
 | Magisk v30.7 APK | [topjohnwu/Magisk](https://github.com/topjohnwu/Magisk/releases/tag/v30.7) | `~/Y900/private/magisk/Magisk-v30.7.apk` | 否（第三方） |
 | `dux-lenovo-extras` | <https://github.com/KIDult2226/dux-lenovo-extras> `main` `4d91541` | git clone | 是 |
-| 其它应用包 | `mark-shot` / `PiliPlus` / `mpv-dux-y900` / `media-kit` release；SPlayer-Next、Thorium、WPS、Gaze 等 | 按第 2.9 节 | 部分在各自 release；Gaze/SPlayer 等为参考机本地包 |
+| 其它应用包 | `dux-gallery` / `mark-shot` / `PiliPlus` / `mpv-dux-y900` / `media-kit` release；Y900 硬件/服务包从公开 `y900-device-support-*` release 直装（2.9.0）；SPlayer、WPS 等按各自来源 | 按第 2.9 节 | Y900 硬件/服务（相机、音频、NPU、PPD、充电旁路等）已公开 release；Gaze 为第三方可选件；SPlayer/WPS 等为应用侧来源 |
 
 > 刷机脚本以本仓库 `main` 为准；内核/`boot_b`/DTB/modules/userspace 统一从 `KIDult2226/linux` 最新合适 Release（脚本按资产自动发现，或用 `RELEASE_TAG` 固定）下载。旧 `arch-kit-*` release 已清理废弃，不再使用。
 
@@ -288,14 +288,15 @@ passwd y900
 SigLevel = Optional TrustAll
 Server = https://github.com/KIDult2226/desktop-env-forks/releases/latest/download
 ```
-`[y900]` 是 `desktop-env-forks` 双架构桌面栈的公共 Release 源（当前 release 见 [RELEASES.md](RELEASES.md)）。`[y900-local]` 是私有 `y900-local-pkgs` 由 GitHub-hosted `build-local.yml` 构建预编译 GitHub release，再由 `sync_release_repo.py` 下载同步到 `/srv/y900-local-repo` 的本地源（由 `y900-local-sync.path` 事件刷新；**Y900 绝不编译**）。**只有该目录/数据库已经存在（或你自己构建了本地源）时才把它加入 `pacman.conf`**；全新公共机器先跳过，按各仓库 `PKGBUILD`/Release 自行构建对应本地栈、服务与配置，不要从临时目录找旧包：
+`[y900]` 是 `desktop-env-forks` 双架构桌面栈的公共 Release 源（当前 release 见 [RELEASES.md](RELEASES.md)）。`[y900-local]` 是私有 `y900-local-pkgs` 由 GitHub-hosted `build-local.yml` 构建预编译 GitHub release，再由 `sync_release_repo.py` 下载同步到 `/srv/y900-local-repo` 的本地源（由 `y900-local-sync.path` 事件刷新；**Y900 绝不编译**）。**公开机器不需要配置 `[y900-local]`**：Y900 硬件/服务包由下文 2.9.0 的公开 `y900-device-support-*` release 直接安装；只有你的机器已有 `/srv/y900-local-repo`（开发机/参考机）时才把下面这段作为可选缓存源：
+
 ```ini
 # 可选：仅已有 /srv/y900-local-repo 时加入
 [y900-local]
 SigLevel = Optional TrustAll
 Server = file:///srv/y900-local-repo
 ```
-**Y900 平板绝不编译**：本节全部使用二进制 `pacman` 包或预编译 `.pkg.tar.*`，**不在 Y900 上跑 `makepkg`、`yay` 构建 AUR 源码包或编译内核**。需要的 AUR/本地源码包在本机工作站（或 GitHub-hosted Action）编成 `.pkg.tar.zst` 后传到平板 `sudo pacman -U` 安装，或放入下方两个预编译源。`[y900-local]` 是 `y900-local-pkgs` 在 GitHub-hosted Action 构建成预编译 GitHub release 后，用 `scripts/sync_release_repo.py` 下载同步到 `/srv/y900-local-repo` 的本地源（由 `y900-local-sync.path` 事件刷新）。公共机器若没有 `/srv/y900-local-repo` 可先不加 `[y900-local]`：
+**Y900 平板绝不编译**：本节全部使用二进制 `pacman` 包或预编译 `.pkg.tar.*`，**不在 Y900 上跑 `makepkg`、`yay` 构建 AUR 源码包或编译内核**。需要的 AUR/本地源码包在本机工作站（或 GitHub-hosted Action）编成 `.pkg.tar.zst` 后发布到公开 `y900-device-support-*` release / 其它公开 release，再在平板 `sudo pacman -U` 安装（2.9.0 已给出直装命令）。
 
 安装桌面栈与官方仓库依赖（只装二进制包）：
 
@@ -306,10 +307,10 @@ sudo pacman -S --needed niri-dux-touch dux-shell-touch dux-files-touch \
 systemctl --user enable --now niri-rotate.service
 
 if [ -d /srv/y900-local-repo ] && grep -q '^\[y900-local\]' /etc/pacman.conf; then
+  # 可选缓存源（开发机/参考机）；公开机器已用 2.9.0 release 直装 Y900 包，可跳过此段
   sudo pacman -S --needed kitty niri-screenshare wemeet-bin gnome-clocks \
     dux-gallery dux-plugin-transfer-shelf dux-handwriting dux-imefocus \
-    y900-porting-services cmb-firmbank denial-wine denial-fex-wine \
-    wps-office-cn todesk-bin power-profiles-daemon
+    cmb-firmbank denial-wine denial-fex-wine wps-office-cn todesk-bin
 fi
 
 # 中文输入、音频/主题/系统服务等（ALARM 官方仓库预编译 aarch64 包）
@@ -416,31 +417,26 @@ install -Dm644 configs/y900/system/etc/systemd/user/tb522fu-keyboard-rescan.serv
 systemctl --user daemon-reload
 # 移植辅助服务包（SD 自动挂载、键盘灯、侧键、y900-sound、手写笔 UPower/udev 通知、
 # y900-charge 旁路控制器与 y900-bypass-bar 只读 socket 等；按需启用 units）
-# 已配置 [y900-local] 时优先从本地源安装(当前 1.0.0-15; 含 ath12k WoWLAN 规避、
-# 手写笔通知/状态脚本、zram helper、协议感知手动旁路；不含自动满电旁路)；全新公共机器跳过本段，按模板手动安装。
+# 预编译包已随公开 release `y900-device-support-*` 发布，由 2.9.0 的
+# install-y900-public-support.sh 安装（不需要私有 [y900-local]）。
+# 只有开发机/参考机已配置 [y900-local] 时可用 pacman -S --needed y900-porting-services 直接更新；
+# 配方/源码在公开仓库 packages/y900-porting-services/。
 if [ -d /srv/y900-local-repo ] && grep -q '^\[y900-local\]' /etc/pacman.conf; then
   sudo pacman -S --needed y900-porting-services
-  # 首次从手工安装的 /usr/local/bin/y900-charge、/usr/local/libexec/y900-charge/*、
-  # /usr/local/libexec/y900-bypass-bar、/etc/systemd/system/y900-* 迁移时，如 pacman 报
-  # exists in filesystem，按 packages/y900-porting-services/README.md 用一次 --overwrite。
-  sudo systemctl enable --now y900-bypass-bar.socket
 fi
-# 若不用本地源,手动安装 ISSUE-1/手写笔模板:
-# sudo install -Dm644 configs/y900/system/etc/modprobe.d/90-y900-ath12k.conf /etc/modprobe.d/
-# sudo install -Dm755 configs/y900/system/usr/lib/systemd/system-sleep/00-y900-ath12k-wowlan-disable /usr/lib/systemd/system-sleep/
-# sudo install -Dm644 configs/y900/system/etc/udev/rules.d/90-tb522fu-stylus-notify.rules /etc/udev/rules.d/
-# sudo install -Dm755 configs/y900/system/usr/local/libexec/tb522fu-stylus-notify /usr/local/libexec/
-# sudo install -Dm755 configs/y900/system/usr/local/bin/pen-charge-status /usr/local/bin/
-# sudo rm -f /etc/udev/hwdb.d/61-y900-nvt-pen.hwdb && sudo systemd-hwdb update
-# 仅本地源不可用时才按 configs/y900/system/porting-services 模板构建；正式配方以 y900-local-pkgs 为准
+# 若用公开 release 直装（所有其它 Y900 设备），在 2.9.0 下载目录执行：
+#   sudo ./install-y900-public-support.sh --assets-dir . --enable-services
+# 首次从手工安装迁移若 pacman 报 exists in filesystem，用 release 内 safe_pacman_install.py。
+sudo systemctl enable --now y900-bypass-bar.socket 2>/dev/null || true
 # 内存/存储 SKU 通用：ZRAM 大小与 vm.min_free_kbytes 按 /proc/meminfo 自动缩放（8+128/12+256 不再套 16+512 的固定值）
 sudo install -Dm755 configs/y900/system/usr/local/libexec/y900-zram-setup /usr/local/libexec/y900-zram-setup
 sudo install -Dm644 configs/y900/system/etc/systemd/system/zram-swap.service /etc/systemd/system/zram-swap.service
 sudo install -Dm644 configs/y900/system/etc/sysctl.d/90-y900-zram.conf /etc/sysctl.d/90-y900-zram.conf
-# Y900 PPD 0.30-10 配置（需先安装本地 power-profiles-daemon 包；改后重启）
+# Y900 PPD 0.30-10 配置（公开 release 已带预编译 power-profiles-daemon；2.9.0 安装后改配置）
 if pacman -Q power-profiles-daemon >/dev/null 2>&1; then
   sudo install -Dm644 configs/y900/system/etc/power-profiles-daemon.conf.d/90-y900-power.conf.example /etc/power-profiles-daemon.conf.d/90-y900-power.conf
   sudo systemctl restart power-profiles-daemon
+  powerprofilesctl list   # 三档应显示 CpuDriver: cpufreq / PlatformDriver: y900-adreno
 fi
 sudo systemctl daemon-reload
 sudo systemctl enable --now zram-swap.service
@@ -494,6 +490,41 @@ niri-session        # 从 tty1 普通用户会话启动 niri + DMS（或 greetd 
 
 **目的**：在内核/桌面已经能启动的基础上，装上 Y900 专有模块、服务、音频配置和 Android 运行时。
 
+#### 2.9.0 公开 release 硬件/服务包直装（推荐；无需私有 `[y900-local]`）
+
+**其它 Y900 设备按公开教程安装时，从这里直接拿预编译资产，不在平板上编译。**
+每个 `KIDult2226/y900-porting` 的 `y900-device-support-*` release 同时提供中英文
+notes、`SHA256SUMS`、预编译 aarch64 pacman 包、固件/NPU runtime tar、修复后的相机
+unit 和安装脚本；源码/配方在公开仓库 `packages/`。
+
+```bash
+# 1) 下载最新 y900-device-support-* 全部资产到同一目录（示例用当前 release tag；也可在 Releases 页面下载）
+mkdir -p ~/y900-support && cd ~/y900-support
+TAG=y900-device-support-20261226   # 实际以 releases/latest 或页面为准
+gh release download "$TAG" -R KIDult2226/y900-porting -D . --clobber
+# 或手动下载：SHA256SUMS、install-y900-public-support.sh、
+#   *.pkg.tar.zst、y900-{audio,cdsp}-firmware.tar.zst、y900-npu-runtime.tar.zst、
+#   tb522fu-camera-loom10.service、safe_pacman_install.py
+
+# 2) 校验并安装（预编译包 + 音频/CDSP 固件 + NPU runtime + 相机 unit）
+sha256sum -c SHA256SUMS
+chmod +x install-y900-public-support.sh
+sudo ./install-y900-public-support.sh --assets-dir . --enable-services
+```
+
+Release 中包含的 Y900 硬件/服务包（版本随 release 更新，可用 `pacman -Q` 核对）：
+`braun`、`dux-camera`、`y900-fd-3a`、`y900-porting-services`、
+`power-profiles-daemon`、`y900-dolby-dap`、`y900-audio-firmware`、
+`tb522fu-desktop-policy`、`dux-lenovo-extras`；以及 `y900-cdsp-firmware.tar.zst`、
+`y900-npu-runtime.tar.zst`、`y900-audio-firmware.tar.zst`、`tb522fu-camera-loom10.service`。
+这些包默认把相机 broker 切到 FD 后端（`y900-fd-3a` 的 modprobe/broker drop-in）；
+不需要私有 `y900-local-pkgs`、`[y900-local]` 源或 `build-inputs`。若已有旧手工文件
+导致 `pacman -U` 报 `exists in filesystem`，用 release 内 `safe_pacman_install.py`：
+
+```bash
+sudo python3 ~/y900-support/safe_pacman_install.py ~/y900-support/y900-porting-services-*.pkg.tar.zst
+```
+
 #### 2.9.1 内核模块与服务（NPU / IRIS / 相机 / AON / Gaze）
 
 **做法（推荐：由同一 release 的 companion 资产安装，不编译）**：模块/DTB 与 NPU/IRIS/相机/AON/PM3 脚本和服务都随 `KIDult2226/linux` release 发布；**`self-update.sh` 全量更新会自动安装这些 companion**。全新安装首启后，在板端以 root 运行一次（要求 release 的内核 release 与当前 `uname -r` 相同，否则脚本拒绝）：
@@ -507,7 +538,10 @@ sudo bash flash/arch/board/self-update.sh --companions-only
 脚本会下载并校验 `SHA256SUMS`，安装：
 
 - userspace 模板（`90-y900-ath12k.conf`、`90-tb522fu-stylus-notify.rules`、`90-y900-zram.conf`、`zram-swap.service`、`00-y900-ath12k-wowlan-disable`、`tb522fu-stylus-notify`、`pen-charge-status`、`y900-zram-setup`、`droidloom-memory-pressure`）；
-- **NPU/CDSP 固件与 helper**：固件 20 文件在公开 `firmware/npu/`（`make-firmware-overlay.sh` 自动复制）；用户态 `y900-npu` / `y900-npu-app` / `npu-run` / `npu-status` 源码在 `npu/`；二进制 artifacts（`htpctl`/`htp-check`、`libcdsprpc.so*`、`libggml-htp-v79.so`、`fastrpc_shell_unsigned_3`）在公开 release `y900-device-support-20261226` 的 `y900-npu-runtime.tar.zst`，解包到 `/` 并安装 `npu/systemd/*.service` 到 `/etc/systemd/system/`（仅 Y900/TB522FU，模型/固件哈希与 release `SHA256SUMS` 校验）。
+- **NPU/CDSP 固件与 helper**：固件 20 文件在公开 `firmware/npu/`，并随公开 release `y900-device-support-20261226` 的 `y900-cdsp-firmware.tar.zst` 直接解包到 `/usr/lib/firmware/qcom/sm8750/lenovo/tb522fu/`（2.9.0 安装脚本已做；`make-firmware-overlay.sh` 在重做 rootfs 时也会复制）。**已有系统只跑 `self-update.sh` 时不会自动补装 CDSP 固件**，请从该 release 解包一次：
+  `sudo tar --no-same-owner --no-overwrite-dir --zstd -xf y900-cdsp-firmware.tar.zst -C /`
+  用户态 `y900-npu` / `y900-npu-app` / `npu-run` / `npu-status` 源码在 `npu/`；二进制 artifacts（`htpctl`/`htp-check`、`libcdsprpc.so*`、`libggml-htp-v79.so`、`fastrpc_shell_unsigned_3`）与 activation units 在公开 release 的 `y900-npu-runtime.tar.zst`，解包到 `/`（仅 Y900/TB522FU，哈希由 release `SHA256SUMS` 校验）。验证：
+  `sudo /usr/local/libexec/y900-npu/activate.<tag> verify --no-install`（root 运行时显示 `firmware: ok (20 files)`）、`y900-npu status`；`/dev/fastrpc-cdsp` 存在且对用户有 rw ACL、`remoteproc* name=cdsp state=running` 才算真正可用。
 - NPU：`/usr/local/libexec/y900-npu/{activate,activate.template,install-npu-bundle.sh}` → `install-npu-bundle.sh --release "$KREL" --dir <下载目录>` → `/var/lib/tb522fu/npu-<tag>/` 与 `activate.<tag>`；
 - IRIS/相机/AON/PM3：`activate-iris.sh` → `/usr/local/libexec/tb522fu-iris-activate`；`tb522fu-gaze-awake` → `/usr/local/libexec/tb522fu-gaze-awake`；`y900-pm3-read-pon` + `y900-pm3-pon.service`（诊断按需启用）；`tb522fu-aon-cam.service`、`tb522fu-camera-loom10.service`、`tb522fu-iris-loom10.service` → `/etc/systemd/system/`；`70-tb522fu-aon-cam.rules` → `/etc/udev/rules.d/`；
 - 对 camera/IRIS/AON 三个 unit 做 `systemctl enable`（不启动，重启后生效）并 reload systemd/udev。`y900-pm3-pon.service` 保持 disabled，只有写入 `/var/lib/tb522fu/pm3-pon/armed` 才按需运行。
@@ -527,11 +561,14 @@ ls /dev/video* 2>/dev/null | head
 > `ExecCondition` 检查 `card1-DSI-1/dpms=On` 与 `enabled=enabled`，显示未就绪时会直接跳过整台相机服务，
 > 表现为“重新装完什么驱动都缺”。公开仓库的 `configs/y900/system/etc/systemd/system/tb522fu-camera-loom10.service`
 > 和 `flash/arch/overlay/`、`linux/y900/camera/` 已改为 `ExecStartPre` 最多等待 60 秒并保留板型检查；
-> 如果当前已安装 release 的 companion 仍是旧单元，执行一次：
+> 如果当前已安装 release 的 companion 仍是旧单元，直接安装公开 release 资产或仓库模板：
 >
 > ```bash
+> sudo install -Dm644 tb522fu-camera-loom10.service /etc/systemd/system/tb522fu-camera-loom10.service
+> # 或从 y900-porting 仓库：
 > sudo install -Dm644 configs/y900/system/etc/systemd/system/tb522fu-camera-loom10.service /etc/systemd/system/tb522fu-camera-loom10.service
 > sudo systemctl daemon-reload
+> sudo systemctl enable --now tb522fu-camera-loom10.service
 > ```
 >
 > `flash/arch/board/zram-swap.service` 的 `Before=swap.target` ordering cycle（曾导致 NetworkManager
@@ -547,13 +584,19 @@ lenovo-extras-ctl attention apply 1 3
 lenovo-extras-ctl attention status
 ```
 
-Gaze 锁屏（可选）：Gaze/PAM 包（`gaze-y900`、`gaze-y900-camera-gui`）为参考机私有构建，上游在
-`gaze.gundulabs.com`，Dux 锁屏 PAM 配置 `gaze-dux-face` 随 Dux Shell 提供；内核 `tb522fu_gaze.ko` 已在 artifact 中。Gaze/HWKM 服务（参考机上的 `gaze-hwkm.service`）不在本仓库模板内；未装 Gaze 时使用密码登录即可。
+Gaze 锁屏（可选，第三方）：`gaze-y900`、`gaze-y900-camera-gui` 的上游基础包在
+`gaze.gundulabs.com`，不随本公开 release 分发；本仓库 `packages/gaze-y900/` 公开了
+PAM/HWKM 配方、`pam_gaze_session.c`、`pam_gaze_hwkm.c`、`gaze-hwkm.service`、
+`30-hwkm.conf`，内核 `tb522fu_gaze.ko` 已在 `linux` release artifact 中。Dux 锁屏
+PAM 配置 `gaze-dux-face` 随 Dux Shell 提供；未安装 Gaze 或 HWKM 基础件时使用密码
+登录即可，不影响相机/音频/NPU/充电等硬件功能。
 
 #### 2.9.2 音频
 
 - 内核 `y900/audio` 已在 Image 中；DTB 六路最大音量 1023，UCM/拓扑在 `flash/arch/overlay`（首启已装）。
-- 用户态原厂 Dolby DAP2（参考机当前启用）：包 `y900-dolby-dap 1.0.0-4` 提供
+- 用户态原厂 Dolby DAP2（公开 release `y900-device-support-*` 已带
+  `y900-dolby-dap-*.pkg.tar.zst`，2.9.0 安装脚本会安装；也可从仓库
+  `packages/y900-dolby-dap/` + `audio/dolby-dap/` 了解/重建）：提供
   `y900-dolby.service`，保留 `y900.internal.stockdax` 节点；源码/桥接/参数/回退见
   [`audio/dolby-dap/README.md`](../audio/dolby-dap/README.md)。当前参考机
   `y900-dolby.service` enabled、`y900-stockdax.service` disabled（保留回退）；最终桌面
@@ -656,6 +699,20 @@ sudo reboot
 ```
 
 脚本执行：解析 GitHub Release API 并选出最新完整 release（固定 `RELEASE_TAG` 时只取该 tag）→ 下载并校验 `SHA256SUMS`（包括 companion 资产）→ 备份当前 `boot_b`/`Image`/DTB/旧内核模块/userspace/companion 到 `/var/lib/tb522fu/self-update-<release-tag>/` → 从 `modules.tar.gz` 自动识别内核 release 并 `depmod -a` → 安装模块/DTB/Image/userspace → 生成并校验 NPU bundle、安装 IRIS/相机/AON/PM3 helper 与服务 → 写 `boot_b` 并逐字节回读 SHA-256 → 输出 `SELF-UPDATE STAGED AND VERIFIED`，并把实际 tag、资产名、内核 release 与哈希写入 `$BK/INSTALLED`。默认不自动重启；确认后 `sudo reboot`。`--reboot` 会在核验通过后直接重启（重启后需本人在平板解锁/登录）。`--companions-only` 只安装与当前运行内核匹配的 release userspace+companion（不写 `boot_b`/`Image`/模块）。
+
+> **自更新后补齐公开硬件包（所有 Y900，包括其它设备）**：`self-update.sh` 只更新内核/companion/userspace；
+> 它不会自动装 `y900-porting-services`、`y900-fd-3a`、`dux-camera`、`braun`、`power-profiles-daemon`、
+> `y900-dolby-dap`、CDSP 固件/NPU runtime（旧 rootfs 上尤其缺 CDSP），也不会替换旧的相机 service unit。
+> 在 2.9.0 下载的 `~/y900-support` 目录执行一次：
+>
+> ```bash
+> cd ~/y900-support
+> sha256sum -c SHA256SUMS
+> sudo ./install-y900-public-support.sh --assets-dir . --enable-services
+> sudo reboot   # 新内核模块/DTB/固件生效后
+> ```
+>
+> 只有需要固定历史内核时才用 `RELEASE_TAG`；平时按 `self-update.sh --plan` 自动选择最新完整 release。
 
 **手动步骤（仅在无法运行脚本时参考；务必同时装 companion）：**
 

@@ -1,0 +1,270 @@
+--- a/README.md
++++ b/README.md
+@@ -306,9 +306,21 @@
+ [cpufreq]
+ PowerSaverMaxFrequency=60%
+ BalancedMaxFrequency=75%
++PerformanceMaxFrequency=100%
++PowerSaverSchedutilRateLimitUs=100
++BalancedSchedutilRateLimitUs=100
+ InteractiveBoost=false
+ ```
+ 
++`PerformanceMaxFrequency` caps the `performance` profile as well; the default
++100% leaves its governor and hardware limit untouched. The two
++`*SchedutilRateLimitUs` keys set `schedutil/rate_limit_us` for the respective
++`schedutil` profile when it is applied; omitting them keeps the value each
++policy started with. Switching profiles applies the selected governor, CPU cap,
++schedutil rate limit and Y900 GPU thermal/floor limits without restarting the
++daemon. The Y900 thermal ladders still take precedence when hotter than these
++static caps.
++
+ On the Y900 balanced profile, an event-driven touch or wheel-scroll window
+ temporarily raises the cold ceiling to 80% CPU and 900 MHz GPU for 800 ms,
+ provided every SoC zone is below 48 C at input time. It falls back at 50 C,
+--- a/src/ppd-driver-cpufreq.c
++++ b/src/ppd-driver-cpufreq.c
+@@ -58,6 +58,7 @@
+ 
+ #define DEFAULT_POWER_SAVER_PERCENT 60
+ #define DEFAULT_BALANCED_PERCENT    100
++#define DEFAULT_PERFORMANCE_PERCENT 100
+ 
+ typedef enum {
+   CPUFREQ_METHOD_UNSET,
+@@ -80,6 +81,9 @@
+ static const char * const settings_keys[] = {
+   "PowerSaverMaxFrequency",
+   "BalancedMaxFrequency",
++  "PerformanceMaxFrequency",
++  "PowerSaverSchedutilRateLimitUs",
++  "BalancedSchedutilRateLimitUs",
+   "InteractiveBoost",
+   NULL
+ };
+@@ -192,6 +196,9 @@
+   GPtrArray *policies; /* CapsPolicy, the policies the caps method drives */
+   guint power_saver_percent;
+   guint balanced_percent;
++  guint performance_percent;
++  guint64 power_saver_rate_limit_us;
++  guint64 balanced_rate_limit_us;
+   gboolean interactive_boost;
+   Y900Thermal *thermal;
+ };
+@@ -274,6 +281,38 @@
+   return default_value;
+ }
+ 
++static guint64
++read_rate_limit_us (PpdDriver  *driver,
++                    GKeyFile   *settings,
++                    const char *key)
++{
++  g_autoptr(GError) error = NULL;
++  g_autofree char *value = NULL;
++  g_autofree char *number = NULL;
++  guint64 us;
++
++  value = g_key_file_get_string (settings, ppd_driver_get_driver_name (driver), key, &error);
++  if (value == NULL) {
++    if (!g_error_matches (error, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_GROUP_NOT_FOUND) &&
++        !g_error_matches (error, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_KEY_NOT_FOUND))
++      g_warning ("Ignoring %s: %s", key, error->message);
++    return 0;
++  }
++
++  if (g_str_has_suffix (value, "us"))
++    number = g_strndup (value, strlen (value) - 2);
++  else
++    number = g_strdup (value);
++  if (number == NULL ||
++      !g_ascii_string_to_unsigned (number, 10, 1, G_MAXUINT, &us, NULL)) {
++    g_warning ("Ignoring %s=%s, it takes a positive number of microseconds", key, value);
++    return 0;
++  }
++
++  g_debug ("Using %s=%" G_GUINT64_FORMAT " us", key, us);
++  return us;
++}
++
+ static void
+ ppd_driver_cpufreq_load_settings (PpdDriver *driver,
+                                   GKeyFile  *settings)
+@@ -284,6 +323,12 @@
+                                                DEFAULT_POWER_SAVER_PERCENT);
+   cpufreq->balanced_percent = read_percent (driver, settings, "BalancedMaxFrequency",
+                                             DEFAULT_BALANCED_PERCENT);
++  cpufreq->performance_percent = read_percent (driver, settings, "PerformanceMaxFrequency",
++                                               DEFAULT_PERFORMANCE_PERCENT);
++  cpufreq->power_saver_rate_limit_us = read_rate_limit_us (
++      driver, settings, "PowerSaverSchedutilRateLimitUs");
++  cpufreq->balanced_rate_limit_us = read_rate_limit_us (
++      driver, settings, "BalancedSchedutilRateLimitUs");
+   cpufreq->interactive_boost = read_boolean (driver, settings, "InteractiveBoost", TRUE);
+ }
+ 
+@@ -798,14 +843,33 @@
+       guint count;
+ 
+       limits = y900_limits_for (profile, &count);
+-      return limits[MIN (cpufreq->thermal->level, count - 1)].cpu_percent;
++      return MIN (cpufreq->performance_percent,
++                  limits[MIN (cpufreq->thermal->level, count - 1)].cpu_percent);
+     }
+-    return 100;
++    return cpufreq->performance_percent;
+   }
+ 
+   g_return_val_if_reached (100);
+ }
+ 
++/* Zero keeps the rate limit the policy started with, for machines without a
++ * configured override. */
++static guint64
++profile_to_rate_limit_us (PpdDriverCpufreq *cpufreq,
++                          PpdProfile        profile)
++{
++  switch (profile) {
++  case PPD_PROFILE_POWER_SAVER:
++    return cpufreq->power_saver_rate_limit_us;
++  case PPD_PROFILE_BALANCED:
++    return cpufreq->balanced_rate_limit_us;
++  case PPD_PROFILE_PERFORMANCE:
++    return 0;
++  }
++
++  return 0;
++}
++
+ /* Until a cap is set, scaling_max_freq is left alone. A policy whose CPUs
+  * are all offline returns EBUSY, and gets the profile the next time one is
+  * applied. The kernel keeps the cap of a policy that goes offline, or
+@@ -818,6 +882,7 @@
+ {
+   const guint percent = profile_to_percent (cpufreq, profile);
+   const char *governor = profile == PPD_PROFILE_PERFORMANCE ? "performance" : "schedutil";
++  const guint64 rate_limit_override = profile_to_rate_limit_us (cpufreq, profile);
+   g_autoptr(GPtrArray) dirs = NULL;
+   g_autoptr(GError) first_error = NULL;
+ 
+@@ -828,6 +893,7 @@
+     g_autofree char *max_path = g_build_filename (dir, "scaling_max_freq", NULL);
+     g_autofree char *gov_path = g_build_filename (dir, "scaling_governor", NULL);
+     g_autofree char *rate_path = g_build_filename (dir, "schedutil", "rate_limit_us", NULL);
++    g_autofree char *rate_limit = NULL;
+     g_autofree char *cap = NULL;
+     g_autoptr(GError) local_error = NULL;
+     gboolean ok = TRUE;
+@@ -853,11 +919,16 @@
+     if (ok && !write_control (gov_path, governor, &local_error))
+       ok = FALSE;
+ 
+-    /* Starting schedutil resets its rate limit to the kernel default */
+-    if (ok && g_strcmp0 (governor, "schedutil") == 0 &&
+-        policy->rate_limit_us != NULL &&
+-        !write_control (rate_path, policy->rate_limit_us, &local_error))
+-      ok = FALSE;
++    /* Starting schedutil resets its rate limit to the kernel default. Write
++     * the profile's configured limit, or the policy's original value. */
++    if (ok && g_strcmp0 (governor, "schedutil") == 0) {
++      if (rate_limit_override > 0)
++        rate_limit = g_strdup_printf ("%" G_GUINT64_FORMAT, rate_limit_override);
++      else if (policy->rate_limit_us != NULL)
++        rate_limit = g_strdup (policy->rate_limit_us);
++      if (rate_limit != NULL && !write_control (rate_path, rate_limit, &local_error))
++        ok = FALSE;
++    }
+ 
+     if (ok && percent < 100) {
+       cap = policy_cap (dir, percent, &local_error);
+--- a/tests/integration_test.py
++++ b/tests/integration_test.py
+@@ -2097,6 +2097,7 @@
+         sparse = self.create_cpufreq_policy("policy1", "scmi", "500000 1000000 2000000")
+         self.write_settings(
+             "[cpufreq]\nPowerSaverMaxFrequency=10%\nBalancedMaxFrequency=75%\n"
++            "PerformanceMaxFrequency=90%\n"
+         )
+ 
+         self.start_daemon()
+@@ -2105,6 +2106,7 @@
+         self.assertFalse(self.have_text_in_log("Ignoring unknown settings"))
+         self.assertFalse(self.have_text_in_log("Ignoring PowerSaverMaxFrequency"))
+         self.assertFalse(self.have_text_in_log("Ignoring BalancedMaxFrequency"))
++        self.assertFalse(self.have_text_in_log("Ignoring PerformanceMaxFrequency"))
+ 
+         # below every frequency, the lowest one
+         self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("power-saver"))
+@@ -2112,7 +2114,8 @@
+         self.assert_file_eventually_contains(sparse, "500000")
+ 
+         self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
+-        self.assert_file_eventually_contains(max0, self.NO_CAP)
++        self.assert_file_eventually_contains(max0, "2976000")
++        self.assert_file_eventually_contains(sparse, "1000000")
+ 
+     def test_cpufreq_caps_bad_settings(self):
+         """Bad settings are reported and keep the defaults"""
+@@ -2121,7 +2124,8 @@
+             "[cpufreq]\n"
+             "PowerSaverMaxFrequency=0%\n"
+             "BalancedMaxFrequency=75\n"
+-            "PerformanceMaxFrequency=50%\n"
++            "PowerSaverSchedutilRateLimitUs=0\n"
++            "BalancedSchedutilRateLimitUs=fast\n"
+         )
+ 
+         self.start_daemon()
+@@ -2131,11 +2135,48 @@
+         self.assertTrue(self.have_text_in_log("Ignoring PowerSaverMaxFrequency=0%"))
+         self.assertTrue(self.have_text_in_log("Ignoring BalancedMaxFrequency=75,"))
+         self.assertTrue(
+-            self.have_text_in_log(
+-                "Ignoring unknown settings key PerformanceMaxFrequency in [cpufreq]"
+-            )
++            self.have_text_in_log("Ignoring PowerSaverSchedutilRateLimitUs=0")
+         )
++        self.assertTrue(
++            self.have_text_in_log("Ignoring BalancedSchedutilRateLimitUs=fast")
++        )
+ 
++    def test_cpufreq_caps_rate_limit_per_profile(self):
++        """Every schedutil profile applies its rate limit on switch"""
++        max0 = self.create_cpufreq_policy("policy0", "scmi", self.POLICY0_FREQS)
++        gov0 = os.path.join(os.path.dirname(max0), "scaling_governor")
++        rate0 = os.path.join(os.path.dirname(max0), "schedutil", "rate_limit_us")
++        self.write_settings(
++            "[cpufreq]\n"
++            "PowerSaverMaxFrequency=40%\n"
++            "BalancedMaxFrequency=60%\n"
++            "PowerSaverSchedutilRateLimitUs=100\n"
++            "BalancedSchedutilRateLimitUs=200\n"
++        )
++
++        self.start_daemon()
++        self.assert_file_eventually_contains(rate0, "200")
++        self.assert_file_eventually_contains(max0, "1996800")
++
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("power-saver"))
++        self.assertEqual(self.read_file_contents(gov0), b"schedutil\n")
++        self.assert_file_eventually_contains(rate0, "100")
++        self.assert_file_eventually_contains(max0, "1363200")
++
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
++        self.assert_file_eventually_contains(gov0, "performance")
++        self.assert_file_eventually_contains(max0, self.NO_CAP)
++
++        self.write_file_contents(rate0, "10000\n")
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("balanced"))
++        self.assert_file_eventually_contains(gov0, "schedutil")
++        self.assert_file_eventually_contains(rate0, "200")
++        self.assert_file_eventually_contains(max0, "1996800")
++
++        self.stop_daemon()
++        self.assert_file_eventually_contains(rate0, self.RATE_LIMIT_US)
++        self.assertEqual(self.read_file_contents(max0), self.NO_CAP.encode())
++
+     def test_cpufreq_caps_governors(self):
+         """The profiles pick the governor and keep the schedutil rate limit"""
+         max0 = self.create_cpufreq_policy("policy0", "scmi", self.POLICY0_FREQS)

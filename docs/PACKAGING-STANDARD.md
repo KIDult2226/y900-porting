@@ -2,6 +2,8 @@
 
 适用于 Y900 / TB522FU 所有新的应用落地、本地打包、ARM64 `.deb`/AUR repack、源码/fork 包、硬件 overlay 与后续更新。完整操作手册在私有仓库 `KIDult2226/y900-local-pkgs` 的 `STANDARD.md` 及 managed skill `y900-local-pkgs-standard`；每个仓库/应用到包的映射见 [PACKAGING-MATRIX.md](PACKAGING-MATRIX.md)。
 
+> **公开分发优先（2026-12-26 起）**：Y900/TB522FU 硬件相关源码/配方要进入公开 `packages/`（或对应公开仓库），预编译包/固件/runtime 要作为**可直接安装的二进制资产**随公开 `y900-device-support-*` release 发布，release notes 必须中英双语；私有 `y900-local-pkgs` 只作开发 staging，不能成为公开教程的前置依赖。详见 [PUBLIC-RELEASE-POLICY.md](PUBLIC-RELEASE-POLICY.md)。
+
 ## 第一铁律：Y900 平板绝不编译
 
 - **Y900 只用来接收 release 包、运行测试和抓日志。** 不得在 Y900 上运行 `makepkg`、内核/模块编译、CMake/Cargo/meson 编译或由 `yay`/`makepkg` 触发的 AUR 源码构建。

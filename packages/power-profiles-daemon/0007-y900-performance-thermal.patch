@@ -1,0 +1,263 @@
+--- a/src/ppd-driver-cpufreq.c
++++ b/src/ppd-driver-cpufreq.c
+@@ -105,14 +105,16 @@
+ }
+ 
+ G_DEFINE_AUTOPTR_CLEANUP_FUNC (CapsPolicy, caps_policy_free)
+-/* Limit short Oryon bursts even when cold. SCMI percentages round down
+- * to a supported OPP. At 66 C request the lowest clocks, leaving 4 C of
+- * headroom below the balanced target. Thermal trips are still kernel-owned. */
+-static const struct {
++typedef struct {
+   int enter_mc;
+   guint cpu_percent;
+   guint gpu_hz;
+-} y900_limits[] = {
++} Y900Limit;
++
++/* Limit short Oryon bursts even when cold. SCMI percentages round down
++ * to a supported OPP. At 66 C request the lowest clocks, leaving 4 C of
++ * headroom below the balanced target. Thermal trips are still kernel-owned. */
++static const Y900Limit y900_limits[] = {
+   {     0, 60, 734000000 },
+   { 51000, 55, 607000000 },
+   { 55000, 49, 525000000 },
+@@ -122,6 +124,19 @@
+   { 66000,  1, 160000000 },
+ };
+ 
++/* Performance keeps full clocks while cool, then follows a 90 C target with
++ * the same relative shape as the balanced ladder. GPU caps stay at or above
++ * the platform driver's 607 MHz performance floor. */
++static const Y900Limit y900_performance_limits[] = {
++  {     0, 100, 1100000000 },
++  { 71000,  92, 1100000000 },
++  { 75000,  82, 1100000000 },
++  { 79000,  70,  900000000 },
++  { 82000,  57,  734000000 },
++  { 84000,  42,  607000000 },
++  { 86000,   1,  607000000 },
++};
++
+ /* Interactive boost only widens the cold, balanced ceiling for a short
+  * window. It still uses scaling_max_freq and devfreq max_freq, never a
+  * floor, governor, voltage or OPP vote. The temperature window leaves 1 C
+@@ -567,14 +582,27 @@
+     t->gpu_path = g_steal_pointer (&gpu);
+     t->gpu_max = hz;
+   }
+-  g_message ("Y900 balanced: %u SoC zones, 70 C target, GPU ceiling %u Hz",
++  g_message ("Y900 thermal: %u SoC zones, 70 C balanced / 90 C performance targets, GPU ceiling %u Hz",
+              t->sensors->len, t->gpu_max);
+   return t;
+ }
+ 
++static const Y900Limit *
++y900_limits_for (PpdProfile profile, guint *count)
++{
++  if (profile == PPD_PROFILE_PERFORMANCE) {
++    *count = G_N_ELEMENTS (y900_performance_limits);
++    return y900_performance_limits;
++  }
++  *count = G_N_ELEMENTS (y900_limits);
++  return y900_limits;
++}
++
+ static guint
+-y900_level (Y900Thermal *t)
++y900_level (Y900Thermal *t, PpdProfile profile)
+ {
++  const Y900Limit *limits;
++  guint count;
+   int hottest = G_MININT;
+   gboolean fault = !t->sensors->len;
+   guint level = t->level;
+@@ -600,15 +628,18 @@
+     t->sensor_fault = fault;
+     g_message ("Y900 SoC sensor read %s", fault ? "failed, limiting clocks" : "recovered");
+   }
++  limits = y900_limits_for (profile, &count);
++  if (level >= count)
++    level = count - 1;
+   if (fault) {
+     t->hottest = 150000;
+-    return G_N_ELEMENTS (y900_limits) - 1;
++    return count - 1;
+   }
+   t->hottest = hottest;
+-  while (level + 1 < G_N_ELEMENTS (y900_limits) && hottest >= y900_limits[level + 1].enter_mc)
++  while (level + 1 < count && hottest >= limits[level + 1].enter_mc)
+     level++;
+   /* Throttle immediately; recover only one step at a time, with hysteresis. */
+-  if (level > 0 && hottest < y900_limits[level].enter_mc - 4000)
++  if (level > 0 && hottest < limits[level].enter_mc - 4000)
+     level--;
+   return level;
+ }
+@@ -626,16 +657,19 @@
+   return t && t->interactive && y900_boost_safe (t);
+ }
+ 
+-/* Both schedutil profiles share one thermal ladder and its hysteresis.
+- * Only balanced can arm an interactive window. */
++/* Balanced and power-saver share the 70 C ladder; performance runs the
++ * same monitor with its own 90 C ladder. Only balanced can arm an
++ * interactive window. */
+ static gboolean
+ y900_uses_limits (PpdProfile profile)
+ {
+-  return profile == PPD_PROFILE_BALANCED || profile == PPD_PROFILE_POWER_SAVER;
++  return profile == PPD_PROFILE_BALANCED ||
++         profile == PPD_PROFILE_POWER_SAVER ||
++         profile == PPD_PROFILE_PERFORMANCE;
+ }
+ 
+ static gboolean
+-y900_gpu_limit (Y900Thermal *t, gboolean capped, GError **error)
++y900_gpu_limit (Y900Thermal *t, gboolean capped, PpdProfile profile, GError **error)
+ {
+   char limit[16];
+   guint hz;
+@@ -646,8 +680,13 @@
+     hz = t->gpu_max;
+   else if (y900_boost_active (t))
+     hz = MIN (t->gpu_max, Y900_BOOST_GPU_HZ);
+-  else
+-    hz = MIN (t->gpu_max, y900_limits[t->level].gpu_hz);
++  else {
++    const Y900Limit *limits;
++    guint count;
++
++    limits = y900_limits_for (profile, &count);
++    hz = MIN (t->gpu_max, limits[MIN (t->level, count - 1)].gpu_hz);
++  }
+   g_snprintf (limit, sizeof limit, "%u", hz);
+   if (!ppd_utils_write (t->gpu_path, limit, error))
+     return FALSE;
+@@ -754,6 +793,13 @@
+     }
+     return cpufreq->balanced_percent;
+   case PPD_PROFILE_PERFORMANCE:
++    if (cpufreq->thermal) {
++      const Y900Limit *limits;
++      guint count;
++
++      limits = y900_limits_for (profile, &count);
++      return limits[MIN (cpufreq->thermal->level, count - 1)].cpu_percent;
++    }
+     return 100;
+   }
+ 
+@@ -837,7 +883,7 @@
+     return FALSE;
+   }
+ 
+-  return y900_gpu_limit (cpufreq->thermal, y900_uses_limits (profile), error);
++  return y900_gpu_limit (cpufreq->thermal, y900_uses_limits (profile), profile, error);
+ }
+ 
+ static void
+@@ -947,7 +993,7 @@
+     return;
+   t->last_input_eval_us = now;
+ 
+-  next = y900_level (t);
++  next = y900_level (t, PPD_PROFILE_BALANCED);
+   if (next != t->level) {
+     guint previous = t->level;
+ 
+@@ -1315,7 +1361,7 @@
+ {
+   PpdDriverCpufreq *self = data;
+   Y900Thermal *t = self->thermal;
+-  guint next = y900_level (t);
++  guint next = y900_level (t, self->activated_profile);
+   guint previous = t->level;
+   gboolean previous_interactive = t->interactive;
+   gboolean keep = previous_interactive && !t->sensor_fault && next == 0 &&
+@@ -1399,8 +1445,10 @@
+   case CPUFREQ_METHOD_BOOST:
+     return ppd_utils_write (cpufreq->boost_path, profile_to_boost (profile), error);
+   case CPUFREQ_METHOD_CAPS:
+-    if (cpufreq->thermal && y900_uses_limits (profile))
+-      cpufreq->thermal->level = y900_level (cpufreq->thermal);
++    if (cpufreq->thermal && y900_uses_limits (profile)) {
++      cpufreq->thermal->level = 0;
++      cpufreq->thermal->level = y900_level (cpufreq->thermal, profile);
++    }
+     return caps_apply_profile (cpufreq, profile, error);
+   case CPUFREQ_METHOD_UNSET:
+     break;
+@@ -1482,7 +1530,7 @@
+     cpufreq->thermal->boost_clear_pending = FALSE;
+   }
+   y900_monitor (cpufreq, FALSE);
+-  if (!y900_gpu_limit (cpufreq->thermal, FALSE, &error))
++  if (!y900_gpu_limit (cpufreq->thermal, FALSE, PPD_PROFILE_UNSET, &error))
+     g_warning ("Cannot release Y900 GPU ceiling: %s", error->message);
+ 
+   if (cpufreq->method == CPUFREQ_METHOD_CAPS)
+--- a/tests/integration_test.py
++++ b/tests/integration_test.py
+@@ -2257,6 +2257,61 @@
+         self.assertEqual(self.read_file_contents(cpu0), self.NO_CAP.encode())
+         self.assertEqual(self.read_file_contents(gpu), b"1100000000")
+ 
++    def test_y900_performance_hotspot_90(self):
++        """Performance keeps full clocks when cool, then follows its 90 C ladder."""
++        cpu0 = self.create_cpufreq_policy("policy0", "scmi", self.POLICY0_FREQS)
++        cpu6 = self.create_cpufreq_policy("policy6", "scmi", self.POLICY6_FREQS)
++        floor = self.create_y900_gpu("160000000 607000000 1100000000")
++        gpu = os.path.join(os.path.dirname(floor), "max_freq")
++        self.write_file_contents(gpu, "1100000000\n")
++        root = self.testbed.get_root_dir()
++        zone = os.path.join(root, "sys/class/thermal/thermal_zone2")
++        os.makedirs(zone, exist_ok=True)
++        self.write_file_contents(os.path.join(zone, "type"), "gpuss1-thermal\n")
++        temp = os.path.join(zone, "temp")
++        self.write_file_contents(temp, "45000\n")
++
++        self.start_daemon()
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
++        self.assert_file_eventually_contains(cpu0, self.NO_CAP)
++        self.assert_file_eventually_contains(cpu6, self.NO_CAP)
++        self.assert_file_eventually_contains(gpu, "1100000000")
++
++        self.write_file_contents(temp, "72000\n")
++        self.assert_file_eventually_contains(cpu0, "3072000", timeout=1000)
++        self.assert_file_eventually_contains(cpu6, "3513600", timeout=1000)
++        self.assert_file_eventually_contains(gpu, "1100000000", keep_checking=300)
++
++        self.write_file_contents(temp, "80000\n")
++        self.assert_file_eventually_contains(cpu0, "2400000", timeout=1000)
++        self.assert_file_eventually_contains(cpu6, "2841600", timeout=1000)
++        self.assert_file_eventually_contains(gpu, "900000000", timeout=1000)
++
++        self.write_file_contents(temp, "86000\n")
++        self.assert_file_eventually_contains(cpu0, "384000", timeout=1000)
++        self.assert_file_eventually_contains(cpu6, "1017600", timeout=1000)
++        self.assert_file_eventually_contains(gpu, "607000000", timeout=1000)
++
++        self.write_file_contents(temp, "45000\n")
++        self.assert_file_eventually_contains(cpu0, self.NO_CAP, timeout=3000)
++        self.assert_file_eventually_contains(cpu6, self.NO_CAP, timeout=3000)
++        self.assert_file_eventually_contains(gpu, "1100000000", timeout=3000)
++
++        self.write_file_contents(temp, "not a reading\n")
++        self.assert_file_eventually_contains(cpu0, "384000", timeout=1000)
++        self.assert_file_eventually_contains(cpu6, "1017600", timeout=1000)
++        self.assert_file_eventually_contains(gpu, "607000000", timeout=1000)
++        self.write_file_contents(temp, "45000\n")
++        self.assert_file_eventually_contains(cpu0, self.NO_CAP, timeout=3000)
++
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("balanced"))
++        self.assert_file_eventually_contains(cpu0, "1996800", timeout=1000)
++        self.assert_file_eventually_contains(cpu6, "2438400", timeout=1000)
++        self.assert_file_eventually_contains(gpu, "734000000", timeout=1000)
++        self.stop_daemon()
++        self.assertEqual(self.read_file_contents(cpu0), self.NO_CAP.encode())
++        self.assertEqual(self.read_file_contents(gpu), b"1100000000")
++
+     def create_y900_boost_base(self, temperature=45000):
+         cpu0 = self.create_cpufreq_policy("policy0", "scmi", self.POLICY0_FREQS)
+         cpu6 = self.create_cpufreq_policy("policy6", "scmi", self.POLICY6_FREQS)

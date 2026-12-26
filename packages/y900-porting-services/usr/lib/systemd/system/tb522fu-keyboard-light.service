@@ -1,0 +1,22 @@
+[Unit]
+Description=Turn the Yoga keyboard light off while the Y900 screen is blank
+After=systemd-backlight@leds:lenovo:white:kbd_backlight.service
+PartOf=systemd-backlight@leds:lenovo:white:kbd_backlight.service
+ConditionPathExists=/etc/y900-arch-root
+ConditionPathExists=/sys/class/leds/lenovo:white:kbd_backlight/brightness
+
+[Service]
+Type=exec
+ExecStartPre=/usr/bin/udevadm wait --timeout=15 /sys/class/backlight/ktz8866-backlight
+ExecStart=/usr/local/libexec/tb522fu-keyboard-light
+ExecStopPost=/usr/local/libexec/tb522fu-keyboard-light restore
+RuntimeDirectory=tb522fu-keyboard
+RuntimeDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/sys
+ReadWritePaths=/sys/class/leds/lenovo:white:kbd_backlight/brightness
+
+[Install]
+WantedBy=systemd-backlight@leds:lenovo:white:kbd_backlight.service

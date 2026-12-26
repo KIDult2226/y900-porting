@@ -1,0 +1,78 @@
+# Maintainer: KIDult2226
+# Local-source build for KIDult2226/dux-camera.
+# Source cache is staged at ~/.cache/y900-daily/apps/dux-camera/src/dux-camera-src.tar.zst
+# and listed in inventory.json local_sources; see BUILD.md for regeneration.
+pkgname=dux-camera
+pkgver=0.1.0.r46.gcd138e8
+pkgrel=1
+pkgdesc='Dux native Y900 camera with async system broker, zero-copy preview ring and Iris hardware encoder'
+arch=('aarch64')
+url='https://github.com/KIDult2226/y900-porting/tree/main/packages/dux-camera'
+license=('MIT')
+depends=(
+  'glibc'
+  'gcc-libs'
+  'qt6-base'
+  'qt6-declarative'
+  'qt6-wayland'
+  'qt6-svg'
+  'dux-qt-runtime'
+  # r18 adds the Focused reply (kind 8) so the scan state finishes on
+  # Braun's real AF completion instead of waiting for the 12 s timeout.
+  'braun>=2026.12.23.r19'
+  'libpulse'
+  'libfdk-aac'
+  'libjpeg-turbo'
+)
+makedepends=(
+  'cargo'
+  'rust'
+  'gcc'
+  'pkgconf'
+  'qt6-base'
+  'qt6-declarative'
+)
+source=('dux-camera-src.tar.zst')
+sha256sums=('bf89c0a785d5b0c59c0ead293a52843686365527b09c5de0f57e5ba0d652424e')
+
+build() {
+  cd "$srcdir/dux-camera"
+  export CARGO_TARGET_DIR="$srcdir/target"
+  export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+  cargo build --release --locked
+  make -C plugins/duxcameraplugin OUT="$srcdir/libduxcameraplugin.so"
+  bash tools/stock-algo-probe/build-shims.sh "$srcdir/stock-shims"
+  cc -O2 -std=c11 -pthread native/meishe.c -ldl -o "$srcdir/duxcamera-meishe"
+}
+
+package() {
+  cd "$srcdir/dux-camera"
+  install -Dm755 "$srcdir/target/release/duxcamera" "$pkgdir/usr/bin/duxcamera"
+  install -Dm755 "$srcdir/target/release/duxcamera-stock" "$pkgdir/usr/lib/dux-camera/duxcamera-stock"
+  install -Dm755 "$srcdir/target/release/duxcamera-bst" "$pkgdir/usr/lib/dux-camera/duxcamera-bst"
+  install -Dm755 "$srcdir/target/release/duxcamera-broker" "$pkgdir/usr/lib/dux-camera/duxcamera-broker"
+  install -Dm755 "$srcdir/duxcamera-meishe" "$pkgdir/usr/lib/dux-camera/duxcamera-meishe"
+  install -Dm644 packaging/y900-camera-broker.service "$pkgdir/usr/lib/systemd/system/y900-camera-broker.service"
+  install -Dm644 packaging/org.braun.service "$pkgdir/usr/share/dbus-1/system-services/org.braun.service"
+  install -Dm644 packaging/org.braun.conf "$pkgdir/usr/share/dbus-1/system.d/org.braun.conf"
+  install -d "$pkgdir/usr/lib/dux-camera/stock-shims"
+  cp -a "$srcdir/stock-shims/." "$pkgdir/usr/lib/dux-camera/stock-shims/"
+  install -d "$pkgdir/usr/share/dux-camera/quickshell/Plugins/DuxCamera"
+  cp -a quickshell/Common quickshell/Modules quickshell/Services quickshell/shell.qml \
+    "$pkgdir/usr/share/dux-camera/quickshell/"
+  cp -a dux-qml-common/DCommon "$pkgdir/usr/share/dux-camera/quickshell/DCommon"
+  install -Dm755 "$srcdir/libduxcameraplugin.so" \
+    "$pkgdir/usr/share/dux-camera/quickshell/Plugins/DuxCamera/libduxcameraplugin.so"
+  install -Dm644 quickshell/Plugins/DuxCamera/qmldir \
+    "$pkgdir/usr/share/dux-camera/quickshell/Plugins/DuxCamera/qmldir"
+  install -Dm644 assets/dev.kidult.camera.desktop \
+    "$pkgdir/usr/share/applications/dev.kidult.camera.desktop"
+  install -Dm644 assets/dev.kidult.camera.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/dev.kidult.camera.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 THIRD_PARTY_NOTICES.md \
+    "$pkgdir/usr/share/doc/$pkgname/THIRD_PARTY_NOTICES.md"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 docs/stock-algorithm-probe.md \
+    "$pkgdir/usr/share/doc/$pkgname/stock-algorithm-probe.md"
+}

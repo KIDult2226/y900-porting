@@ -1,0 +1,15 @@
+[Unit]
+Description=Y900 read-only Dux charge snapshot socket
+
+[Socket]
+# Read-only snapshot socket; actions remain pkexec/polkit gated.
+ListenStream=/run/y900-bypass-bar.sock
+Accept=yes
+SocketMode=0666
+RemoveOnStop=yes
+MaxConnections=4
+TriggerLimitIntervalSec=10
+TriggerLimitBurst=30
+
+[Install]
+WantedBy=sockets.target

@@ -8,9 +8,9 @@
 | 源 | 仓库 | 配置 | 内容 |
 |---|---|---|---|
 | `[y900]` | [`desktop-env-forks`](https://github.com/KIDult2226/desktop-env-forks) Release（`releases/latest/download`） | 双架构桌面栈的 `y900.db` | 7 个栈包:niri-dux-touch / dux-shell-touch / dux-files-touch / dux-qt-runtime-git / quickshell-git / dux-plugin-zones / dux-plugin-virtualkeyboard |
-| `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs)（**GitHub-hosted** `ubuntu-24.04` + QEMU ALARM 构建成预编译 release，板端只下载同步） | 板端 `/srv/y900-local-repo`，`sync_release_repo.py` 同步 + `y900-local-sync.path` 事件刷新 | 所有 Y900 新应用落地、本地 repack、源码/fork 包、硬件 overlay 与更新（**Y900 绝不编译**） |
+| `[y900-local]` | 私有 [`y900-local-pkgs`](https://github.com/KIDult2226/y900-local-pkgs)（**开发/参考机 staging**；公开设备安装用 `y900-porting` 的公开 `y900-device-support-*` release 中预编译二进制包；规则见 [PUBLIC-RELEASE-POLICY.md](PUBLIC-RELEASE-POLICY.md)） | 板端 `/srv/y900-local-repo`（可选），`sync_release_repo.py` 同步 + `y900-local-sync.path` 事件刷新 | 开发 staging；公开硬件/服务包源码在 `packages/`，预编译包在公开 release（**Y900 绝不编译**） |
 
-> `y900-porting` 负责文档、配置模板、刷机套件与内核/固件；内核与刷机镜像不进 pacman。`y900-local-pkgs` 的 `inventory.json` 是本地包唯一清单，`packages/<pkg>/` 是唯一配方。不要在临时目录维护只在某台机器上存在的 PKGBUILD。
+> `y900-porting` 负责文档、配置模板、刷机套件与内核/固件；内核与刷机镜像不进 pacman。公开硬件/服务包的源码在 `packages/`，预编译包随公开 `y900-device-support-*` release 发布；`y900-local-pkgs` 的 `inventory.json` 仅作开发 staging 清单，不得作为公开教程的唯一来源。
 
 ## 1. 桌面栈（`[y900]`，`desktop-env-forks`）
 

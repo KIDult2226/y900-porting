@@ -1,0 +1,55 @@
+# Maintainer: KIDult2226
+# Local release built from denialwm/phonewave services/camera/braun with
+# TB522FU calibration plus local upstream extensions:
+#  - manual exposure (shutter/analogue gain), manual WB CT, auto EV bias
+#    through a new session Controls request (kind 7)
+#  - PREVIEW_CELLS raised to 2048 so SC820ACS preview/recording is 1632x1224
+#  - TB522FU color calibration / mirrored front selfies (existing local work)
+#  - r17: rebuilt OV13B10 calibration (demosaic, night CCM, shading mesh),
+#    GPU Vulkan MHC demosaic + temporal denoise (demosaic.wgsl), neutral
+#    stock look, VBLANK long-exposure handling and CPU fallback
+#  - r18: OV13B10 rotation=0 (fix inverted main preview), 50 ms live preview
+#    exposure cap with 4x preview digital lift (~20 fps low light), robust
+#    5x5-blurred AF sharpness and shorter sweep, Focused reply kind 8, and
+#    shorter photo bracket exposures
+#  - r19: hardware service moved to org.braun.hw so y900-camera-broker can
+#    own org.braun (Droidloom/Dux transparent proxy with system beauty)
+#  - r20: parallel photo develop, 80 ms still exposure cap for a shorter
+#    bracket burst, faster coarse/fine AF sweep and timing diagnostics
+#  - r21: low-light focus temporarily uses a 33 ms preview cap; warm-start
+#    last focus; scene-adaptive 8-11 frame brackets; SC820ACS full GPU MHC
+#    demosaic preview (same 1632x1224 grid, no 2x2 cell binning)
+#  - r22: reuse green/guide/pyramid planes and burst accumulator across
+#    photo develop frames (avoid per-frame ~50 MiB alloc/zero)
+#  - r23: adaptive 3/8/16-frame HDR/MFNR/night brackets, focus hill-climb
+#    refinement and libjpeg-turbo 4:2:0 photo JPEG encoding
+#  - r24: optional Controls shoot_mode (HDR 3-frame / night 16-frame for
+#    ArcSoft HDRD + BST scene decisions), backward-compatible trailing byte
+#  - r25: burst RAW buffer pool; GPU/CPU spatial denoise, unsharp and
+#    contrast/gamma post parameters
+#  - r26: stream exposure groups into DevelopState, accumulate as each
+#    group arrives and recycle RAW buffers immediately
+pkgname=braun
+pkgver=2026.12.25.r26
+pkgrel=1
+pkgdesc='TB522FU camera service with calibrated color, GPU demosaic, faster low-light focus and adaptive brackets'
+arch=(aarch64)
+license=(MIT)
+depends=(glibc gcc-libs dbus)
+options=(!strip !debug)
+backup=(etc/braun/{ov13b10,sc820acs,ov02b10}.toml)
+source=('tb522fu-braun-r26.tar.gz')
+sha256sums=('99dc94c6605a488f5d386e02fde2ac1924966da9af2df317544650c2a9e82969')
+
+package() {
+    install -Dm755 bin/braun "$pkgdir/usr/bin/braun"
+    install -Dm755 bin/braunctl "$pkgdir/usr/bin/braunctl"
+    install -d "$pkgdir/usr/share/braun/sensors"
+    install -m644 sensors/*.toml "$pkgdir/usr/share/braun/sensors/"
+    install -Dm644 -t "$pkgdir/etc/braun" braun/*.toml
+    install -Dm644 "$startdir/ov02b10.toml" "$pkgdir/etc/braun/ov02b10.toml"
+    install -Dm644 packaging/braun.service "$pkgdir/usr/lib/systemd/system/braun.service"
+    install -Dm644 packaging/org.braun.hw.service "$pkgdir/usr/share/dbus-1/system-services/org.braun.hw.service"
+    install -Dm644 packaging/braun.sysusers "$pkgdir/usr/lib/sysusers.d/braun.conf"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/braun/LICENSE"
+}
