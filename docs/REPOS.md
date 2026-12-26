@@ -40,7 +40,7 @@
 | [gnome-clocks](https://github.com/KIDult2226/gnome-clocks) | fork [`GNOME/gnome-clocks`](https://github.com/GNOME/gnome-clocks) | [`y900`](https://github.com/KIDult2226/gnome-clocks/tree/y900) (`8e806a4a5a`) | 法定节假日跳过 + s2idle RTC 唤醒；`[y900-local]` 包 `gnome-clocks`（由该 fork 源码构建） |
 | [xwayland-satellite](https://github.com/KIDult2226/xwayland-satellite) | fork [`Supreeeme/xwayland-satellite`](https://github.com/Supreeeme/xwayland-satellite) | [`dnd-bridge`](https://github.com/KIDult2226/xwayland-satellite/tree/dnd-bridge) (`074f36da6e`) | X11↔Wayland XDND 拖放桥：W→X/X→W、INCR 完成、取消清理与源释放、UTF-8 文本目标别名；Y900 触摸桌面拖放路径使用，源码分支已发布 |
 | `dux-camera`（本地树） | 自建 | `main` (`1df5c1e`) | 原生 Y900 相机(GPU 美颜/多摄/Iris 编码);内核相机分支已合入 `linux/y900/loom10` `5d909632b`;`[y900-local]` 包 `dux-camera`/`braun` |
-| `dux-gallery`（本地树） | 自建 | `master` (`e5fb13a`) | 触控相册、PQ HDR、TinyCLIP 分类；`[y900-local]` 包 `dux-gallery`（本地源码/model 缓存） |
+| [dux-gallery](https://github.com/KIDult2226/dux-gallery) | 自建（非 Dux 官方应用，感谢 Dux Labs / dux-files / dux-edit 参考） | `master` (`7c74259`) · release `dux-wayland-v0.1.1` | 触控相册、双语 UI、按需 HDR（Wayland `wp_color_manager_v1`+输出 HDR 能力探测）、通用识图设备识别与选择（NPU→GPU→CPU：QNN/HTP、AMD XDNA、多 GPU DRM、GPU EP/CPU 回退）；GitHub-hosted CI 双架构 `x86_64`/`aarch64` pacman 发行包；Y900 为 QNN NPU 模型与 3x HiDPI 目标设备 |
 
 ## 分类口径
 
