@@ -20,14 +20,14 @@
 
 | 仓库 | 上游 / 类型 | 分支 / 提交 | 通用修改 |
 |---|---|---|---|
-| [niri](https://github.com/KIDult2226/niri) | fork `niri-wm/niri` | `main` (`04c58655`) | 触控手势/取消/触控 DnD、OpenMorph/Genie、最小化、整屏/锁屏旋转、HDR/10-bit SDR、text-input-v3 重触、角抓柄、`scroll-column-*`；DSI handoff 仅在 `lenovo,y900` 生效 |
+| [niri](https://github.com/KIDult2226/niri) | fork `niri-wm/niri` | `main` (`cc1c407a`) | 触控手势/取消/触控 DnD、OpenMorph/Genie、最小化、整屏/锁屏旋转、HDR/10-bit SDR、text-input-v3 重触、角抓柄、`scroll-column-*`、popup 动画期间保持字形 1:1；DSI handoff 仅在 `lenovo,y900` 生效 |
+| [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) | fork `duxlabs-dev/dux-shell` | `main` (`1bd3f236`) | Dux Shell 2.x：Dock/托盘触控、启动动画、手势、锁屏（Gaze 可选、竖屏时钟）、ICC/色温/3D LUT、网络弹层、Fcitx5 候选、拼音排序、Wi-Fi QR capability、多显示器抽屉键盘焦点修复 |
 | [smithay](https://github.com/KIDult2226/smithay) | fork `Smithay/smithay` | `main` (`9d669a11`) | 嵌套输出触控坐标、截图旧帧防护、HDR 状态、text-input 几何、libdisplay-info 0.4 |
-| [DankMaterialShell](https://github.com/KIDult2226/DankMaterialShell) | fork `duxlabs-dev/dux-shell` | `main`/release `cae001ca7` | Dux Shell 2.x：Dock/托盘触控、启动动画、手势、锁屏（Gaze 可选、竖屏时钟）、ICC/色温/3D LUT、网络弹层、Fcitx5 候选、拼音排序、Wi-Fi QR capability |
-| [dux-files](https://github.com/KIDult2226/dux-files) | fork `duxlabs-dev/dux-files` | `main` (`4fd25ca`) | 触摸/鼠标统一选择与滚动、双指菜单、触摸选择栏、中文、QML CI、拖拽/ghost/中转站 |
-| [dux-qml-common](https://github.com/KIDult2226/dux-qml-common) | fork `duxlabs-dev/dux-qml-common` | `main` (`bcbf973`) | 共享 QML 文件浏览器触摸/鼠标/键盘选择、StateLayer 拖拽、Flickable 接管、中文 |
-| [dux-qt-runtime](https://github.com/KIDult2226/dux-qt-runtime) | fork `duxlabs-dev/dux-qt-runtime` | `main` (`9de2683`) | Dux 应用内嵌 Quickshell 运行时、图标主题索引修复 |
+| [dux-files](https://github.com/KIDult2226/dux-files) | fork `duxlabs-dev/dux-files` | `main` (`e98b15ae`) | 触摸/鼠标统一选择与滚动、双指菜单、触摸选择栏、中文、QML CI、拖拽/ghost/中转站 |
+| [dux-qml-common](https://github.com/KIDult2226/dux-qml-common) | fork `duxlabs-dev/dux-qml-common` | `main` (`a04d0ec`) | 共享 QML 文件浏览器触摸/鼠标/键盘选择、StateLayer 拖拽、Flickable 接管、中文 |
+| [dux-qt-runtime](https://github.com/KIDult2226/dux-qt-runtime) | fork `duxlabs-dev/dux-qt-runtime` | `main` (`8c96c388`) + `dux-gallery-hdr` (`f603945`) | Dux 应用内嵌 Quickshell 运行时、图标主题索引修复、HDR FP16 表面（gallery 分支） |
 | [dux-zones](https://github.com/KIDult2226/dux-zones) | 自建 Dux 插件 | `main` (`8c16a42`) | niri 比例窗口分区、跨输出拖动预览、取消清理、指向门控 |
-| [dux-virtualkeyboard](https://github.com/KIDult2226/dux-virtualkeyboard) | 自建 Dux 插件 | `main` (`e09d36d`) | 停靠/悬浮键盘、分离数字行、拖拽缩放、5 页、Fcitx5 候选、WeTypeX Shift、实体键盘/保护盖识别、niri text-input 几何 |
+| [dux-virtualkeyboard](https://github.com/KIDult2226/dux-virtualkeyboard) | 自建 Dux 插件 | `main` (`6284c07`) | 停靠/悬浮键盘、分离数字行、拖拽缩放、5 页、Fcitx5 候选、WeTypeX Shift、实体键盘/保护盖识别、niri text-input 几何、空格滑动移动光标 |
 | [dux-transfer-shelf](https://github.com/KIDult2226/dux-transfer-shelf) | 自建 Dux 插件 | `main` (`dc5c344`) | DMS 剪贴板浮动侧栏/中转站：拖出/接收 MIME、贴边 peek/把手、弹层/瓦片、设置 |
 | [dms-wifi-qr-scanner](https://github.com/KIDult2226/dms-wifi-qr-scanner) | 自建 Dux 插件 | `main` (`ef8c4b4`) | DMS 网络面板 Wi-Fi 二维码扫描：共享内存 GPU 预览、Go 解码、Braun/通用相机 |
 | [Network-Indicator](https://github.com/KIDult2226/Network-Indicator) | fork `gemb0-0/Network-Indicator` | `main` | 网速卡片、排序按钮、轮询、汉化、宽度模式 |
@@ -40,7 +40,7 @@
 | [gnome-clocks](https://github.com/KIDult2226/gnome-clocks) | fork [`GNOME/gnome-clocks`](https://github.com/GNOME/gnome-clocks) | [`y900`](https://github.com/KIDult2226/gnome-clocks/tree/y900) (`8e806a4a5a`) | 法定节假日跳过 + s2idle RTC 唤醒；`[y900-local]` 包 `gnome-clocks`（由该 fork 源码构建） |
 | [xwayland-satellite](https://github.com/KIDult2226/xwayland-satellite) | fork [`Supreeeme/xwayland-satellite`](https://github.com/Supreeeme/xwayland-satellite) | [`dnd-bridge`](https://github.com/KIDult2226/xwayland-satellite/tree/dnd-bridge) (`074f36da6e`) | X11↔Wayland XDND 拖放桥：W→X/X→W、INCR 完成、取消清理与源释放、UTF-8 文本目标别名；Y900 触摸桌面拖放路径使用，源码分支已发布 |
 | `dux-camera`（本地树） | 自建 | `main` (`1df5c1e`) | 原生 Y900 相机(GPU 美颜/多摄/Iris 编码);内核相机分支已合入 `linux/y900/loom10` `5d909632b`;`[y900-local]` 包 `dux-camera`/`braun` |
-| [dux-gallery](https://github.com/KIDult2226/dux-gallery) | 自建（非 Dux 官方应用，感谢 Dux Labs / dux-files / dux-edit 参考） | `master` (`7c74259`) · release `dux-wayland-v0.1.1` | 触控相册、双语 UI、按需 HDR（Wayland `wp_color_manager_v1`+输出 HDR 能力探测）、通用识图设备识别与选择（NPU→GPU→CPU：QNN/HTP、AMD XDNA、多 GPU DRM、GPU EP/CPU 回退）；GitHub-hosted CI 双架构 `x86_64`/`aarch64` pacman 发行包；Y900 为 QNN NPU 模型与 3x HiDPI 目标设备 |
+| [dux-gallery](https://github.com/KIDult2226/dux-gallery) | 自建（非 Dux 官方应用，感谢 Dux Labs / dux-files / dux-edit 参考） | `master` (`7c74259`) · release `dux-wayland-v0.1.1` | 触控相册、双语 UI、按需 HDR（Wayland `wp_color_manager_v1`+输出 HDR 能力探测）、通用识图设备识别与选择（NPU→GPU→CPU：QNN/HTP、AMD XDNA、多 GPU DRM、GPU EP/CPU 回退）；GitHub-hosted CI 双架构 `x86_64`/`aarch64` pacman 发行包；Y900 为 QNN NPU 模型与 3x HiDPI 目标设备。CP523：Y900 `[y900-local] 0.1.1-1` 已装，重启前后 14/14 PASS（QNN HTP 默认、HDR Auto/On/Off、真实面板 `hdr_active` + AB4H） |
 
 ## 分类口径
 
